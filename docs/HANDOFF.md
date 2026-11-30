@@ -610,7 +610,12 @@ check for duplicates? This is important."*
   which happened. NOT exercised against the live database (no test PO to
   receive); MIRA's first dry run is the test. Authority: WHEN ASKED through
   the endpoint, NEVER by hand, refusals YES FIRST. Briefs in the artifact
-  ("Goods received · 30 Nov"). Facts of the day, read from the database: MIRA created EB.42658 /
+  ("Goods received · 30 Nov"). Drive: runbook v12
+  `1dHDLHVDPSNn_xme4O85s0ucUbgaXjrZi` (20-RUNBOOKS), authority v3
+  `1huTD6AuCDqlrfmpB9gEWaWNsYo6Y2h36` (10-PACKS), INDEX
+  `1Wo9wexHrJrBHNaTZ5MnQm95b9Op4_o-j`; v11, v2 and the 28 Nov INDEX trashed.
+  MIRA's brief ends with a read-only test: a dry run against PO-067 must be
+  refused with "Nothing is outstanding". Not confirmed: her reply. Facts of the day, read from the database: MIRA created EB.42658 /
   EB.42659 on quotes KST226-6825 / -6826 (each PO adds CNY 8,300 freight to a
   CIF quote — the owner's question to KSTAR is open) and supplier POWEREASE
   GROUP INDO (code POWEREASE, 10:37 UTC) with quote SOPI00020 (Open, IDR).

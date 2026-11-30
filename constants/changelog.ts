@@ -20,7 +20,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    at: "2026-11-30T09:00:00Z",
+    at: "2026-11-30T06:10:00Z",
     title: "MIRA kini bisa mencatat penerimaan barang PO — dengan biaya landed yang sama seperti layar Terima",
     details: [
       "Bila Anda memberi tahu MIRA bahwa barang sebuah PO sudah tiba (gudang, tanggal, semua atau jumlahnya), ia mencatat penerimaannya sendiri: GRN, stok masuk, dan status PO. Sebelumnya ia harus berhenti dan bertanya.",
