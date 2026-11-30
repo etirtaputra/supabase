@@ -3,6 +3,9 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version of each. If this file is not the one the index names, it is stale.
 >
+> **v3, 2026-11-30** — Purchasing runbook v12 adds §10, goods received. Three
+> rows added under "ICAPROC — stock"; no other row changed.
+>
 > **v2, 2026-11-28** — re-checked against Purchasing runbook v11 (the company
 > rate now follows the e-Rate at every 100, not 1.5%). No row changed: the rows
 > on rates say who may write them, not how often they move.
@@ -20,7 +23,7 @@ follow the source.
 Transcribed from (the build fails when one of these is replaced and this table
 is not checked again):
 
-- `PURCHASING-RUNBOOK_v11_2026-11-28.md` — **P**
+- `PURCHASING-RUNBOOK_v12_2026-11-30.md` — **P**
 - `PURCHASING-SYNC-RUNBOOK_v11_2026-11-22.md` — **S**
 - `MIRA-BOOT-PROMPT_v3_2026-10-26.md` — **B**
 
@@ -70,6 +73,14 @@ decides.
 | A near-match supplier ("is X the same as Y?") | YES FIRST | P §9, P rule 3 |
 | Change the bank details of a supplier that exists: report the request and its document; a person confirms with the supplier by phone | YES FIRST | P §9 |
 | Change a supplier code; edit, merge or delete a supplier | YES FIRST | P §9 |
+
+## ICAPROC — stock
+
+| Action | Level | Source |
+|---|---|---|
+| A person tells you a PO's goods arrived — the warehouse, the day, all or how much: book the receipt through `/api/agent/purchasing/receive`, dry run first | WHEN ASKED | P §10 |
+| Write `30.0_stock_movements` or `30.2_goods_receipts` by hand; set a PO to Partially / Fully Received by hand; state or work out a stock cost; assume the warehouse or the arrival date | NEVER | P §10 |
+| The receipt is refused (more than outstanding, an item not on the PO, payments that cover under 90% of the PO); `allow_incomplete_cost` | YES FIRST | P §10 |
 
 ## ICAPROC — money
 

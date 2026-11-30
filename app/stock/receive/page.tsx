@@ -20,10 +20,10 @@ import { useT } from '@/hooks/useT';
 import { useSupabaseData } from '@/hooks/useSupabaseData';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
 import { canOpenPath } from '@/constants/navigation';
-import { TAX_CATS } from '@/constants/costCategories';
 import type { PurchaseOrder, PurchaseLineItem, POCost } from '@/types/database';
 import { fetchWarehouses, defaultWarehouse, type Warehouse } from '@/lib/warehouses';
 import { RECEIVED_STATUSES } from '@/lib/receiptGap';
+import { receiptLines } from '@/lib/goodsReceipt';
 import { fmtDay, fmtInt, fmtRupiah } from '@/lib/formatters';
 import DealLink from '@/components/ui/DealLink';
 import { usePageTitle } from '@/hooks/usePageTitle';
@@ -160,57 +160,32 @@ function ReceivePage() {
 
   const selected = useMemo(() => data.pos.find((p) => String(p.po_id) === poId) ?? null, [data.pos, poId]);
 
-  // Landed-cost factor for the selected PO: IDR cost pool ÷ PO line value.
-  // Same allocation as computeTUC (taxes excluded), but not gated on settlement —
-  // we're receiving now; the moving average refines as costs finalize.
-  const landedOf = useCallback((po: PurchaseOrder) => {
-    const k = String(po.po_id);
-    const fx = Number(po.exchange_rate) || 1;
-    const items = itemsByPo.get(k) ?? [];
-    const totalValue = items.reduce((s, i) => s + i.unit_cost * i.quantity, 0);
-    let pool = 0;
-    for (const c of costsByPo.get(k) ?? []) {
-      if (TAX_CATS.has(c.cost_category)) continue;
-      pool += c.currency === 'IDR' ? Number(c.amount) : Number(c.amount) * (Number(c.exchange_rate) || fx);
-    }
-    if (pool > 0 && totalValue > 0) return { factor: pool / totalValue, fx };
-    return { factor: null, fx };
-  }, [itemsByPo, costsByPo]);
-
-  // Build editable receive lines when a PO is picked (or ledger sums arrive)
+  // Build editable receive lines when a PO is picked (or ledger sums arrive).
+  // The landed cost (IDR cost pool ÷ PO line value) is lib/goodsReceipt.ts —
+  // the agent door, /api/agent/purchasing/receive, runs the same code.
   useEffect(() => {
     if (!selected || !ledgerLoaded) { setLines([]); return; }
     const k = String(selected.po_id);
-    const { factor, fx } = landedOf(selected);
-    // Aggregate PO lines by component (a component can appear on several lines)
-    const byComp = new Map<string, { ordered: number; value: number }>();
+    const receivedHere = new Map<string, number>();
     for (const li of itemsByPo.get(k) ?? []) {
-      if (!li.component_id || li.quantity <= 0) continue;
-      const a = byComp.get(li.component_id) ?? { ordered: 0, value: 0 };
-      a.ordered += Number(li.quantity);
-      a.value += Number(li.unit_cost) * Number(li.quantity);
-      byComp.set(li.component_id, a);
+      if (li.component_id) receivedHere.set(li.component_id, receivedMap.get(`${k}·${li.component_id}`) ?? 0);
     }
-    const out: RecLine[] = [];
-    for (const [cid, { ordered, value }] of byComp) {
-      const c = compById.get(cid);
-      const unitCost = ordered > 0 ? value / ordered : 0;
-      const landed = factor != null ? unitCost * factor : unitCost * (selected.currency === 'IDR' ? 1 : fx);
-      const received = receivedMap.get(`${k}·${cid}`) ?? 0;
-      out.push({
-        componentId: cid,
-        label: c ? `${c.supplier_model}${c.internal_description ? ` — ${c.internal_description}` : ''}` : cid,
+    const out: RecLine[] = receiptLines(selected, itemsByPo.get(k) ?? [], costsByPo.get(k) ?? [], receivedHere).map((r) => {
+      const c = compById.get(r.componentId);
+      return {
+        componentId: r.componentId,
+        label: c ? `${c.supplier_model}${c.internal_description ? ` — ${c.internal_description}` : ''}` : r.componentId,
         unit: c?.unit ?? null,
-        ordered,
-        received,
-        qty: String(Math.max(0, ordered - received)),
-        cost: String(Math.round(landed)),
-        costBasis: factor != null ? 'landed' : 'fx',
-      });
-    }
+        ordered: r.ordered,
+        received: r.received,
+        qty: String(r.outstanding),
+        cost: String(r.unitCostIdr),
+        costBasis: r.costBasis,
+      };
+    });
     setLines(out);
     setPosted(null);
-  }, [selected, ledgerLoaded, receivedMap, itemsByPo, compById, landedOf]);
+  }, [selected, ledgerLoaded, receivedMap, itemsByPo, costsByPo, compById]);
 
   const setLine = (i: number, patch: Partial<RecLine>) =>
     setLines((ls) => ls.map((l, j) => (j === i ? { ...l, ...patch } : l)));

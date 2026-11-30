@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-11-30T09:00:00Z",
+    title: "MIRA kini bisa mencatat penerimaan barang PO — dengan biaya landed yang sama seperti layar Terima",
+    details: [
+      "Bila Anda memberi tahu MIRA bahwa barang sebuah PO sudah tiba (gudang, tanggal, semua atau jumlahnya), ia mencatat penerimaannya sendiri: GRN, stok masuk, dan status PO. Sebelumnya ia harus berhenti dan bertanya.",
+      "Biaya stok dihitung ICAPROC dengan rumus layar Stok › Terima — MIRA tidak pernah menghitung atau mengetik biaya. Layar Terima sendiri tidak berubah; angkanya sama (dicek pada PO-038 dan PO-067).",
+      "MIRA ditolak bila pembayaran yang tercatat kurang dari 90% nilai PO (biaya stok akan terlalu rendah), bila jumlahnya melebihi sisa pesanan, atau bila PO masih Draft / Diganti / Dibatalkan.",
+    ],
+  },
+  {
     at: "2026-11-28T08:00:00Z",
     title: "Kurs perusahaan USD 18.400; kini mengikuti KlikBCA setiap selisih 100",
     details: [

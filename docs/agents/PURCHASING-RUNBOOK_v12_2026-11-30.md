@@ -3,6 +3,14 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version of each. If this file is not the one the index names, it is stale.
 >
+> **v12, 2026-11-30** — a third gap. MIRA was asked to record the arrival of
+> PO-067-ISL-10-2026, found no procedure for a goods receipt, worked a stock
+> cost out from one earlier receipt, and stopped to ask — correctly: her
+> number was right for that PO and her rule was wrong for an import or a
+> part-paid order. New **§10 — goods received**, through
+> `POST /api/agent/purchasing/receive`, which runs the Receive screen's own
+> cost rule. You never state a stock cost. Nothing else changed.
+>
 > **v11, 2026-11-28** — one fact: the company rate now follows the KlikBCA
 > e-Rate whenever the rounded figure moves by **100 or more** (it was 1.5%), so it
 > can change on more mornings than before. Rule 7 says it; nothing else changed.
@@ -721,4 +729,86 @@ insert 2.0_suppliers            -> supplier_name, supplier_code (unique), locati
                                    [+ email, payment terms, bank details: only from the document]
 read   2.0_suppliers            -> the new supplier_id
 then   rule 8                   -> the document that brought it
+```
+
+---
+
+## 10. Goods received (v12, 2026-11-30)
+
+**Screen:** Stock · `/stock/receive` (Receive against PO).
+**You:** `POST https://icaproc.com/api/agent/purchasing/receive`.
+
+A receipt writes three things: a GRN (`30.2_goods_receipts`), one `in` movement
+per item at its **landed** cost (`30.0_stock_movements` — a trigger then moves
+the average cost in `30.1`), and the PO's status. The endpoint does all three
+with the screen's own code. **You never write those tables, never set a PO to
+Partially / Fully Received by hand, and never state or work out a stock cost.**
+A status set by hand leaves the stock unchanged (PIO-2026012, 20 Oct: "Fully
+Received" with 2,200 panels that ON HAND never showed).
+
+### Do this
+
+1. **You need three facts, from a person.** An arrival happens in a warehouse;
+   you cannot see it.
+   - **Which PO.**
+   - **Which warehouse** — a code from `30.3_warehouses` (`G63` Gudang 63, `G25`
+     Gudang 25). Never the default, never a guess.
+   - **Which day the goods arrived.** Never "today" unless the person says so.
+   - And **how much**: "all of it", or the quantity per item for a part receipt.
+
+   A fact is missing → ask for that one fact. A Basecamp card in a later column,
+   or Dolibarr showing status 5, is NOT a person telling you: report it as a
+   finding (sync runbook §4) and ask.
+2. **Dry run first:**
+
+   ```
+   POST /api/agent/purchasing/receive
+   { "po_number": "PO-067-ISL-10-2026", "location": "G25",
+     "received_date": "2026-11-27", "dry_run": true }
+   ```
+
+   Leave `lines` out to receive everything still outstanding. A part receipt:
+   `"lines": [{ "component_id": "<uuid>", "quantity": 100 }]`.
+3. **Compare the plan with what the person said:** the items, `receiving`,
+   `status_after`. Read every line of `warnings`.
+4. **Post:** the same body without `dry_run`.
+5. **Read the answer back:** `grn_number`, `read_back.po_status`,
+   `read_back.stock_at_location`. Report the GRN number, each item with its
+   quantity and `unit_cost_idr`, and the PO's new status.
+6. **Then the other places** (sync runbook): the card's `Barang diterima` step
+   (§6) is yours; a reception in Dolibarr is a proposal (§5-B).
+
+### What the endpoint refuses, and what you do
+
+| It says | Means | You |
+|---|---|---|
+| "not an order" | the PO is Draft, Replaced or Cancelled | report it; ask which PO was meant |
+| "Nothing is outstanding" | every item is already in the ledger | do nothing more; answer with the receipt that exists |
+| "more than … still outstanding" / "is not on PO" | more arrived than was ordered, or another item | stop; a person amends the PO first (§7) |
+| "cover only N% of the PO's value" | the payments recorded do not add up to the PO, so the stock would land too cheap | record the missing payment if its slip passes sync §5-A; else ask Eric. `allow_incomplete_cost` only after his yes |
+| "do not call again" | a write stopped half-way | stop; report the sentence word for word |
+
+A `warnings` line is not a refusal, but you report it: "No cost row is
+recorded" (the cost is the PO price until the true-up), "bought for a PROJECT"
+(project goods usually go to site — book them in only if the person said they
+arrived at this warehouse).
+
+### Contract
+
+```
+POST /api/agent/purchasing/receive
+  po_number | po_id        required
+  location                 required   a 30.3_warehouses code
+  received_date            required   YYYY-MM-DD, not in the future
+  lines                    optional   [{component_id, quantity}] — omitted = all outstanding
+  notes                    optional
+  dry_run                  optional   true = the plan, nothing written
+  allow_incomplete_cost    optional   only after Eric's yes
+
+cost      PO unit cost × (IDR cost pool ÷ PO line value)
+          pool = every 6.0_po_costs row except local taxes, in rupiah
+          # the endpoint's rule, lib/goodsReceipt.ts. Never yours to compute.
+writes    30.2_goods_receipts  -> one GRN (GRN-YYYYMMDD-NNNN)
+          30.0_stock_movements -> one "in" per item, source_type receipt
+          5.0_purchases        -> status Partially / Fully Received, received date
 ```

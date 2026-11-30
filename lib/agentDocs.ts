@@ -37,8 +37,8 @@ export const AGENT_DOCS: readonly AgentDoc[] = [
   {
     id: 'purchasing-runbook',
     title: 'Purchasing runbook (buy side)',
-    file: 'PURCHASING-RUNBOOK_v11_2026-11-28.md',
-    audience: 'buy-side agents: the Inbox (supplier documents in, duplicates checked), new suppliers, quotes, POs, payments, landed cost',
+    file: 'PURCHASING-RUNBOOK_v12_2026-11-30.md',
+    audience: 'buy-side agents: the Inbox (supplier documents in, duplicates checked), new suppliers, quotes, POs, payments, goods received, landed cost',
     first: false,
   },
   {
@@ -79,7 +79,7 @@ export const AGENT_DOCS: readonly AgentDoc[] = [
   {
     id: 'mira-authority',
     title: 'MIRA authority table: alone, when asked, yes first, never',
-    file: 'MIRA-AUTHORITY_v2_2026-11-28.md',
+    file: 'MIRA-AUTHORITY_v3_2026-11-30.md',
     audience: 'MIRA and the owner: one page of who decides — a transcription of the purchasing runbook, the sync runbook and her boot prompt, which stay the authority',
     first: false,
   },
@@ -123,6 +123,7 @@ export const AGENT_ENDPOINTS = [
   { method: 'POST', path: '/api/agent/design/system', purpose: 'the v9 system engine, with catalogue and prices' },
   { method: 'GET', path: '/api/agent/purchasing/progress', purpose: "the Progress board as data — each tracked PO's stage computed by the board's own functions, and the Basecamp PROGRESS IMPOR column its card belongs in. ?po_number= or ?pi_number= for any PO. Buy-side roles" },
   { method: 'GET', path: '/api/agent/purchasing/rate', purpose: 'the exchange_rate to save a non-IDR PO with — the New Deal screen\'s own estimate (this supplier\'s latest rate in the currency, else any supplier\'s, else today\'s). ?supplier_id=&currency= or ?po_number=. Buy-side roles' },
+  { method: 'POST', path: '/api/agent/purchasing/receive', purpose: "a PO's goods have ARRIVED — books them into stock at the Receive screen's own landed cost (you never state a cost), writes the GRN and moves the PO to Partially / Fully Received. A person gives you the warehouse and the arrival date; dry_run: true first. Never write 30.0 / 30.2 or the status by hand" },
   { method: 'POST', path: '/api/agent/sales/mirror', purpose: 'record a sales order taken in another system (Dolibarr) — computes the totals the way the editor does, and posts NO stock' },
   { method: 'POST', path: '/api/agent/sales/stock', purpose: "a mirrored order's goods have LEFT — takes them off stock from where they are, once, priced at moving-average cost. dry_run: true first; action: 'reverse' to put them back (owner only)" },
 ] as const;
