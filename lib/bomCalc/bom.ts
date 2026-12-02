@@ -108,6 +108,10 @@ export function priceBom(rows: BomRow[], values: Record<string, number>, opts: {
     if (qty > 0 && cost === 0 && install === 0) checks.push({ level: 'warn', tag: 'unpriced', where, message: `Not priced yet — ${qty} ${r.unit} that add nothing to the quote until they are.` });
     else if (qty > 0 && cost === 0 && install > 0) checks.push({ level: 'warn', where, message: `Installation is priced but the material is not. Supplied by the customer? Otherwise add the cost.` });
     if (qty === 0 && (cost > 0 || install > 0) && r.qty.mode === 'link') checks.push({ level: 'warn', where, message: `Priced, but its linked quantity is 0 — check the calculation it reads.` });
+    // A typed quantity left BLANK on a priced row (Hon Chuan R2's access
+    // ladder: Rp 35.6 m a set, no quantity, so not in the total). A typed 0 is
+    // a decision — an option not taken — and stays quiet.
+    if (r.qty.mode === 'typed' && r.qty.value == null && (cost > 0 || install > 0)) checks.push({ level: 'warn', where, message: `Priced, but the quantity is blank — it adds nothing to the quote. Type how many, or 0 if it is not included.` });
     return { id: r.id, category: r.category, qty, materialUnit, materialTotal, installTotal, total, perWp: opts.plantWp > 0 ? round2(total / opts.plantWp) : null, margin, costTotal: round2(qty * cost) };
   });
 

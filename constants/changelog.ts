@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-02T23:55:00Z",
+    title: "Kalkulator BOM: contoh terisi Hon Chuan R2",
+    details: [
+      "Tombol baru \"Contoh terisi\" di Kalkulator BOM membuat kalkulasi yang sudah lengkap dari workbook Hon Chuan R2: string dan inverter, kabel DC dan AC, cable tray per atap, walkway, lifeline, air pembersih, O&M 3 tahun, pekerjaan proyek, dan semua baris BOM dengan harga Desember 2026. Setiap angka menyebut sel asalnya di workbook.",
+      "Pemeriksaan langsung menunjukkan yang perlu diperbaiki di R2: feeder 4 tarikan NYY 300 kurang kapasitas (2.137 A dari 2.680 A), Atap Oil Grinder melebihi batas susut tegangan 3,5 % dengan data modul yang benar, tangga akses berharga tanpa jumlah, CAR dan gudang sementara belum berharga.",
+      "Pemeriksaan baru: baris yang sudah berharga tetapi jumlahnya kosong kini diberi peringatan (sebelumnya hanya untuk jumlah yang tertaut).",
+    ],
+  },
+  {
     at: "2026-11-30T06:10:00Z",
     title: "MIRA kini bisa mencatat penerimaan barang PO — dengan biaya landed yang sama seperti layar Terima",
     details: [

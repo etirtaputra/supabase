@@ -113,6 +113,44 @@ wrong column (6.57 yr, correct ≈ 5.62).
    paid POs, then the latest supplier quote, with the Cost Basis buffer).
 7. **Export** in the customer's layout without cost or margin.
 
+## 4b. Hon Chuan R2 (2026-12-02) — what changed, what is still wrong
+
+Read cell by cell against R1 (Drive, "Bill of Material - Hon Chuan R2", last
+edit 2026-12-02 13:59). Nine of the sixteen sheets are unchanged. R2 is the
+worked example in the calculator (`lib/bomCalc/examples.ts`, pinned by
+`honChuanR2.test.ts`; "Worked example" on /proposals/bom).
+
+**Method changes**: DC voltage-drop limit 3.5 % (was 4 %); AC design copper
+NYY throughout (clears R1's Cu/Al Rp 2.06 bn); tray per roof segment, priced
+per size with accessories as a % (5–10 % DC, 50 % AC); grounding pits by
+location (4: AC, DC, MV cubicle, transformer); new rows — solar service
+breaker panel, zero export (Janitza), PV earth NYA 16, irradiance + wind
+sensor, signage display, worker insurance (0.13 %).
+
+**Errors in R2** (total Rp 22,817 m, Rp 6,476/Wp):
+- Feeder cut to 4 × NYY 300 per phase: 4 × 587 A × 0.91 = 2,137 A against
+  the sheet's own 2,679.75 A (its text still says 5 runs).
+- Worker insurance (I132, Rp 31.2 m) outside the I/J/K totals (rows 6–131;
+  only G was extended), on a typed Rp 24 bn.
+- Water cleaning (row 106): `'Plumb'!F51 = E51/C44 + E57 + E62`, then ÷ the
+  metres again — the Rp 25.3 m of pipes and fittings nearly vanish.
+- Access ladder (row 108) priced at Rp 30.6 m + 5 m a set, quantity blank.
+- NIDI SLO still typed Rp 250 m selling against a Rp 25 m cost.
+- 'Kabel DC' row 16 still cables Factory Timur 2's 18 strings on 6 mm² as well
+  as 4 mm² (+3,960 m); 4 mm² connectors still count 180 strings.
+- The 3.5 % table uses Vmpp 52.72 V × Impp 18.34 A (967 W a module); with the
+  Trina 725's 41.5 V × 17.47 A, Oil Grinder (6 mm², 736 m loop) drops 3.89 %.
+- Tray: 300 × 100 priced G32 + G37 = Rp 712,000/m; the 100 × 50 summary uses
+  the 50 × 50 price; "Acc 10 %" leaves 300 × 100 out; the same size has two
+  prices on the DC and AC sides.
+- CAR insurance, temporary warehouse and "other communication" still Rp 0;
+  grounding accessories (F70) still bypass the margin; eight rows type their
+  own margin (12 %, 15 %), so P5 moves a minority of the price.
+
+The calculator gives Rp 22,533 m / Rp 6,395/Wp on the same inputs, with two
+errors (feeder, Oil Grinder) and five things to decide (ladder quantity, CAR,
+warehouse, other communication, MV cable rating) — before the feeder is fixed.
+
 ## 5. Roadmap (one step per thread)
 
 1. ✅ Electrical core — strings, DC cable, AC cable, the priced BOM in the Hon

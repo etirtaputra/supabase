@@ -16,8 +16,9 @@ import { useProposalsGate } from '@/hooks/useProposalsGate';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { useT } from '@/hooks/useT';
 import { fmtRp } from '@/lib/formatters';
-import { BAR_BTN, BAR_BTN_ON, BAR_INPUT } from '@/constants/controls';
+import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON, BAR_INPUT } from '@/constants/controls';
 import { computeBomCalc, newBomCalcDoc, type BomCalcDoc } from '@/lib/bomCalc';
+import { honChuanR2Example } from '@/lib/bomCalc/examples';
 import { DeleteCalc } from '@/components/bomCalc/DeleteCalc';
 
 interface CalcRow { calc_id: string; title: string; doc: BomCalcDoc; updated_at: string; updated_by_email: string | null }
@@ -59,10 +60,17 @@ export default function BomCalcListPage() {
       });
   }, [rows, q]);
 
-  const create = async () => {
+  // Blank, or a worked example: Hon Chuan R2 translated from the engineers'
+  // workbook (owner, 2026-12-02) — every tab filled, the checks showing what
+  // the workbook got wrong. A copy: editing it changes nothing else.
+  const create = async (example = false) => {
     setBusy(true);
     const { data, error: e } = await supabase.from('10.6_bom_calcs')
-      .insert({ title: t('New calculation'), doc: newBomCalcDoc(), created_by_email: user?.email ?? null, updated_by_email: user?.email ?? null })
+      .insert({
+        title: example ? t('Example — Hon Chuan R2') : t('New calculation'),
+        doc: example ? honChuanR2Example() : newBomCalcDoc(),
+        created_by_email: user?.email ?? null, updated_by_email: user?.email ?? null,
+      })
       .select('calc_id').single();
     setBusy(false);
     if (e || !data) { setError(e?.message ?? t('Could not create the calculation.')); return; }
@@ -78,14 +86,16 @@ export default function BomCalcListPage() {
           <p className="text-xs text-slate-500">{t('Strings, cables and the priced Bill of Material calculated from one set of inputs — no hand-made links between sheets. Separate from the proposals; nothing here changes them.')}</p>
         </div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search customer or title…')} className={`${BAR_INPUT} w-full sm:w-64`} />
-        <button onClick={create} disabled={busy} className={`${BAR_BTN} ${BAR_BTN_ON} px-3 disabled:opacity-50`}>{t('New calculation')}</button>
+        <button onClick={() => create(true)} disabled={busy} title={t('A filled-in calculation to learn from: Hon Chuan R2 (3.5 MWp), translated from the engineering workbook, at December 2026 prices')}
+          className={`${BAR_BTN} ${BAR_BTN_OFF} px-3 disabled:opacity-50`}>{t('Worked example')}</button>
+        <button onClick={() => create()} disabled={busy} className={`${BAR_BTN} ${BAR_BTN_ON} px-3 disabled:opacity-50`}>{t('New calculation')}</button>
       </div>
       {error && <div className="px-3 py-2 bg-red-500/10 border border-red-500/25 rounded-lg text-xs text-red-300">{error}</div>}
       {rows === null ? (
         <p className="text-xs text-slate-500">{t('Loading…')}</p>
       ) : shown.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-slate-700 p-8 text-center text-sm text-slate-400">
-          {rows.length ? t('Nothing matches the search.') : t('No calculations yet. Start one — it opens with the standard layout and every row ready to price.')}
+          {rows.length ? t('Nothing matches the search.') : t('No calculations yet. Start one — it opens with the standard layout and every row ready to price — or open the worked example to see a finished one.')}
         </div>
       ) : (
         <div className="rounded-2xl border border-slate-800 overflow-hidden">

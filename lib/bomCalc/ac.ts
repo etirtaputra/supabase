@@ -121,7 +121,7 @@ export function calculateAc(segments: AcSegment[], settings: Partial<AcSettings>
     if (s.ampacityA != null && s.ampacityA > 0) {
       capacityA = round2(runs * s.ampacityA * s.k1 * s.k2 * s.k3);
       checks.push(capacityA < designCurrentA
-        ? { level: 'error', where, message: `${runs} × ${key} carries ${capacityA} A after derating — below the ${designCurrentA} A needed (${st.designFactor} × ${s.currentA} A). Add a run or go up a size.` }
+        ? { level: 'error', where, message: `${runs} × ${key} carries ${capacityA} A after derating — below the ${designCurrentA} A needed (${st.designFactor} × ${round2(s.currentA)} A). Add a run or go up a size.` }
         : { level: 'ok', where, message: `${runs} × ${key}: ${capacityA} A ≥ ${designCurrentA} A.` });
     } else {
       checks.push({ level: 'warn', where, message: `No catalogue rating entered for ${key}, so its current capacity is not checked.` });
