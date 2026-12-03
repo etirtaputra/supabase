@@ -6134,6 +6134,41 @@ Payments pre-filled → Inbox item done, linked (needs a `cost_id` column).
 After that: MIRA's context notes on Inbox cards (Basecamp / Dolibarr / Drive
 facts shown to the admin).
 
+## 6a. ONGOING — BOM Calculator track (continue here if the owner says "continue the BOM")
+
+State at 2026-12-03 (head `5a46b63`): `/proposals/bom` computes strings, DC/AC
+cable, C&I mounting, raceway, civil & O&M, project works, the priced BOM,
+the PVsyst cross-check and company parameters; **Create / Update proposal**
+writes a normal EPC proposal (snapshot + reviewed update, locked → new
+revision). See §4 entries dated 2026-10-11 → 2026-12-03, and
+`docs/epc-bom/WORKBOOK_STUDY.md` for the engineers' workbooks.
+
+The owner's aim: the calculator removes the mistakes a calculator can
+remove (DC/AC cabling, trays, walkway, mounting, AC/DC/transformer sizing,
+stringing) so engineers spend their time in AutoCAD and PVsyst.
+
+**Waiting on the owner / engineers (do not invent):**
+- Mounting sets per roof type (support part, rails per row, purlin spacing,
+  stocked rail lengths, clamp frame) — Settings › BOM Calculator › Mounting
+  sets, or an engineer enters them.
+- Why the R2 'Mounting' sheet adds a 0.6 m tail on WRM lines (cantilever
+  rule?) — the best fit drops it.
+- An AutoCAD Data Extraction CSV sample (cable / tray lengths by route) — the
+  planned import that replaces typed segment lengths.
+- Company BOM defaults (Settings › BOM Calculator) — the 45 parameters still
+  carry the engineers' workbook figures.
+
+**Candidate next steps (ask the owner which):** the AutoCAD CSV import once a
+sample arrives; line-by-line opt-out in the Update review; the back-link on
+older revisions; bridging the residential engine (`lib/systemDesign`, MANDA's
+pack — regenerate the pack if it changes) into the calculator; Template X
+(Xurya layout, WORKBOOK_STUDY §roadmap 5).
+
+Local check: the rig in §5 (`next build` with the fake Supabase env, then
+`next start -p 3100`); a rig that keeps writes in memory was used for the
+proposal flow (inserts/updates/deletes against fixtures) — rebuild it from
+that description, the scratchpad does not survive the thread.
+
 ## 6c. ONGOING — Dolibarr → ICAPROC transition (data and users, in batches)
 
 Owner, 2026-10-27: *"our next big task is to transition Dolibarr usage to
