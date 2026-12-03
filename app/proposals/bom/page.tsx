@@ -17,7 +17,8 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 import { useT } from '@/hooks/useT';
 import { fmtRp } from '@/lib/formatters';
 import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON, BAR_INPUT } from '@/constants/controls';
-import { computeBomCalc, newBomCalcDoc, type BomCalcDoc } from '@/lib/bomCalc';
+import { computeBomCalc, newBomCalcDoc, mountingOf, type BomCalcDoc } from '@/lib/bomCalc';
+import { newMountingDoc } from '@/lib/bomCalc/mounting';
 import { honChuanR2Example } from '@/lib/bomCalc/examples';
 import { applyBomDefaults } from '@/lib/bomCalc/params';
 import { useSettings } from '@/hooks/useSettings';
@@ -66,6 +67,10 @@ export default function BomCalcListPage() {
   // workbook (owner, 2026-12-02) — every tab filled, the checks showing what
   // the workbook got wrong. A copy: editing it changes nothing else.
   const settings = useSettings();
+  const freshDoc = (): BomCalcDoc => {
+    const d = applyBomDefaults(newBomCalcDoc(), settings.bomDefaults);
+    return { ...d, mounting: { ...mountingOf(d), sets: newMountingDoc(settings.bomMountingSets).sets } };
+  };
   const create = async (example = false) => {
     setBusy(true);
     const { data, error: e } = await supabase.from('10.6_bom_calcs')
@@ -74,7 +79,8 @@ export default function BomCalcListPage() {
         // A new calculation starts from the company's figures (Settings › BOM
         // Calculator). The example keeps R2's own, so its Parameters tab shows
         // where the workbook departs from the company standard.
-        doc: example ? honChuanR2Example() : applyBomDefaults(newBomCalcDoc(), settings.bomDefaults),
+        // It also starts with the company's mounting sets, ready for its roofs.
+        doc: example ? honChuanR2Example() : freshDoc(),
         created_by_email: user?.email ?? null, updated_by_email: user?.email ?? null,
       })
       .select('calc_id').single();

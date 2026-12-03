@@ -14,6 +14,7 @@ import { AC_DEFAULTS } from './ac.ts';
 import { RACEWAY_DEFAULTS } from './raceway.ts';
 import { CIVIL_DEFAULTS, OM_DEFAULTS } from './civil.ts';
 import { WORKS_DEFAULTS } from './works.ts';
+import { MOUNTING_DEFAULTS } from './mounting.ts';
 
 test('every numeric setting on every tab is a parameter (prices excepted)', () => {
   const keys = new Set(BOM_PARAMS.map((p) => p.key));
@@ -23,7 +24,7 @@ test('every numeric setting on every tab is a parameter (prices excepted)', () =
     .map(([k]) => `${prefix}.${k}`);
   const missing = [
     'project.defaultMargin', 'project.ppnPct',
-    ...want('dc', DC_DEFAULTS), ...want('ac', AC_DEFAULTS), ...want('raceway', RACEWAY_DEFAULTS),
+    ...want('dc', DC_DEFAULTS), ...want('ac', AC_DEFAULTS), ...want('mounting', MOUNTING_DEFAULTS), ...want('raceway', RACEWAY_DEFAULTS),
     ...want('civil', CIVIL_DEFAULTS), ...want('om', OM_DEFAULTS), ...want('works', WORKS_DEFAULTS),
   ].filter((k) => !keys.has(k));
   assert.deepEqual(missing, [], 'add these to BOM_PARAMS (lib/bomCalc/params.ts)');

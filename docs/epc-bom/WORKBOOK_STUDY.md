@@ -176,3 +176,14 @@ warehouse, other communication, MV cable rating) — before the feeder is fixed.
    TOP schedule and FS (reuse `lib/energyEconomics.ts`).
 6. "Make a proposal from this" — write a normal 10.0/10.1/10.2 proposal from a
    calculation, once the owner is happy with it.
+
+**'Mounting' sheet (studied 2026-12-03)** — not Hon Chuan's: roofs FCW / WRM,
+a 1,134 mm-wide module (the Trina 725 is 1,303 mm), "Stok 6Apr", three
+blocks (R0, R0 with 1.1 m purlins, R2 relayout). Its method is now
+`lib/bomCalc/mounting.ts`. Findings in the sheet itself: the first block
+counts WRM modules and cable clips ÷ 2 on 3-rail rows (1,044 for 696
+modules) — fixed in the later blocks; R0 lays 12.5 m of rail for a 10.51 m
+line (9 modules, best fit 10.65 m) on 141 lines; WRM lines carry a 0.6 m
+tail (+141 pieces, +141 splices) the best fit does not need — ask the
+engineers whether a cantilever rule requires it. Hon Chuan's own mounting
+is a per-Wp Kliplok kit (row 13, Rp 280/Wp cost) with no take-off at all.

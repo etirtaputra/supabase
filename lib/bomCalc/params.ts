@@ -18,14 +18,16 @@ import { AC_DEFAULTS } from './ac.ts';
 import { RACEWAY_DEFAULTS } from './raceway.ts';
 import { CIVIL_DEFAULTS, OM_DEFAULTS } from './civil.ts';
 import { WORKS_DEFAULTS } from './works.ts';
-import { racewayOf, civilOf, worksOf, type BomCalcDoc, type BomCalcResult } from './index.ts';
+import { MOUNTING_DEFAULTS } from './mounting.ts';
+import { racewayOf, civilOf, worksOf, mountingOf, type BomCalcDoc, type BomCalcResult } from './index.ts';
 
-export type ParamGroup = 'project' | 'dc' | 'ac' | 'raceway' | 'civil' | 'om' | 'works';
+export type ParamGroup = 'project' | 'dc' | 'ac' | 'mounting' | 'raceway' | 'civil' | 'om' | 'works';
 
 export const PARAM_GROUPS: { key: ParamGroup; label: string; labelId: string; tab: string }[] = [
   { key: 'project', label: 'Price', labelId: 'Harga', tab: 'bom' },
   { key: 'dc', label: 'DC cable and strings', labelId: 'Kabel DC dan string', tab: 'dc' },
   { key: 'ac', label: 'AC cable', labelId: 'Kabel AC', tab: 'ac' },
+  { key: 'mounting', label: 'Mounting', labelId: 'Dudukan panel', tab: 'mounting' },
   { key: 'raceway', label: 'Cable raceway', labelId: 'Jalur kabel', tab: 'raceway' },
   { key: 'civil', label: 'Civil', labelId: 'Sipil', tab: 'civil' },
   { key: 'om', label: 'O&M', labelId: 'O&M', tab: 'civil' },
@@ -66,6 +68,7 @@ const setRw = (k: string) => (d: BomCalcDoc, v: number): BomCalcDoc => { const r
 const setCv = (k: string) => (d: BomCalcDoc, v: number): BomCalcDoc => { const cv = civilOf(d); return { ...d, civil: { ...cv, settings: { ...cv.settings, [k]: v } } }; };
 const setOm = (k: string) => (d: BomCalcDoc, v: number): BomCalcDoc => { const cv = civilOf(d); return { ...d, civil: { ...cv, om: { ...cv.om, settings: { ...cv.om.settings, [k]: v } } } }; };
 const setWk = (k: string) => (d: BomCalcDoc, v: number): BomCalcDoc => { const w = worksOf(d); return { ...d, works: { ...w, settings: { ...w.settings, [k]: v } } }; };
+const setMt = (k: string) => (d: BomCalcDoc, v: number): BomCalcDoc => { const m = mountingOf(d); return { ...d, mounting: { ...m, settings: { ...m.settings, [k]: v } } }; };
 const rwGet = (k: keyof ReturnType<typeof racewayOf>['settings']) => (d: BomCalcDoc) => Number(racewayOf(d).settings[k]);
 const cvGet = (k: keyof ReturnType<typeof civilOf>['settings']) => (d: BomCalcDoc) => Number(civilOf(d).settings[k]);
 
@@ -126,6 +129,14 @@ export const BOM_PARAMS: readonly BomParam[] = [
   { key: 'ac.spareLugs', group: 'ac', label: 'Spare lugs per size', labelId: 'Sepatu kabel cadangan per ukuran', unit: 'pcs', fallback: AC_DEFAULTS.spareLugs, min: 0, max: 50, step: 1,
     get: (d) => d.ac.spareLugs, set: setAc('spareLugs'),
     effect: (_, r) => { const n = Object.values(r.ac.lugsBySize).reduce((a, x) => a + x, 0); return n > 0 ? e(`${n0(n)} cable lugs`, `${n0(n)} sepatu kabel`) : null; } },
+
+  // ── Mounting ──
+  { key: 'mounting.railSparePct', group: 'mounting', label: 'Spare rails', labelId: 'Rel cadangan', unit: '%', fallback: MOUNTING_DEFAULTS.railSparePct, min: 0, max: 20, step: 0.5,
+    get: (d) => mountingOf(d).settings.railSparePct, set: setMt('railSparePct'),
+    effect: (_, r) => (r.mounting.lines ? e(`Rail ${n2(r.mounting.bought.railM)} m bought for ${n2(r.mounting.needed.railM)} m laid`, `Rel ${n2(r.mounting.bought.railM)} m dibeli untuk ${n2(r.mounting.needed.railM)} m terpasang`) : null) },
+  { key: 'mounting.partsSparePct', group: 'mounting', label: 'Spare clamps, splices, supports and clips', labelId: 'Klem, sambungan, penyangga dan klip cadangan', unit: '%', fallback: MOUNTING_DEFAULTS.partsSparePct, min: 0, max: 20, step: 0.5,
+    get: (d) => mountingOf(d).settings.partsSparePct, set: setMt('partsSparePct'),
+    effect: (_, r) => (r.mounting.lines ? e(`${n0(r.mounting.bought.supports)} supports, ${n0(r.mounting.bought.midClamps)} mid clamps, ${n0(r.mounting.bought.endClamps)} end clamps`, `${n0(r.mounting.bought.supports)} penyangga, ${n0(r.mounting.bought.midClamps)} klem tengah, ${n0(r.mounting.bought.endClamps)} klem ujung`) : null) },
 
   // ── Raceway ──
   { key: 'raceway.fillLimitPct', group: 'raceway', label: 'Tray fill limit', labelId: 'Batas isi tray', unit: '%', fallback: RACEWAY_DEFAULTS.fillLimitPct, min: 10, max: 80, step: 1,

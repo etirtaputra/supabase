@@ -71,7 +71,9 @@ export function honChuanR2Example(): BomCalcDoc {
   // TRINA TSM-725NEG21C.20 as the catalogue (3.0_components) has it. R2's
   // 'Kabel DC'!L3:M5 uses Impp 18.34 A and Vmpp 52.72 V — 967 W a module,
   // not 725 W — so its 3.5 % length table allows runs that are too long.
-  doc.module = { model: 'TRINA TSM-725NEG21C.20', wp: 725, vocV: 49.6, vmpV: 41.5, iscA: 18.54, impA: 17.47, tempCoeffVocPct: -0.24, maxSystemV: 1500, componentId: null };
+  doc.module = { model: 'TRINA TSM-725NEG21C.20', wp: 725, vocV: 49.6, vmpV: 41.5, iscA: 18.54, impA: 17.47, tempCoeffVocPct: -0.24, maxSystemV: 1500,
+    // 3.0_components dimensions_l_w_h_mm. R2's 'Mounting' sheet sizes rails on a 1,134 mm module — another job's sheet.
+    lengthMm: 2384, widthMm: 1303, frameMm: 33, componentId: null };
   doc.inverterGroups = [{
     id: 'g1', label: 'INV 1–9', componentId: null, count: 9, stringsEach: 20, modulesPerString: 27,
     inverter: { model: 'SUN2000-330KTL-H1', acKw: 330, acVoltageV: 800, acCurrentA: 238.2, maxDcV: 1500, mpptMinV: 500, mpptMaxV: 1500, mppts: 6, stringsPerMppt: 5, maxIscPerMpptA: 120 },

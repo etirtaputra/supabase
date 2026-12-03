@@ -12,7 +12,7 @@ import type { Explanation, SourceTab } from '@/lib/bomCalc/links';
 import { CELL } from './Fields';
 
 /** The tab each calculated value lives on — English, translated where shown. */
-export const TAB_LABEL: Record<SourceTab, string> = { strings: 'Strings & inverters', dc: 'DC cable', ac: 'AC cable', raceway: 'Cable raceway', civil: 'Civil & O&M', works: 'Project works & manpower' };
+export const TAB_LABEL: Record<SourceTab, string> = { strings: 'Strings & inverters', dc: 'DC cable', ac: 'AC cable', mounting: 'Mounting', raceway: 'Cable raceway', civil: 'Civil & O&M', works: 'Project works & manpower' };
 export const fmtN = (n: number, dp = 0) => n.toLocaleString('en-US', { minimumFractionDigits: dp, maximumFractionDigits: dp });
 
 // ── Link helpers ─────────────────────────────────────────────────────────────

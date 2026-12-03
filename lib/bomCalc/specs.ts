@@ -23,6 +23,13 @@ export function specRange(v: unknown): [number, number] | null {
   return nums && nums.length >= 2 ? [Number(nums[0]), Number(nums[nums.length - 1])] : null;
 }
 
+/** "2384 x 1303 x 33" → long side, short side, frame (mm); missing parts stay null. */
+export function moduleSize(v: unknown): { lengthMm: number | null; widthMm: number | null; frameMm: number | null } {
+  const nums = typeof v === 'string' ? (v.replace(/,/g, '').match(/\d+(?:\.\d+)?/g) ?? []).map(Number) : [];
+  const [a, b, c] = nums;
+  return { lengthMm: a && b ? Math.max(a, b) : null, widthMm: a && b ? Math.min(a, b) : null, frameMm: c || null };
+}
+
 export function moduleFromSpecs(model: string, s: Specs): ModuleSpec {
   const g = (k: string) => specNum(s?.[k]);
   return {
@@ -30,6 +37,7 @@ export function moduleFromSpecs(model: string, s: Specs): ModuleSpec {
     wp: g('power_stc_w') ?? 0, vocV: g('voc_stc_v') ?? 0, vmpV: g('vmp_stc_v') ?? 0,
     iscA: g('isc_stc_a') ?? 0, impA: g('imp_stc_a') ?? 0,
     tempCoeffVocPct: g('temp_coeff_voc_percent_per_c'), maxSystemV: g('max_system_voltage_vdc'),
+    ...moduleSize(s?.dimensions_l_w_h_mm),
   };
 }
 

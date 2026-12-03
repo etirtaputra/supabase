@@ -21,6 +21,10 @@ export interface ModuleSpec {
   tempCoeffVocPct: number | null;
   /** Module's own maximum system voltage (1000 / 1500 V). */
   maxSystemV: number | null;
+  /** Size, mm — long side, short side, frame height. The mounting needs them; older calculations have none. */
+  lengthMm?: number | null;
+  widthMm?: number | null;
+  frameMm?: number | null;
 }
 
 export interface InverterSpec {

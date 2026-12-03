@@ -23,8 +23,9 @@ import type { BomRow } from './bom.ts';
 import { sizeLabel, type RacewayResult } from './raceway.ts';
 import { STANDARD_OM_ITEMS, type CivilResult } from './civil.ts';
 import { STANDARD_WORKS_ITEMS, type WorksResult } from './works.ts';
+import { fmtM, type MountingResult } from './mounting.ts';
 
-export type SourceTab = 'strings' | 'dc' | 'ac' | 'raceway' | 'civil' | 'works';
+export type SourceTab = 'strings' | 'dc' | 'ac' | 'mounting' | 'raceway' | 'civil' | 'works';
 
 /** Keys that are a cost per unit (a BOM row's costKey), not a quantity. */
 export const isCostKey = (key: string) => /^(rw\.tray\.costPerM|civil\.(walkway|lifeline)\.costPerM|om\.[^.]+\.perYear|works\.[^.]+\.cost)$/.test(key);
@@ -99,6 +100,22 @@ export function describeKey(doc: BomCalcDoc, key: string): KeyInfo | null {
     const name = it?.label || 'new item';
     return m[2] === 'perYear' ? k(`O&M: ${name}, cost per year`, 'civil', 'Rp/year') : k(`O&M: ${name}, visits`, 'civil', 'visits');
   }
+  const mt: Record<string, [string, string]> = {
+    'mnt.modules': ['Modules on the mounting', 'pcs'], 'mnt.rail.m': ['Mounting rail (all lengths)', 'm'],
+    'mnt.splices': ['Rail splices', 'pcs'], 'mnt.endClamps': ['End clamps', 'pcs'], 'mnt.midClamps': ['Mid clamps', 'pcs'],
+    'mnt.supports': ['Rail supports (all sets)', 'pcs'], 'mnt.groundClips': ['Grounding clips', 'pcs'],
+    'mnt.groundLugs': ['Grounding lugs', 'pcs'], 'mnt.cableClips': ['Module cable clips', 'pcs'],
+  };
+  if (mt[key]) {
+    const sets = doc.mounting?.sets ?? [];
+    // One set: the support has the set's own name ("Kliplok clamp").
+    if (key === 'mnt.supports' && sets.length === 1 && sets[0].supportName) return k(sets[0].supportName, 'mounting', 'pcs');
+    return k(mt[key][0], 'mounting', mt[key][1]);
+  }
+  m = /^mnt\.rail\.(\d+)$/.exec(key);
+  if (m) return k(`Mounting rail ${fmtM(Number(m[1]) / 1000)} m`, 'mounting', 'pcs');
+  m = /^mnt\.set\.([^.]+)\.supports$/.exec(key);
+  if (m) { const st = doc.mounting?.sets.find((x) => x.id === m![1]); return st ? k(`${st.supportName || 'Supports'}: ${st.label || 'set'}`, 'mounting', 'pcs') : null; }
   if (key === 'works.months') return k('Project duration', 'works', 'months');
   if (key === 'mp.mandays') return k('Crew man-days', 'works', 'man-days');
   m = /^works\.([^.]+)\.cost$/.exec(key);
@@ -110,7 +127,7 @@ export function describeKey(doc: BomCalcDoc, key: string): KeyInfo | null {
 }
 
 /** The rule and the parts behind one key, with today's value. */
-export function explainKey(doc: BomCalcDoc, values: Record<string, number>, dc: DcResult, ac: AcResult, key: string, rw?: RacewayResult, cv?: CivilResult, wk?: WorksResult): Explanation | null {
+export function explainKey(doc: BomCalcDoc, values: Record<string, number>, dc: DcResult, ac: AcResult, key: string, rw?: RacewayResult, cv?: CivilResult, wk?: WorksResult, mt?: MountingResult): Explanation | null {
   const info = describeKey(doc, key);
   if (!info) return null;
   const value = values[key] ?? 0;
@@ -175,9 +192,55 @@ export function explainKey(doc: BomCalcDoc, values: Record<string, number>, dc: 
     parts.push({ label: 'Spares', detail: `+${doc.ac.spareLugs}`, value: doc.ac.spareLugs });
     return out('Σ conductors of this size × 2 ends, plus spares', parts);
   }
+  if (key.startsWith('mnt.') && mt) return explainMounting(doc, mt, key, out);
   if (key.startsWith('rw.') && rw) return explainRaceway(rw, key, out);
   if ((key.startsWith('civil.') || key.startsWith('om.')) && cv) return explainCivil(cv, key, out);
   if ((key.startsWith('works.') || key.startsWith('mp.')) && wk) return explainWorks(doc, wk, values, key, out);
+  return out('');
+}
+
+/** The mounting keys: the rule per rail line, one part per array, then the spares. */
+function explainMounting(doc: BomCalcDoc, mt: MountingResult, key: string, out: (rule: string, parts?: Explanation['parts']) => Explanation): Explanation {
+  const sets = doc.mounting?.sets ?? [];
+  const setOf = (id: string) => sets.find((s) => s.id === id);
+  const name = (a: { label: string }) => a.label || 'Array';
+  const spare = (needed: number, bought: number, pct: number): Explanation['parts'] =>
+    bought > needed ? [{ label: 'Spares', detail: `+${pct} %, rounded up`, value: bought - needed }] : [];
+  const parts = mt.settings.partsSparePct;
+  const each = (rule: string, f: (a: MountingResult['arrays'][number]) => [string, number], k: keyof MountingResult['needed'] & string) => {
+    const rows = mt.arrays.filter((a) => a.lines > 0).map((a) => { const [detail, value] = f(a); return { label: name(a), detail, value }; });
+    return out(rule, [...rows, ...spare(mt.needed[k] as number, mt.bought[k] as number, parts)]);
+  };
+  if (key === 'mnt.modules') return out('Σ arrays: rows × modules per row', mt.arrays.map((a) => ({ label: name(a), detail: `${a.lines / Math.max(1, setOf(a.setId)?.railsPerRow ?? 1)} × ${a.lines ? a.modules / (a.lines / Math.max(1, setOf(a.setId)?.railsPerRow ?? 1)) : 0}`, value: a.modules })));
+  if (key === 'mnt.rail.m') {
+    const rows = Object.entries(mt.bought.railPieces).map(([k, n]) => { const len = Number(k.slice(9)) / 1000; return { label: `${fmtM(len)} m`, detail: `${n} × ${fmtM(len)}`, value: r2(n * len) }; });
+    return out('Σ rail pieces bought × their length', rows);
+  }
+  const rail = /^mnt\.rail\.(\d+)$/.exec(key);
+  if (rail) {
+    const len = Number(rail[1]) / 1000;
+    const rows = mt.arrays.map((a) => ({ a, n: a.piecesM.filter((p) => Math.round(p * 1000) === Number(rail[1])).length })).filter((x) => x.n > 0)
+      .map(({ a, n }) => ({ label: name(a), detail: `${a.lines} lines × ${n}`, value: a.lines * n }));
+    return out(`Σ arrays: rail lines × ${fmtM(len)} m pieces in a line (the fewest pieces that cover the line, then the shortest)`,
+      [...rows, ...spare(mt.needed.railPieces[key] ?? 0, mt.bought.railPieces[key] ?? 0, mt.settings.railSparePct)]);
+  }
+  if (key === 'mnt.splices') return each('Σ arrays: rail lines × (pieces in a line − 1)', (a) => [`${a.lines} × ${Math.max(0, a.piecesM.length - 1)}`, a.splices], 'splices');
+  if (key === 'mnt.supports') return each('Σ arrays: rail lines × ROUNDUP(line length ÷ purlin spacing)', (a) => [`${a.lines} × ROUNDUP(${fmtM(a.lineM)} ÷ ${setOf(a.setId)?.supportSpacingM ?? '—'})`, a.supports], 'supports');
+  const perSet = /^mnt\.set\.([^.]+)\.supports$/.exec(key);
+  if (perSet) {
+    const s = setOf(perSet[1]);
+    const rows = mt.arrays.filter((a) => a.setId === perSet[1] && a.lines > 0).map((a) => ({ label: name(a), detail: `${a.lines} × ROUNDUP(${fmtM(a.lineM)} ÷ ${s?.supportSpacingM ?? '—'})`, value: a.supports }));
+    const needed = rows.reduce((x, r) => x + r.value, 0);
+    return out('Σ arrays on this set: rail lines × ROUNDUP(line length ÷ purlin spacing)', [...rows, ...spare(needed, mt.supportsBySet[perSet[1]] ?? 0, parts)]);
+  }
+  if (key === 'mnt.endClamps') return each('Σ arrays: rail lines × 2', (a) => [`${a.lines} × 2`, a.endClamps], 'endClamps');
+  if (key === 'mnt.midClamps') return each('Σ arrays: rail lines × (modules in a row − 1)', (a) => [`${a.lines} × ${a.lines ? a.midClamps / a.lines : 0}`, a.midClamps], 'midClamps');
+  if (key === 'mnt.groundClips') return each('Σ arrays: rail lines × (modules in a row − 1), one per mid clamp', (a) => [`${a.lines} × ${a.lines ? a.groundClips / a.lines : 0}`, a.groundClips], 'groundClips');
+  if (key === 'mnt.groundLugs') return each('Σ arrays: one per rail line', (a) => [`${a.lines}`, a.groundLugs], 'groundLugs');
+  if (key === 'mnt.cableClips') return each('Σ arrays: module rows × (modules in a row + extra clips)', (a) => {
+    const rows = a.lines / Math.max(1, setOf(a.setId)?.railsPerRow ?? 1);
+    return [`${rows} × ${rows ? a.cableClips / rows : 0}`, a.cableClips];
+  }, 'cableClips');
   return out('');
 }
 
@@ -319,6 +382,9 @@ export function unusedKeys(doc: BomCalcDoc, values: Record<string, number>): str
     ...doc.acSegments.flatMap((s) => [`ac.seg.${s.id}.phase`, `ac.seg.${s.id}.pe`]),
     'rw.tray.m', 'rw.conduit', 'rw.glands', 'rw.labels', 'rw.ties', 'rw.clips',
     'civil.walkway.m', 'civil.lifeline.m', 'civil.pipe.m', 'civil.pump', 'civil.pits',
+    // Mounting by the part — unless a row sells it as one kit per Wp or per module.
+    ...(doc.rows.some((r) => r.category === 'mounting' && r.qty.mode === 'link' && ['pv.wp', 'pv.kwp', 'pv.modules', 'mnt.modules'].includes(r.qty.key))
+      ? [] : ['mnt.rail.m', 'mnt.endClamps', 'mnt.midClamps', 'mnt.supports']),
     // A priced O&M item must reach a row's cost, or it is offered and never charged.
     ...(doc.civil?.om.items ?? STANDARD_OM_ITEMS).map((i) => `om.${i.id}.perYear`),
     // A priced project-works item must reach a row, or it is costed and never sold.
@@ -332,6 +398,16 @@ export function unusedKeys(doc: BomCalcDoc, values: Record<string, number>): str
       const s = doc.acSegments.find((x) => x.id === seg[1]);
       const cable = seg[2] === 'pe' ? (s?.pe ? `${s.pe.cableType} ${s.pe.sizeMm2}` : '') : (s ? `${s.cableType} ${s.sizeMm2}` : '');
       if (cable && used.has(`ac.cable.${cable}`)) continue;
+    }
+    // Rail metres are covered when every rail length is read by its own row.
+    if (k === 'mnt.rail.m') {
+      const lens = Object.keys(values).filter((v) => /^mnt\.rail\.\d+$/.test(v) && values[v] > 0);
+      if (lens.length && lens.every((v) => used.has(v))) continue;
+    }
+    // Supports are covered when each set's supports are read by their own row.
+    if (k === 'mnt.supports') {
+      const sets = Object.keys(values).filter((v) => /^mnt\.set\.[^.]+\.supports$/.test(v) && values[v] > 0);
+      if (sets.length && sets.every((v) => used.has(v))) continue;
     }
     // Tray metres are also covered when every size in use is read by a per-size row.
     if (k === 'rw.tray.m') {

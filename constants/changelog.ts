@@ -20,7 +20,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    at: "2026-12-03T03:30:00Z",
+    at: "2026-12-03T02:53:00Z",
+    title: "Kalkulator BOM: dudukan panel (mounting) untuk proyek C&I",
+    details: [
+      "Tab baru \"Dudukan panel\": buat paket per jenis atap (komponen penyangga seperti L-feet atau Kliplok, rel per baris modul, jarak gording, panjang rel yang tersedia, ukuran klem), lalu susun array per atap: jumlah baris × modul per baris.",
+      "Kalkulator menghitung potongan rel per jalur (potongan paling sedikit, lalu paling pendek — atau ketik sendiri dari layout), sambungan, penyangga, klem ujung/tengah, klip & lug grounding, dan klip kabel, plus cadangan dari tab Parameter.",
+      "Pemeriksaan: jumlah modul di dudukan harus sama dengan string (total dan per atap DC), ukuran modul harus diisi, jarak gording wajib, klem harus cocok dengan tebal frame modul, dan rel yang diketik terlalu pendek atau jauh lebih panjang dari susunan terbaik ditandai.",
+      "Paket perusahaan diatur di Pengaturan › BOM Calculator; kalkulasi baru langsung membawanya. Satu klik menambah baris BOM untuk tiap komponen; bila dudukan juga dijual sebagai kit per Wp, kalkulator memperingatkan harga ganda.",
+      "Ukuran modul (P × L × frame) kini ikut terisi saat modul dipilih dari katalog.",
+    ],
+  },
+  {
+    at: "2026-12-03T00:51:00Z",
     title: "Kalkulator BOM: cek silang dengan laporan PVsyst",
     details: [
       "Tab baru \"PVsyst\" di setiap kalkulasi: unggah PDF laporan simulasi PVsyst, sistem dibaca otomatis (modul, inverter, string, rugi kabel DC, jalur AC, kabel MV, trafo, hasil P50/P90) dan dibandingkan dengan kalkulasi setiap ada perubahan. Ketidaksesuaian juga muncul di tab Pemeriksaan.",
@@ -29,7 +40,7 @@ export const CHANGELOG: ChangelogEntry[] = [
     ],
   },
   {
-    at: "2026-12-03T02:00:00Z",
+    at: "2026-12-03T00:26:00Z",
     title: "Kalkulator BOM: angka standar perusahaan dan tab Parameter",
     details: [
       "Pengaturan › BOM Calculator (khusus owner): angka standar perusahaan untuk setiap kalkulasi BOM baru — batas susut tegangan DC/AC, faktor arus PUIL, isi tray, conduit/gland/label per string, faktor sisa, grounding pit, tahun dan kenaikan O&M, durasi proyek. Kalkulasi baru langsung memakai angka ini.",

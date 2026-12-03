@@ -50,6 +50,8 @@ import { THEMES, OFFERED_THEME_VALUES, type ThemeName } from '@/lib/theme';
 import { useTheme } from '@/hooks/useTheme';
 import type { QuickQuoteSettings } from '@/lib/quickQuote';
 import { BOM_PARAMS, PARAM_GROUPS, BUILTIN_BOM_DEFAULTS } from '@/lib/bomCalc/params';
+import { newMountingSet, type MountingSet } from '@/lib/bomCalc/mounting';
+import { MountingSetEditor } from '@/components/bomCalc/MountingSetEditor';
 import Autocomplete from '@/components/ui/Autocomplete';
 import { fmtRupiah } from '@/lib/formatters';
 import Link from 'next/link';
@@ -839,6 +841,30 @@ function BomDefaultsTab({ draft, set }: { draft: AppSettings; set: <K extends ke
           </div>
         ))}
       </div>
+      <MountingSetsSection draft={draft} set={set} />
+    </div>
+  );
+}
+
+/** The company's mounting sets — one recipe per roof type; a new BOM calculation starts with them. */
+function MountingSetsSection({ draft, set }: { draft: AppSettings; set: <K extends keyof AppSettings>(k: K, v: AppSettings[K]) => void }) {
+  const { t } = useT();
+  const sets = draft.bomMountingSets;
+  const put = (next: MountingSet[]) => set('bomMountingSets', next);
+  return (
+    <div className="bg-slate-900/50 border border-slate-800 rounded-2xl p-4 space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <p className="flex-1 text-xs font-bold uppercase tracking-widest text-emerald-300">{t('Mounting sets')}</p>
+        <button type="button" className="px-2.5 py-1 rounded-lg border border-slate-700 text-[11px] text-slate-300 hover:text-white hover:border-slate-500"
+          onClick={() => put([...sets, newMountingSet(`ms${Date.now().toString(36)}`)])}>{t('+ Set')}</button>
+      </div>
+      <p className="text-xs text-slate-400 leading-relaxed max-w-3xl">
+        {t('What one set looks like on each roof type the company builds on: the part the rail sits on, the rails under each module row, the purlin spacing, the rail lengths on the shelf and the clamp. A new calculation starts with all of them; the engineer then lays rows of modules on each roof.')}
+      </p>
+      {sets.length === 0 && <p className="text-xs text-slate-500 italic">{t('No sets yet.')}</p>}
+      {sets.map((s) => (
+        <MountingSetEditor key={s.id} set={s} onChange={(p) => put(sets.map((x) => (x.id === s.id ? { ...x, ...p } : x)))} onRemove={() => put(sets.filter((x) => x.id !== s.id))} />
+      ))}
     </div>
   );
 }

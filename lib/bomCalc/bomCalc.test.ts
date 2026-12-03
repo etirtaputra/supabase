@@ -152,8 +152,8 @@ test('The export carries no cost or margin, and its total is the screen total', 
 import { moduleFromSpecs, inverterFromSpecs, specRange } from './specs.ts';
 
 test('Catalogue specs arrive as text and are read as numbers, or left unknown', () => {
-  const m = moduleFromSpecs('TRINA TSM-725NEG21C.20', { power_stc_w: '725', voc_stc_v: '49.6', vmp_stc_v: '41.5', isc_stc_a: '18.54', imp_stc_a: '17.47', temp_coeff_voc_percent_per_c: '-0.24', max_system_voltage_vdc: '1500' });
-  assert.deepEqual(m, TRINA_725);
+  const m = moduleFromSpecs('TRINA TSM-725NEG21C.20', { power_stc_w: '725', voc_stc_v: '49.6', vmp_stc_v: '41.5', isc_stc_a: '18.54', imp_stc_a: '17.47', temp_coeff_voc_percent_per_c: '-0.24', max_system_voltage_vdc: '1500', dimensions_l_w_h_mm: '2384 x 1303 x 33' });
+  assert.deepEqual(m, { ...TRINA_725, lengthMm: 2384, widthMm: 1303, frameMm: 33 });
   const inv = inverterFromSpecs('SNV-GT8033QT', { rated_output_power_kw: '80', nominal_ac_voltage_vac: '400 3L+N+PE', max_output_current_a: '127.5', pv_max_voltage_vdc: '1100', pv_mppt_voltage_range_vdc: '200-1000', no_of_mppts: '4', strings_per_mppt: '3', max_short_circuit_current_per_mppt_a: '60' });
   assert.equal(inv.acVoltageV, 400);
   assert.equal(inv.mpptMinV, 200);

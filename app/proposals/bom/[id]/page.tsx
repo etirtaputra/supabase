@@ -37,6 +37,7 @@ import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN } from '@/
 import { TAB_LABEL, fmtN, UsedBy, LinkLines, LinkSelect } from '@/components/bomCalc/LinkBits';
 import { RacewayTab } from '@/components/bomCalc/RacewayTab';
 import { CivilTab } from '@/components/bomCalc/CivilTab';
+import { MountingTab } from '@/components/bomCalc/MountingTab';
 import { WorksTab } from '@/components/bomCalc/WorksTab';
 import { DeleteCalc } from '@/components/bomCalc/DeleteCalc';
 import { ParamsTab } from '@/components/bomCalc/ParamsTab';
@@ -45,7 +46,7 @@ import { BOM_PARAMS, differs } from '@/lib/bomCalc/params';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
 import type { Component } from '@/types/database';
 
-type Tab = 'strings' | 'dc' | 'ac' | 'raceway' | 'civil' | 'works' | 'bom' | 'links' | 'params' | 'pvsyst' | 'checks';
+type Tab = 'strings' | 'dc' | 'ac' | 'mounting' | 'raceway' | 'civil' | 'works' | 'bom' | 'links' | 'params' | 'pvsyst' | 'checks';
 interface SpecItem { component_id: string; supplier_model: string; internal_description: string | null; category: string; specifications: Record<string, unknown> | null }
 
 /** Results that must land in a BOM row (the same list unusedKeys checks). */
@@ -99,7 +100,7 @@ export default function BomCalcEditorPage() {
 
   // Catalogue + cost history for pricing rows — the same cost rule as the EPC proposals.
   const { data: catalog } = useSupabaseData();
-  const { epcCostBufferPct, bomDefaults } = useSettings();
+  const { epcCostBufferPct, bomDefaults, bomMountingSets } = useSettings();
   const tucMap = useMemo(() => computeTUCMap(catalog.pos, catalog.poItems, catalog.poCosts), [catalog.pos, catalog.poItems, catalog.poCosts]);
   const fx = useMemo(() => fxFromHistory(catalog.pos, deriveExchangeRates(catalog.pos, catalog.poItems, catalog.poCosts, catalog.quotes), catalog.fxBenchmarks),
     [catalog.pos, catalog.poItems, catalog.poCosts, catalog.quotes, catalog.fxBenchmarks]);
@@ -115,7 +116,7 @@ export default function BomCalcEditorPage() {
   const links = useMemo(() => (doc && res ? linkOptions(doc, res) : []), [doc, res]);
   // Both directions of every link: a key's explanation, and the BOM rows that read it.
   const usage = useMemo(() => usageByKey(doc?.rows ?? []), [doc]);
-  const explain = useCallback((key: string) => (doc && res ? explainKey(doc, res.values, res.dc, res.ac, key, res.raceway, res.civil, res.works) : null), [doc, res]);
+  const explain = useCallback((key: string) => (doc && res ? explainKey(doc, res.values, res.dc, res.ac, key, res.raceway, res.civil, res.works, res.mounting) : null), [doc, res]);
   const [focusRow, setFocusRow] = useState<string | null>(null);
   const goToRow = (rowId: string) => {
     setTab('bom'); setFocusRow(rowId);
@@ -181,6 +182,7 @@ export default function BomCalcEditorPage() {
     { key: 'strings', label: t('Strings & inverters') },
     { key: 'dc', label: t('DC cable') },
     { key: 'ac', label: t('AC cable') },
+    { key: 'mounting', label: (() => { const n = res.mounting.checks.filter((c) => c.level === 'error').length; return n ? tf('Mounting ({n})', { n }) : t('Mounting'); })() },
     { key: 'raceway', label: t('Cable raceway') },
     { key: 'civil', label: t('Civil & O&M') },
     { key: 'works', label: t('Project works & manpower') },
@@ -264,8 +266,15 @@ export default function BomCalcEditorPage() {
               <Labeled label="Imp (A)"><NumField value={doc.module.impA || null} onChange={(v) => setModule({ impA: v ?? 0 })} /></Labeled>
               <Labeled label="Voc %/°C"><NumField value={doc.module.tempCoeffVocPct} onChange={(v) => setModule({ tempCoeffVocPct: v })} /></Labeled>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <Labeled label={t('Module max system V')}><NumField value={doc.module.maxSystemV} onChange={(v) => setModule({ maxSystemV: v })} /></Labeled>
+              <Labeled label={t('Size L × W × frame (mm)')} hint={t('Sizes the mounting rails and clamps')}>
+                <div className="flex gap-1">
+                  <NumField value={doc.module.lengthMm ?? null} placeholder="L" onChange={(v) => setModule({ lengthMm: v })} />
+                  <NumField value={doc.module.widthMm ?? null} placeholder="W" onChange={(v) => setModule({ widthMm: v })} />
+                  <NumField value={doc.module.frameMm ?? null} placeholder="H" onChange={(v) => setModule({ frameMm: v })} />
+                </div>
+              </Labeled>
               <Labeled label={t('Coldest cell °C')} hint={t('Sets the highest string voltage.')}><NumField value={doc.dc.minCellTempC} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, minCellTempC: v ?? 18 } }))} /></Labeled>
               <Labeled label={t('Hottest cell °C')} hint={t('Sets the lowest working voltage against the MPPT window.')}><NumField value={doc.dc.maxCellTempC} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, maxCellTempC: v ?? 70 } }))} /></Labeled>
               {res.dc.vocColdV != null && <div className="self-end text-[11px] text-slate-400 pb-1.5">{tf('Highest string voltage: {v} V', { v: fmtN(res.dc.vocColdV, 0) })}</div>}
@@ -443,6 +452,9 @@ export default function BomCalcEditorPage() {
           })}
         </Card>
       )}
+
+      {/* ── Mounting ── */}
+      {tab === 'mounting' && <MountingTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} companySets={bomMountingSets} />}
 
       {/* ── Cable raceway ── */}
       {tab === 'raceway' && <RacewayTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} />}

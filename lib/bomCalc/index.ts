@@ -18,8 +18,9 @@ import { calculateCivil, newCivilDoc, type CivilDoc, type CivilResult } from './
 import { calculateWorks, crossCheckLabour, newWorksDoc, priceWorksPercent, type WorksDoc, type WorksResult } from './works.ts';
 import { describeKey, unusedKeys, isCostKey, type SourceTab } from './links.ts';
 import { crossCheckPvsyst, type PvsystReport } from './pvsyst.ts';
+import { calculateMounting, mountingValues, newMountingDoc, MOUNTING_DEFAULTS, type MountingDoc, type MountingResult } from './mounting.ts';
 
-export type { Check, ModuleSpec, InverterGroup, RoofRun, AcSegment, BomRow, PricedRow, BomTotals, DcResult, AcResult, RacewayDoc, RacewayResult, CivilDoc, CivilResult, WorksDoc, WorksResult };
+export type { Check, ModuleSpec, InverterGroup, RoofRun, AcSegment, BomRow, PricedRow, BomTotals, DcResult, AcResult, RacewayDoc, RacewayResult, CivilDoc, CivilResult, WorksDoc, WorksResult, MountingDoc, MountingResult };
 
 export interface BomCalcDoc {
   version: 1;
@@ -38,6 +39,8 @@ export interface BomCalcDoc {
   civil?: CivilDoc;
   /** Project works and manpower. Absent on calculations saved before 2026-10-16 — read it through worksOf(). */
   works?: WorksDoc;
+  /** Mounting sets and arrays (C&I). Absent on calculations saved before 2026-12-03 — read it through mountingOf(). */
+  mounting?: MountingDoc;
   rows: BomRow[];
   /**
    * The PVsyst report this calculation is checked against (lib/bomCalc/pvsyst).
@@ -53,6 +56,7 @@ export interface BomCalcResult {
   raceway: RacewayResult;
   civil: CivilResult;
   works: WorksResult;
+  mounting: MountingResult;
   /** Every value a BOM row can link to, by key. */
   values: Record<string, number>;
   rows: PricedRow[];
@@ -90,6 +94,7 @@ export function newBomCalcDoc(): BomCalcDoc {
     raceway: newRacewayDoc(),
     civil: newCivilDoc(),
     works: newWorksDoc(),
+    mounting: newMountingDoc(),
     rows: standardRows(),
   };
 }
@@ -122,6 +127,15 @@ export function worksOf(doc: BomCalcDoc): WorksDoc {
   return { items: w.items ?? d.items, crew: w.crew ?? [], settings: { ...d.settings, ...w.settings } };
 }
 
+/** The mounting inputs, with defaults for a calculation saved before the mounting existed. */
+export function mountingOf(doc: BomCalcDoc): MountingDoc {
+  const m = doc.mounting ?? newMountingDoc();
+  return { sets: m.sets ?? [], arrays: m.arrays ?? [], settings: { ...MOUNTING_DEFAULTS, ...m.settings } };
+}
+
+/** Rows that price the mounting as one kit per Wp / per module, rather than by the part. */
+const MOUNTING_KIT_KEYS = new Set(['pv.wp', 'pv.kwp', 'pv.modules', 'mnt.modules']);
+
 export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
   const dc = calculateDc(doc.module, doc.inverterGroups, doc.roofs, doc.dc);
   const ac = calculateAc(doc.acSegments, doc.ac);
@@ -132,6 +146,8 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
   const civil = calculateCivil(civilOf(doc), { inverters: dc.inverters, plantWp: dc.wp });
   const worksDoc = worksOf(doc);
   const works = calculateWorks(worksDoc, { plantWp: dc.wp });
+  const mountingDoc = mountingOf(doc);
+  const mounting = calculateMounting(mountingDoc, { module: doc.module, dc, roofs: doc.roofs });
 
   const values: Record<string, number> = {
     'pv.modules': dc.modules, 'pv.strings': dc.strings, 'pv.wp': dc.wp, 'pv.kwp': dc.wp / 1000,
@@ -172,6 +188,8 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
     values[`rw.tray.${size}.pieces`] = b.pieces;
   }
 
+  Object.assign(values, mountingValues(mountingDoc, mounting));
+
   values['works.months'] = works.months;
   values['mp.mandays'] = works.manDays;
   for (const it of works.items) values[`works.${it.id}.cost`] = it.cost;
@@ -198,7 +216,7 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
 
   // A row that says one cable but is linked to another — the copper-vs-aluminium
   // mistake that swung one 2026-10 rooftop bid by about Rp 2 billion.
-  const checks: Check[] = [...dc.checks, ...ac.checks, ...raceway.checks, ...civil.checks, ...works.checks, ...bom.checks,
+  const checks: Check[] = [...dc.checks, ...ac.checks, ...mounting.checks, ...raceway.checks, ...civil.checks, ...works.checks, ...bom.checks,
     ...(doc.pvsyst?.report ? crossCheckPvsyst(doc, dc, ac, doc.pvsyst.report) : [])];
   for (const r of doc.rows) {
     if (r.qty.mode !== 'link') continue;
@@ -216,6 +234,13 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
       checks.push({ level: 'error', where: r.description, message: `The row says ${written} but the design uses ${linkedType} (${CABLE_TYPES[linkedType].material === 'al' ? 'aluminium' : 'copper'}). Price the cable that is designed.` });
     }
   }
+  // The mounting priced twice: as a kit per Wp AND by the part.
+  const priced = (r: BomRow) => (r.cost ?? 0) > 0 || (r.install ?? 0) > 0;
+  const kit = doc.rows.filter((r) => r.category === 'mounting' && r.qty.mode === 'link' && MOUNTING_KIT_KEYS.has(r.qty.key) && priced(r));
+  const parts = doc.rows.filter((r) => r.qty.mode === 'link' && r.qty.key.startsWith('mnt.') && r.qty.key !== 'mnt.modules' && priced(r));
+  if (kit.length && parts.length) {
+    checks.push({ level: 'warn', where: 'Mounting', message: `Priced twice: as a kit ("${kit[0].description}") and by the part (${parts.length} rows such as "${parts[0].description}"). Keep one — clear the price of the other.` });
+  }
   // Designed but never priced: a result no BOM row reads.
   for (const k of unusedKeys(doc, values)) {
     const info = describeKey(doc, k);
@@ -229,7 +254,7 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
   }
   const order = { error: 0, warn: 1, ok: 2 } as const;
   checks.sort((a, b) => order[a.level] - order[b.level]);
-  return { dc, ac, raceway, civil, works, values, rows: bom.rows, totals: bom.totals, plantWp, checks };
+  return { dc, ac, raceway, civil, works, mounting, values, rows: bom.rows, totals: bom.totals, plantWp, checks };
 }
 
 /** What a BOM row can link its quantity (or, for cost keys, its cost) to — name, source tab, unit and today's value. */
@@ -238,6 +263,10 @@ export function linkOptions(doc: BomCalcDoc, res: BomCalcResult): { key: string;
   for (const s of [4, 6, 10, 16]) if (res.values[`dc.cable.${s}`] > 0 || s === 4 || s === 6) keys.push(`dc.cable.${s}`, `dc.connectors.${s}`);
   for (const s of doc.acSegments) keys.push(`ac.seg.${s.id}.phase`, `ac.seg.${s.id}.pe`, `ac.seg.${s.id}.lugs`);
   keys.push(...Object.keys(res.ac.metresByCable).map((k) => `ac.cable.${k}`), ...Object.keys(res.ac.lugsBySize).map((k) => `ac.lugs.${k}`));
+  keys.push('mnt.modules', 'mnt.rail.m', ...Object.keys(res.mounting.bought.railPieces).sort(),
+    'mnt.splices', 'mnt.endClamps', 'mnt.midClamps', 'mnt.supports',
+    ...(doc.mounting && doc.mounting.sets.length > 1 ? doc.mounting.sets.map((s) => `mnt.set.${s.id}.supports`) : []),
+    'mnt.groundClips', 'mnt.groundLugs', 'mnt.cableClips');
   keys.push('rw.tray.m', ...Object.keys(res.raceway.bySize).map((z) => `rw.tray.${z}.m`),
     'rw.tray.pieces', ...Object.keys(res.raceway.bySize).map((z) => `rw.tray.${z}.pieces`),
     'rw.tray.covers', 'rw.tray.clamps', 'rw.tray.joints', 'rw.tray.bolts',
