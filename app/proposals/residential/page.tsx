@@ -47,6 +47,7 @@ import type { BomLine } from '@/lib/systemDesign/types';
 import BrandMenu from '@/components/ui/BrandMenu';
 import { BAR_H } from '@/constants/controls';
 import type { Component } from '@/types/database';
+import { newQuoteNumber } from '@/lib/quoteNumbers';
 
 const DRAFT_KEY = 'icaproc.quickQuote.draft';
 
@@ -255,7 +256,7 @@ export default function QuickQuotePage() {
       const quoteId = crypto.randomUUID();
       const { error: qErr } = await supabase.from('10.0_project_quotes').insert({
         quote_id: quoteId,
-        quote_number: `Q-${today.replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`,
+        quote_number: newQuoteNumber(today),
         quote_date: today,
         customer_name: s.customerName.trim(),
         customer_id: s.customerId ?? null,

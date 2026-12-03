@@ -20,6 +20,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-03T06:40:00Z",
+    title: "Kalkulator BOM → proposal EPC: buat dan perbarui dengan satu tombol",
+    details: [
+      "Tombol baru \"Buat proposal\" di setiap kalkulasi BOM: menulis draf proposal EPC dengan bagian dan baris dari BOM — biaya dan harga jual per baris, instalasi satu baris per kategori di Services › Installation. Totalnya sama persis dengan kalkulasi.",
+      "Setelah itu, kalkulasi dan proposal tidak saling mengubah. Tombol \"Perbarui proposal\" menunjukkan dulu setiap baris yang akan ditambah, diubah, atau dihapus (termasuk kWp, kW AC dan PPN) — baru ditulis setelah Anda setuju.",
+      "Baris yang diketik manual di proposal tidak pernah disentuh, dan baris yang dipindah ke bagian lain tetap di tempatnya.",
+      "Proposal yang sudah Sent, Won atau Lost tetap terkunci: pembaruan masuk ke revisi baru (-REV, -REV2 …) berupa draf, dan kalkulasi ikut ke revisi itu.",
+      "Proposal menampilkan tautan ke kalkulasi asalnya, dan daftar kalkulasi menampilkan nomor proposalnya.",
+    ],
+  },
+  {
     at: "2026-12-03T02:53:00Z",
     title: "Kalkulator BOM: dudukan panel (mounting) untuk proyek C&I",
     details: [

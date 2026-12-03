@@ -34,6 +34,7 @@ import { BAR_SELECT, BAR_INPUT, BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON, BAR_H } from '
 import { badgeMap, isProposalLocked } from '@/lib/lifecycles';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
 import { proposalChecks } from '@/lib/proposalChecks';
+import { newQuoteNumber, nextRevisionNumber } from '@/lib/quoteNumbers';
 
 // Declared once in lib/lifecycles.ts (epc_proposal) — the editor reads the same map.
 const PROPOSAL_STATUS = badgeMap('epc_proposal');
@@ -55,24 +56,6 @@ function fmtDate(d: string) {
 // the time of day, not just the day, to tell same-day edits apart.
 function fmtDateTime(d?: string | null) {
   return fmtDayTime(d) || '—';
-}
-
-/** House format: Q-YYYYMMDD-XXXX. One generator, so "New" and "Duplicate as new" agree. */
-const newQuoteNumber = (isoDate: string) =>
-  `Q-${isoDate.replace(/-/g, '')}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
-
-/**
- * The next revision of a quote number: `-REV`, then `-REV2`, `-REV3`…
- *
- * Duplicating a duplicate used to give `Q-…-REV-REV`, which reads as a mistake
- * and sorts badly. A revision belongs to the SAME commercial conversation as
- * its parent, which is exactly when the number should stay recognisable.
- */
-function nextRevisionNumber(base: string): string {
-  const src = (base || 'Q').trim();
-  const m = src.match(/^(.*)-REV(\d*)$/i);
-  if (!m) return `${src}-REV`;
-  return `${m[1]}-REV${(m[2] ? parseInt(m[2], 10) : 1) + 1}`;
 }
 
 export default function QuotesListPage() {

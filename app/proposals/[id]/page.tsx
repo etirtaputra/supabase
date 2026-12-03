@@ -443,6 +443,16 @@ export default function QuoteEditorPage() {
     }
   }, [supabase, id]);
   useEffect(() => { void loadShelf(); }, [loadShelf]);
+
+  // The BOM calculation this proposal was written from (10.6 project_quote_id;
+  // lib/bomCalc/proposal). RLS shows it to the EPC roles only.
+  const [fromCalc, setFromCalc] = useState<{ calc_id: string; title: string }[]>([]);
+  useEffect(() => {
+    if (!id) return;
+    supabase.from('10.6_bom_calcs').select('calc_id, title').eq('project_quote_id', id)
+      .then(({ data }) => setFromCalc((data ?? []) as { calc_id: string; title: string }[]));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [id]);
   async function toggleShelf() {
     if (!shelf) return;
     setShelfBusy(true); setShelfErr(null);
@@ -2483,6 +2493,14 @@ export default function QuoteEditorPage() {
 
         <MobileNotice variant="edit" />
         <MigrationBanner />
+
+        {fromCalc.map((c) => (
+          <div key={c.calc_id} className="bg-slate-900/40 border border-slate-800 rounded-2xl px-4 py-2.5 text-[12px] text-slate-400">
+            {t('Written from the BOM calculation')}{' '}
+            <Link href={`/proposals/bom/${c.calc_id}`} className="text-emerald-300 hover:text-emerald-200 font-semibold">{c.title || t('Untitled')} ↗</Link>
+            {' — '}{t('changes there reach this proposal only through Update proposal, after they have been reviewed.')}
+          </div>
+        ))}
 
         {readOnlyForMe && (
           <div className="bg-amber-500/10 border border-amber-500/40 rounded-2xl px-4 py-3 text-sm text-amber-300">

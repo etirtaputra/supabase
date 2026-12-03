@@ -13,6 +13,7 @@ import { calculateAc, AC_DEFAULTS, type AcResult, type AcSegment, type AcSetting
 import { priceBom, type BomRow, type BomTotals, type PricedRow } from './bom.ts';
 import { CABLE_TYPES, type CableType } from './cables.ts';
 import { standardRows, STANDARD_CATEGORIES } from './template.ts';
+import type { ProposalLink } from './proposal.ts';
 import { calculateRaceway, newRacewayDoc, type RacewayDoc, type RacewayResult } from './raceway.ts';
 import { calculateCivil, newCivilDoc, type CivilDoc, type CivilResult } from './civil.ts';
 import { calculateWorks, crossCheckLabour, newWorksDoc, priceWorksPercent, type WorksDoc, type WorksResult } from './works.ts';
@@ -48,6 +49,12 @@ export interface BomCalcDoc {
    * worked example). The PDF stays on Drive; only what it says is kept.
    */
   pvsyst?: { report: PvsystReport; fileName: string; readAt: string; by: 'reader' | 'transcribed' } | null;
+  /**
+   * The EPC proposal this calculation wrote (lib/bomCalc/proposal): which
+   * proposal line came from which row. A snapshot link, never a live one —
+   * the proposal changes only when someone presses Update and confirms.
+   */
+  proposal?: ProposalLink | null;
 }
 
 export interface BomCalcResult {

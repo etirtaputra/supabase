@@ -57,6 +57,8 @@ export interface PricedRow {
   total: number;
   perWp: number | null;
   margin: number;
+  /** Material cost per unit as priced (typed, or read through costKey). */
+  costUnit: number;
   costTotal: number;
 }
 
@@ -112,7 +114,7 @@ export function priceBom(rows: BomRow[], values: Record<string, number>, opts: {
     // ladder: Rp 35.6 m a set, no quantity, so not in the total). A typed 0 is
     // a decision — an option not taken — and stays quiet.
     if (r.qty.mode === 'typed' && r.qty.value == null && (cost > 0 || install > 0)) checks.push({ level: 'warn', where, message: `Priced, but the quantity is blank — it adds nothing to the quote. Type how many, or 0 if it is not included.` });
-    return { id: r.id, category: r.category, qty, materialUnit, materialTotal, installTotal, total, perWp: opts.plantWp > 0 ? round2(total / opts.plantWp) : null, margin, costTotal: round2(qty * cost) };
+    return { id: r.id, category: r.category, qty, materialUnit, materialTotal, installTotal, total, perWp: opts.plantWp > 0 ? round2(total / opts.plantWp) : null, margin, costUnit: round2(cost), costTotal: round2(qty * cost) };
   });
 
   const byCategory: BomTotals['byCategory'] = {};

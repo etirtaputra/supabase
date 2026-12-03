@@ -8,7 +8,9 @@
  * priced BOM — but nothing is linked by hand: a BOM row that reads "PV cable
  * 6 mm²" reads the calculation, not a cell someone remembered to point at.
  *
- * Saves only to 10.6_bom_calcs. The EPC proposals are not touched.
+ * Saves to 10.6_bom_calcs. The EPC proposals are written only by Create /
+ * Update proposal (components/bomCalc/ProposalButton), after the user has
+ * seen what will change.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -40,6 +42,8 @@ import { CivilTab } from '@/components/bomCalc/CivilTab';
 import { MountingTab } from '@/components/bomCalc/MountingTab';
 import { WorksTab } from '@/components/bomCalc/WorksTab';
 import { DeleteCalc } from '@/components/bomCalc/DeleteCalc';
+import { ProposalButton } from '@/components/bomCalc/ProposalButton';
+import type { ProposalLink } from '@/lib/bomCalc/proposal';
 import { ParamsTab } from '@/components/bomCalc/ParamsTab';
 import { PvsystTab } from '@/components/bomCalc/PvsystTab';
 import { BOM_PARAMS, differs } from '@/lib/bomCalc/params';
@@ -150,6 +154,22 @@ export default function BomCalcEditorPage() {
     setSavedAt(now); setDirty(false);
   }, [doc, saving, supabase, title, user, id]);
 
+  /**
+   * Remember the proposal this calculation wrote, and save — the link and any
+   * unsaved edits go together, so the calculation on file is the one the
+   * proposal was written from.
+   */
+  const linkProposal = useCallback(async (link: ProposalLink) => {
+    if (!doc) return false;
+    const next = { ...doc, proposal: link };
+    const now = new Date().toISOString();
+    const { error: e } = await supabase.from('10.6_bom_calcs')
+      .update({ title, doc: next, project_quote_id: link.quoteId, updated_at: now, updated_by_email: user?.email ?? null }).eq('calc_id', id);
+    if (e) { setError(e.message); return false; }
+    setDoc(next); setSavedAt(now); setDirty(false);
+    return true;
+  }, [doc, supabase, title, user, id]);
+
   const saveRef = useRef(save);
   saveRef.current = save;
   const dirtyRef = useRef(dirty);
@@ -205,6 +225,7 @@ export default function BomCalcEditorPage() {
         <span className="text-[11px] text-slate-500">{dirty ? t('Unsaved changes') : savedAt ? tf('Saved {when}', { when: new Date(savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }) : ''}</span>
         <DeleteCalc bar calcId={id} name={title} onError={setError}
           onDeleted={() => { dirtyRef.current = false; router.push('/proposals/bom'); }} />
+        <ProposalButton doc={doc} res={res} errors={errors} userEmail={user?.email ?? ''} onLinked={linkProposal} />
         <button onClick={exportXls} className={`${BAR_BTN} ${BAR_BTN_OFF} px-3`}>{t('Export Excel')}</button>
         <button onClick={save} disabled={!dirty || saving} className={`${BAR_BTN} ${BAR_BTN_ON} px-3 disabled:opacity-40`}>{saving ? t('Saving…') : t('Save')}</button>
       </div>

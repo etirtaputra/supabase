@@ -174,8 +174,9 @@ warehouse, other communication, MV cable rating) — before the feeder is fixed.
    the recorded Rp 1,762 m.
 5. Template X (Xurya): sections A–P, responsibility column, man-day installation,
    TOP schedule and FS (reuse `lib/energyEconomics.ts`).
-6. "Make a proposal from this" — write a normal 10.0/10.1/10.2 proposal from a
-   calculation, once the owner is happy with it.
+6. ✅ "Make a proposal from this" (2026-12-03, `lib/bomCalc/proposal.ts`):
+   Create proposal writes a draft 10.0/10.1/10.2; Update proposal shows the
+   changes first, and a locked proposal is updated into a new revision.
 
 **'Mounting' sheet (studied 2026-12-03)** — not Hon Chuan's: roofs FCW / WRM,
 a 1,134 mm-wide module (the Trina 725 is 1,303 mm), "Stok 6Apr", three

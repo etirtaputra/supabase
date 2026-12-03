@@ -95,7 +95,7 @@ export default function BomCalcListPage() {
       <div className="flex flex-wrap items-center gap-3">
         <div className="flex-1 min-w-[220px]">
           <h1 className="text-lg font-bold text-white">{t('BOM Calculator')} <span className="text-[11px] font-semibold text-amber-300 align-middle">beta</span></h1>
-          <p className="text-xs text-slate-500">{t('Strings, cables and the priced Bill of Material calculated from one set of inputs — no hand-made links between sheets. Separate from the proposals; nothing here changes them.')}</p>
+          <p className="text-xs text-slate-500">{t('Strings, cables and the priced Bill of Material calculated from one set of inputs — no hand-made links between sheets. Create proposal writes a draft EPC proposal from it; later changes reach that proposal only through Update proposal.')}</p>
         </div>
         <input value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search customer or title…')} className={`${BAR_INPUT} w-full sm:w-64`} />
         <button onClick={() => create(true)} disabled={busy} title={t('A filled-in calculation to learn from: Hon Chuan R2 (3.5 MWp), translated from the engineering workbook, at December 2026 prices')}
@@ -129,6 +129,9 @@ export default function BomCalcListPage() {
                     <Link href={`/proposals/bom/${r.calc_id}`} className="text-emerald-300 hover:text-emerald-200 font-semibold">{r.title || t('Untitled')}</Link>
                     <div className="text-[11px] text-slate-500">{[r.doc?.project?.customer, r.doc?.project?.location].filter(Boolean).join(' — ')}</div>
                     {r.errors > 0 && <div className="text-[10px] text-red-300">{tf('{n} problems to fix', { n: r.errors })}</div>}
+                    {r.doc?.proposal && (
+                      <Link href={`/proposals/${r.doc.proposal.quoteId}`} className="text-[10px] text-slate-400 hover:text-emerald-300">{tf('Proposal {number} ↗', { number: r.doc.proposal.quoteNumber })}</Link>
+                    )}
                   </td>
                   <td className="px-3 py-2 text-right tabular-nums text-slate-300">{r.kwp ? r.kwp.toLocaleString('en-US', { maximumFractionDigits: 2 }) : '—'}</td>
                   <td className="px-3 py-2 text-right tabular-nums text-white">{r.total ? fmtRp(r.total) : '—'}</td>
