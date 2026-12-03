@@ -20,7 +20,7 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
-    at: "2026-12-03T06:40:00Z",
+    at: "2026-12-03T06:32:00Z",
     title: "Kalkulator BOM → proposal EPC: buat dan perbarui dengan satu tombol",
     details: [
       "Tombol baru \"Buat proposal\" di setiap kalkulasi BOM: menulis draf proposal EPC dengan bagian dan baris dari BOM — biaya dan harga jual per baris, instalasi satu baris per kategori di Services › Installation. Totalnya sama persis dengan kalkulasi.",
