@@ -31,6 +31,7 @@ import { DEFAULT_MENU_ORDER } from '@/constants/navigation';
 import { DEFAULT_WIDGET_ORDER, DEFAULT_WIDGET_HIDDEN } from '@/constants/dashboardWidgets';
 import { ENUMS } from '@/constants/enums';
 import { QUICK_QUOTE_DEFAULTS, coerceQuickQuote, type QuickQuoteSettings } from '@/lib/quickQuote';
+import { BUILTIN_BOM_DEFAULTS, coerceBomDefaults, type BomDefaults } from '@/lib/bomCalc/params';
 import { DEFAULT_ITEM_SCORE_WEIGHTS, type ItemScoreWeights } from './itemScore';
 import { isTheme } from './theme';
 import type { ThemeName } from '@/constants/palette';
@@ -136,6 +137,8 @@ export interface AppSettings {
   epcCostBufferPct: number;       // EPC Cost Basis buffer (was app_settings)
   /** Residential quick quote: shares, NIDI + SLO bands, template costs (lib/quickQuote). */
   quickQuote: QuickQuoteSettings;
+  /** BOM Calculator: the company's standard parameters; a new calculation starts from them (lib/bomCalc/params). */
+  bomDefaults: BomDefaults;
   slowMoverDays: number;          // /profitability: "no movement in N days"
   economicsPeriod: '90' | '365' | 'all';  // /profitability period the page opens on
   costDriftPct: number;           // proposals list: flag costs N% off today's
@@ -267,6 +270,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultSalesTerms:     '',
   epcCostBufferPct:      5,
   quickQuote:            QUICK_QUOTE_DEFAULTS,
+  bomDefaults:           BUILTIN_BOM_DEFAULTS,
   slowMoverDays:         60,
   economicsPeriod:       '365',
   costDriftPct:          10,
@@ -443,6 +447,7 @@ export function coerceSettings(raw: Record<string, unknown>): AppSettings {
     defaultMarginFloorPct: pick('defaultMarginFloorPct', (v) => numOr(v, d.defaultMarginFloorPct), d.defaultMarginFloorPct),
     epcCostBufferPct:      pick('epcCostBufferPct',      (v) => numOr(v, d.epcCostBufferPct), d.epcCostBufferPct),
     quickQuote:            pick('quickQuote',            (v) => coerceQuickQuote(v), d.quickQuote),
+    bomDefaults:           pick('bomDefaults',           (v) => coerceBomDefaults(v), d.bomDefaults),
     slowMoverDays:         pick('slowMoverDays',         (v) => Math.max(1, Math.round(numOr(v, d.slowMoverDays))), d.slowMoverDays),
     costDriftPct:          pick('costDriftPct',          (v) => Math.max(0, numOr(v, d.costDriftPct)), d.costDriftPct),
     aftersalesEntry:       pick('aftersalesEntry',       (v) => (v === 'order' ? 'order' : 'ticket'), d.aftersalesEntry),

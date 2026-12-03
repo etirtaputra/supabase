@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-03T02:00:00Z",
+    title: "Kalkulator BOM: angka standar perusahaan dan tab Parameter",
+    details: [
+      "Pengaturan › BOM Calculator (khusus owner): angka standar perusahaan untuk setiap kalkulasi BOM baru — batas susut tegangan DC/AC, faktor arus PUIL, isi tray, conduit/gland/label per string, faktor sisa, grounding pit, tahun dan kenaikan O&M, durasi proyek. Kalkulasi baru langsung memakai angka ini.",
+      "Tab baru \"Parameter\" di setiap kalkulasi: semua pengaturan di satu halaman, angka perusahaan di sampingnya, yang berbeda ditandai kuning dengan tombol \"pakai itu\", dan apa yang dipengaruhi setiap angka saat ini (mis. \"Memeriksa 8 atap — 1 melebihi batas (Atap Oil Grinder 3,89 %)\").",
+      "Harga tidak termasuk — harga tetap dari katalog dan engineer.",
+    ],
+  },
+  {
     at: "2026-12-02T23:55:00Z",
     title: "Kalkulator BOM: contoh terisi Hon Chuan R2",
     details: [

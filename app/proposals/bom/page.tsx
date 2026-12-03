@@ -19,6 +19,8 @@ import { fmtRp } from '@/lib/formatters';
 import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON, BAR_INPUT } from '@/constants/controls';
 import { computeBomCalc, newBomCalcDoc, type BomCalcDoc } from '@/lib/bomCalc';
 import { honChuanR2Example } from '@/lib/bomCalc/examples';
+import { applyBomDefaults } from '@/lib/bomCalc/params';
+import { useSettings } from '@/hooks/useSettings';
 import { DeleteCalc } from '@/components/bomCalc/DeleteCalc';
 
 interface CalcRow { calc_id: string; title: string; doc: BomCalcDoc; updated_at: string; updated_by_email: string | null }
@@ -63,12 +65,16 @@ export default function BomCalcListPage() {
   // Blank, or a worked example: Hon Chuan R2 translated from the engineers'
   // workbook (owner, 2026-12-02) — every tab filled, the checks showing what
   // the workbook got wrong. A copy: editing it changes nothing else.
+  const settings = useSettings();
   const create = async (example = false) => {
     setBusy(true);
     const { data, error: e } = await supabase.from('10.6_bom_calcs')
       .insert({
         title: example ? t('Example — Hon Chuan R2') : t('New calculation'),
-        doc: example ? honChuanR2Example() : newBomCalcDoc(),
+        // A new calculation starts from the company's figures (Settings › BOM
+        // Calculator). The example keeps R2's own, so its Parameters tab shows
+        // where the workbook departs from the company standard.
+        doc: example ? honChuanR2Example() : applyBomDefaults(newBomCalcDoc(), settings.bomDefaults),
         created_by_email: user?.email ?? null, updated_by_email: user?.email ?? null,
       })
       .select('calc_id').single();

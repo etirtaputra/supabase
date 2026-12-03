@@ -49,16 +49,17 @@ import { COMPANY_COLUMNS, type CompanyRecord } from '@/lib/issuer';
 import { THEMES, OFFERED_THEME_VALUES, type ThemeName } from '@/lib/theme';
 import { useTheme } from '@/hooks/useTheme';
 import type { QuickQuoteSettings } from '@/lib/quickQuote';
+import { BOM_PARAMS, PARAM_GROUPS, BUILTIN_BOM_DEFAULTS } from '@/lib/bomCalc/params';
 import Autocomplete from '@/components/ui/Autocomplete';
 import { fmtRupiah } from '@/lib/formatters';
 import Link from 'next/link';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import PricingSetup from '@/components/ui/PricingSetup';
 
-type Tab = 'format' | 'appearance' | 'menu' | 'dashboard' | 'lists' | 'pricing' | 'fx' | 'defaults' | 'quickquote' | 'terms' | 'company' | 'banks' | 'users';
+type Tab = 'format' | 'appearance' | 'menu' | 'dashboard' | 'lists' | 'pricing' | 'fx' | 'defaults' | 'quickquote' | 'bom' | 'terms' | 'company' | 'banks' | 'users';
 const TABS: [Tab, string][] = [
   ['format', 'Formatting'], ['appearance', 'Appearance'], ['menu', 'Menu'], ['dashboard', 'Dashboard'], ['lists', 'Lists'], ['pricing', 'Pricing'], ['fx', 'Exchange rates'],
-  ['defaults', 'Defaults'], ['quickquote', 'Residential'], ['terms', 'Terms'], ['company', 'Company'], ['banks', 'Banks'], ['users', 'Users'],
+  ['defaults', 'Defaults'], ['quickquote', 'Residential'], ['bom', 'BOM Calculator'], ['terms', 'Terms'], ['company', 'Company'], ['banks', 'Banks'], ['users', 'Users'],
 ];
 
 const SEPARATORS: { value: string; label: string }[] = [
@@ -230,6 +231,7 @@ export default function SettingsPage() {
         {tab === 'fx'       && <FxBenchmarkSettings flash={flash} />}
         {tab === 'defaults' && <DefaultsTab draft={draft} set={set} flash={flash} />}
         {tab === 'quickquote' && <QuickQuoteTab draft={draft} set={set} />}
+        {tab === 'bom' && <BomDefaultsTab draft={draft} set={set} />}
         {tab === 'terms'    && <TermsTab draft={draft} set={set} />}
         {tab === 'company'  && <CompanyTab draft={draft} set={set} />}
         {tab === 'banks'    && <BanksTab flash={flash} email={profile?.email ?? ''} />}
@@ -790,6 +792,52 @@ function QuickQuoteTab({ draft, set }: { draft: AppSettings; set: <K extends key
             </Field>
           ))}
         </div>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * The company's standard BOM Calculator parameters (owner, 2026-12-03). A new
+ * calculation starts from these; each calculation's Parameters tab shows
+ * where it differs. One list (lib/bomCalc/params) feeds both.
+ */
+function BomDefaultsTab({ draft, set }: { draft: AppSettings; set: <K extends keyof AppSettings>(k: K, v: AppSettings[K]) => void }) {
+  const { t, tf, lang } = useT();
+  const d = draft.bomDefaults;
+  const put = (key: string, v: number) => set('bomDefaults', { ...d, [key]: v });
+  const changed = BOM_PARAMS.filter((p) => Math.abs(d[p.key] - p.fallback) > 1e-9).length;
+  return (
+    <div className="space-y-4">
+      <p className="text-xs text-slate-400 leading-relaxed max-w-3xl">
+        {t('The standard figures every new BOM calculation starts from: voltage-drop limits, tray fill, waste, grounding pits, O&M years and the rest. A calculation can still change its own; its Parameters tab shows where it differs from these. Prices are not set here — they come from the catalogue and the engineer.')}
+      </p>
+      {changed > 0 && (
+        <div className="flex items-center gap-3 text-xs text-slate-400">
+          {tf('{n} differ from the built-in figures.', { n: changed })}
+          <button type="button" className="font-semibold text-emerald-300 hover:text-emerald-200" onClick={() => set('bomDefaults', { ...BUILTIN_BOM_DEFAULTS })}>{t('Back to the built-in figures')}</button>
+        </div>
+      )}
+      <div className="grid lg:grid-cols-2 gap-4">
+        {PARAM_GROUPS.map((g) => (
+          <div key={g.key} className="bg-slate-900/50 border border-slate-800 rounded-2xl p-4 space-y-3">
+            <p className="text-xs font-bold uppercase tracking-widest text-emerald-300">{lang === 'id' ? g.labelId : g.label}</p>
+            <div className="grid sm:grid-cols-2 gap-3">
+              {BOM_PARAMS.filter((p) => p.group === g.key).map((p) => {
+                const scale = p.percentOfOne ? 100 : 1;
+                const own = Math.abs(d[p.key] - p.fallback) > 1e-9;
+                return (
+                  <Field key={p.key} label={`${lang === 'id' ? p.labelId : p.label}${p.unit ? ` (${p.unit})` : ''}`}
+                    hint={own ? tf('Built-in: {v}', { v: Math.round(p.fallback * scale * 1000) / 1000 }) : t('Built-in figure')}>
+                    <input type="number" className={`${inputCls} ${own ? 'border-amber-500/50' : ''}`} step={p.step * scale}
+                      value={Math.round(d[p.key] * scale * 10000) / 10000}
+                      onChange={(e) => { const v = Number(e.target.value); if (Number.isFinite(v)) put(p.key, Math.min(p.max, Math.max(p.min, v / scale))); }} />
+                  </Field>
+                );
+              })}
+            </div>
+          </div>
+        ))}
       </div>
     </div>
   );
