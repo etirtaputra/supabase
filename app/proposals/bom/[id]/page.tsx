@@ -40,11 +40,12 @@ import { CivilTab } from '@/components/bomCalc/CivilTab';
 import { WorksTab } from '@/components/bomCalc/WorksTab';
 import { DeleteCalc } from '@/components/bomCalc/DeleteCalc';
 import { ParamsTab } from '@/components/bomCalc/ParamsTab';
+import { PvsystTab } from '@/components/bomCalc/PvsystTab';
 import { BOM_PARAMS, differs } from '@/lib/bomCalc/params';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
 import type { Component } from '@/types/database';
 
-type Tab = 'strings' | 'dc' | 'ac' | 'raceway' | 'civil' | 'works' | 'bom' | 'links' | 'params' | 'checks';
+type Tab = 'strings' | 'dc' | 'ac' | 'raceway' | 'civil' | 'works' | 'bom' | 'links' | 'params' | 'pvsyst' | 'checks';
 interface SpecItem { component_id: string; supplier_model: string; internal_description: string | null; category: string; specifications: Record<string, unknown> | null }
 
 /** Results that must land in a BOM row (the same list unusedKeys checks). */
@@ -185,6 +186,7 @@ export default function BomCalcEditorPage() {
     { key: 'works', label: t('Project works & manpower') },
     { key: 'bom', label: 'Bill of Material' },
     { key: 'links', label: t('Links') },
+    { key: 'pvsyst', label: (() => { const n = res.checks.filter((c) => c.where === 'PVsyst' && c.level !== 'ok').length; return n ? `PVsyst (${n})` : 'PVsyst'; })() },
     { key: 'params', label: (() => { const n = BOM_PARAMS.filter((p) => differs(p, doc, bomDefaults)).length; return n ? tf('Parameters ({n} differ)', { n }) : t('Parameters'); })() },
     { key: 'checks', label: errors ? tf('Checks ({n})', { n: errors }) : t('Checks') },
   ];
@@ -501,6 +503,9 @@ export default function BomCalcEditorPage() {
           })()}
         </Card>
       )}
+
+      {/* ── PVsyst: the simulation against this calculation ── */}
+      {tab === 'pvsyst' && <PvsystTab doc={doc} res={res} edit={edit} />}
 
       {/* ── Parameters: this calculation against the company's figures ── */}
       {tab === 'params' && (

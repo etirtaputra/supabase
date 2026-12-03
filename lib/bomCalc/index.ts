@@ -17,6 +17,7 @@ import { calculateRaceway, newRacewayDoc, type RacewayDoc, type RacewayResult } 
 import { calculateCivil, newCivilDoc, type CivilDoc, type CivilResult } from './civil.ts';
 import { calculateWorks, crossCheckLabour, newWorksDoc, priceWorksPercent, type WorksDoc, type WorksResult } from './works.ts';
 import { describeKey, unusedKeys, isCostKey, type SourceTab } from './links.ts';
+import { crossCheckPvsyst, type PvsystReport } from './pvsyst.ts';
 
 export type { Check, ModuleSpec, InverterGroup, RoofRun, AcSegment, BomRow, PricedRow, BomTotals, DcResult, AcResult, RacewayDoc, RacewayResult, CivilDoc, CivilResult, WorksDoc, WorksResult };
 
@@ -38,6 +39,12 @@ export interface BomCalcDoc {
   /** Project works and manpower. Absent on calculations saved before 2026-10-16 — read it through worksOf(). */
   works?: WorksDoc;
   rows: BomRow[];
+  /**
+   * The PVsyst report this calculation is checked against (lib/bomCalc/pvsyst).
+   * Read from the engineer's PDF by /api/bom/pvsyst, or transcribed (the
+   * worked example). The PDF stays on Drive; only what it says is kept.
+   */
+  pvsyst?: { report: PvsystReport; fileName: string; readAt: string; by: 'reader' | 'transcribed' } | null;
 }
 
 export interface BomCalcResult {
@@ -191,7 +198,8 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
 
   // A row that says one cable but is linked to another — the copper-vs-aluminium
   // mistake that swung one 2026-10 rooftop bid by about Rp 2 billion.
-  const checks: Check[] = [...dc.checks, ...ac.checks, ...raceway.checks, ...civil.checks, ...works.checks, ...bom.checks];
+  const checks: Check[] = [...dc.checks, ...ac.checks, ...raceway.checks, ...civil.checks, ...works.checks, ...bom.checks,
+    ...(doc.pvsyst?.report ? crossCheckPvsyst(doc, dc, ac, doc.pvsyst.report) : [])];
   for (const r of doc.rows) {
     if (r.qty.mode !== 'link') continue;
     let linkedType: CableType | null = null;

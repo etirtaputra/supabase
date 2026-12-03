@@ -85,7 +85,8 @@ test('Hon Chuan R2: the rows R2 left out of its total are in, and the permit is 
 });
 
 test('Hon Chuan R2: what the engineers still have to decide shows as checks, nothing else does', () => {
-  const warn = res.checks.filter((c) => c.level === 'warn').map((c) => c.where).sort();
+  // The PVsyst cross-check has its own test (pvsyst.test.ts).
+  const warn = res.checks.filter((c) => c.level === 'warn' && c.where !== 'PVsyst').map((c) => c.where).sort();
   assert.deepEqual(warn, [
     'Access ladder',                                                          // priced, quantity blank (R2 row 108)
     'Construction All Risk (CAR) insurance incl. third-party liability',      // R2 row 124: no price

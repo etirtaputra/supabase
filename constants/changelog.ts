@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-03T03:30:00Z",
+    title: "Kalkulator BOM: cek silang dengan laporan PVsyst",
+    details: [
+      "Tab baru \"PVsyst\" di setiap kalkulasi: unggah PDF laporan simulasi PVsyst, sistem dibaca otomatis (modul, inverter, string, rugi kabel DC, jalur AC, kabel MV, trafo, hasil P50/P90) dan dibandingkan dengan kalkulasi setiap ada perubahan. Ketidaksesuaian juga muncul di tab Pemeriksaan.",
+      "Jumlah yang berbeda (modul, inverter, string, modul per string, Wp) adalah error; asumsi yang berbeda dari yang dibeli (rugi kabel, panjang dan ukuran kabel AC/MV, ukuran trafo) adalah peringatan.",
+      "Contoh Hon Chuan R2 kini membawa laporan PVsyst R1-nya: jumlahnya cocok, tetapi PVsyst memodelkan 3 m kabel 150 mm² dari inverter ke trafo, sedangkan BOM membeli NYY 185 mm² dan feeder 159 m (susut 2,4 % pada daya penuh); rugi DC PVsyst 1,5 % vs 2,1 % dari kabel yang dirancang; kabel MV 25 mm²/20 m vs 50 mm²/26 m.",
+    ],
+  },
+  {
     at: "2026-12-03T02:00:00Z",
     title: "Kalkulator BOM: angka standar perusahaan dan tab Parameter",
     details: [

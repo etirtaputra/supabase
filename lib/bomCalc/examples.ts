@@ -24,6 +24,7 @@ import { newCivilDoc } from './civil.ts';
 import { newWorksDoc } from './works.ts';
 import type { BomRow } from './bom.ts';
 import type { AcSegment } from './ac.ts';
+import type { PvsystReport } from './pvsyst.ts';
 
 /** A row with its prices: cost and installation per unit, IDR; margin null = the project default. */
 const priced = (row: BomRow, o: { cost?: number | null; margin?: number | null; install?: number | null; brand?: string; remarks?: string }): BomRow =>
@@ -42,6 +43,25 @@ const dcTray = (id: string, label: string, size: string, lengthM: number, cables
   id, label, lengthM, size,
   cables: cables > 0 ? [{ id: `${id}-c`, label: 'PV cable 6 mm²', source: { kind: 'typed', count: cables }, odMm: 6.3 }] : [],
 });
+
+/**
+ * The PVsyst report beside R2 on Drive — "PVsyst - PT Hon Chuan KIIC -
+ * Karawang_Ageing - R1.pdf" (PVsyst V8.1.8, simulated 2026-12-02), transcribed
+ * from its pages 2–6 and 10. Nine arrays of 20 strings × 27 modules.
+ */
+export const HON_CHUAN_PVSYST_R1: PvsystReport = {
+  version: 'V8.1.8', project: 'PT Hon Chuan KIIC - Karawang', variant: 'PLTS On Grid 3.523kWp / 2.970kWAC-R1', simulationDate: '2026-12-02',
+  module: { manufacturer: 'Trina Solar', model: 'TSM-NEG-21C-20-725', wp: 725 },
+  modulesTotal: 4860, pnomKwp: 3524,
+  inverter: { manufacturer: 'Huawei Technologies', model: 'SUN2000-330KTL-H1', kwac: 330 },
+  invertersTotal: 9, kwacTotal: 2970, pnomRatio: 1.19,
+  arrays: Array.from({ length: 9 }, (_, i) => ({ name: `Array #${i + 1} - INV ${i + 1}`, inverters: 1, modules: 540, strings: 20, modulesPerString: 27 })),
+  dcWiringLossPct: 1.5,
+  acLine: { voltageV: 800, section: 'Copper 9 x 3 x 150 mm²', sectionMm2: 150, lengthM: 3, lossPct: 0.03 },
+  mvLine: { section: 'Copper 3 x 25 mm²', sectionMm2: 25, lengthM: 20, lossPct: 0.01 },
+  transformerMva: 3.47,
+  production: { p50Kwh: 4_426_536, p90Kwh: 4_095_256, specificKwhKwp: 1256, prPct: 73.35 },
+};
 
 /** Hon Chuan R2 — 3,523.5 kWp rooftop, 4,860 × Trina 725 Wp, 9 × Huawei 330 kW, 3.5 MVA step-up. */
 export function honChuanR2Example(): BomCalcDoc {
@@ -304,5 +324,6 @@ export function honChuanR2Example(): BomCalcDoc {
     priced(typedRow('misc', 'NIDI, SLO and permits', 'overall', 1), { cost: 25_000_000,
       remarks: 'R2 row 131 types Rp 250 m as the selling price against this Rp 25 m cost (Rp 28.1 m at 11 %).' }),
   ]);
+  doc.pvsyst = { report: HON_CHUAN_PVSYST_R1, fileName: 'PVsyst - PT Hon Chuan KIIC - Karawang_Ageing - R1.pdf', readAt: '2026-12-03T00:00:00Z', by: 'transcribed' };
   return doc;
 }
