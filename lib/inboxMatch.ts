@@ -10,6 +10,8 @@
 import { matchByName, matchComponent, type CatalogueItem } from './docMatch.ts';
 import { dealsFrom, findDuplicates, dupMessage, type DupHit, type DupInboxItem } from './inboxDuplicates.ts';
 import { checkPoTotal, totalDisagrees } from './poTotals.ts';
+import { matchShipmentPo, docName, parseContainers, type ShipMode } from './shipments.ts';
+import { groupSet } from './lifecycles.ts';
 
 /** What the reader returns (lib/inboxRead.ts) — the shape New Deal's pre-fill reads. */
 export interface ReadDocument {
@@ -25,6 +27,16 @@ export interface ReadDocument {
   freight_charges_intl?: number | null;
   line_items?: { model_sku?: string | null; description?: string | null; brand?: string | null; quantity?: number | null; unit?: string | null; unit_price?: number | null }[] | null;
   summary?: string | null;
+  // A bill of lading / air waybill (2026-12-05) — lib/shipments draftFromDoc reads these.
+  transport_mode?: string | null;
+  bl_number?: string | null; bl_date?: string | null; bl_type?: string | null;
+  carrier?: string | null; forwarder?: string | null;
+  vessel?: string | null; vessel_imo?: string | null; voyage?: string | null;
+  containers?: string[] | string | null;
+  port_loading?: string | null; port_discharge?: string | null;
+  etd?: string | null; eta?: string | null;
+  /** Every PI / PO / invoice number printed on it — how a BL finds its PO. */
+  references?: string[] | null;
 }
 
 export interface InboxLookups<C extends CatalogueItem = CatalogueItem> {
@@ -32,7 +44,9 @@ export interface InboxLookups<C extends CatalogueItem = CatalogueItem> {
   companies: { company_id: string; legal_name: string | null }[];
   components: C[];
   quotes: Parameters<typeof dealsFrom>[0];
-  pos: Parameters<typeof dealsFrom>[1];
+  pos: (Parameters<typeof dealsFrom>[1][number] & { status?: string | null })[];
+  /** Shipments already tracked (5.5_shipments) — the same BL read twice. */
+  shipments?: { po_id: string; doc_number: string | null }[];
   /** Other Inbox documents (lib/inboxDuplicates inboxDupView) — the same PI waiting twice. */
   inbox?: DupInboxItem[];
 }
@@ -40,8 +54,8 @@ export interface InboxLookups<C extends CatalogueItem = CatalogueItem> {
 export interface ProposedLine { description: string; quantity: number | null; unit_price: number | null; component_id: string | null; component_name: string | null }
 
 export interface InboxProposal {
-  /** create_deal: a supplier's PI / quote / PO. review: anything else — a person decides. */
-  action: 'create_deal' | 'review';
+  /** create_deal: a supplier's PI / quote / PO. track_shipment: a BL / AWB, onto its PO's shipment. review: anything else — a person decides. */
+  action: 'create_deal' | 'review' | 'track_shipment';
   /** A PI or PO goes in as quote + PO; a quote alone as a quote. */
   withPo: boolean;
   docType: string;
@@ -65,13 +79,82 @@ export interface InboxProposal {
   warnings: string[];
   /** The same warnings as phrase-book entries + their values, for the screen to translate (tf). */
   notes?: { text: string; vars?: Record<string, string | number> }[];
+  /** A BL / AWB: the PO it covers and what the card shows. The form pre-fills from `extracted` (lib/shipments draftFromDoc). */
+  shipment?: ShipmentProposal;
+}
+
+export interface ShipmentProposal {
+  mode: ShipMode;
+  po_id: string | null;
+  po_label: string | null;
+  matchedBy: 'number' | 'supplier' | null;
+  candidates: { po_id: string; label: string }[];
+  vessel: string | null;
+  voyage: string | null;
+  etd: string | null;
+  eta: string | null;
+  port_loading: string | null;
+  port_discharge: string | null;
+  containers: number;
+  /** Already tracked on this PO under the same document number. */
+  tracked_on: string | null;
 }
 
 const DEAL_TYPES = new Set(['proforma_invoice', 'quote', 'purchase_order']);
 const num = (v: unknown): number | null => { const n = Number(v); return v == null || v === '' || !Number.isFinite(n) ? null : n; };
 
+const SHIPPING_TYPES = new Set(['bill_of_lading', 'air_waybill']);
+const OPEN_POS = groupSet('purchase_order', 'open');
+const VOID_POS = groupSet('purchase_order', 'void');
+
+/** A BL / AWB: which PO it covers, and what a person should check before tracking it. */
+function buildShipmentProposal<C extends CatalogueItem>(doc: ReadDocument, db: InboxLookups<C>): InboxProposal {
+  const docType = String(doc.document_type);
+  const mode: ShipMode = docType === 'air_waybill' || doc.transport_mode === 'air' ? 'air' : doc.transport_mode === 'courier' ? 'courier' : 'sea';
+  const sup = matchByName(doc.supplier_name, db.suppliers, (s) => s.supplier_name);
+  const com = matchByName(doc.company_name, db.companies, (c) => c.legal_name);
+  const pos = db.pos.filter((p) => !VOID_POS.has(String(p.status ?? ''))).map((p) => ({ ...p, po_id: String(p.po_id), supplier_id: p.supplier_id ? String(p.supplier_id) : null }));
+  const label = (id: string) => { const p = pos.find((x) => x.po_id === id); return p ? (p.po_number || p.pi_number || '') : ''; };
+  const m = matchShipmentPo(doc, pos, sup ? String(sup.supplier_id) : null, OPEN_POS);
+  const docNumber = doc.bl_number ?? null;
+  const tracked = docNumber
+    ? (db.shipments ?? []).find((s) => s.doc_number && s.doc_number.replace(/\s+/g, '').toUpperCase() === docNumber.replace(/\s+/g, '').toUpperCase())
+    : undefined;
+
+  const warnings: string[] = [];
+  const notes: NonNullable<InboxProposal['notes']> = [];
+  const say = (text: string, vars?: Record<string, string | number>) => {
+    notes.push(vars ? { text, vars } : { text });
+    warnings.push(text.replace(/\{(\w+)\}/g, (_, k: string) => String(vars?.[k] ?? '')));
+  };
+  const doc_ = docName(mode);
+  if (tracked) say('This {doc} is already tracked on {po}.', { doc: doc_, po: label(tracked.po_id) || '—' });
+  if (!docNumber) say('No {doc} number was read — type it in before saving.', { doc: doc_ });
+  if (!m.po_id && m.candidates.length && sup) say('Several open POs from {supplier} — pick the one this {doc} covers.', { supplier: sup.supplier_name ?? '', doc: doc_ });
+  else if (!m.po_id) say('No PO was matched — pick the PO this shipment belongs to.');
+  else if (m.by === 'supplier') say('Matched by the shipper only — check it is the right PO.');
+  if (!doc.eta) say('No ETA on the document — add it from the forwarder’s arrival notice.');
+
+  return {
+    action: 'track_shipment', withPo: false, docType, docNumber, docDate: doc.bl_date ?? null,
+    supplier: { name: doc.supplier_name ?? null, id: sup ? String(sup.supplier_id) : null, matchedName: sup?.supplier_name ?? null },
+    company: { name: doc.company_name ?? null, id: com ? String(com.company_id) : null, matchedName: com?.legal_name ?? null },
+    currency: null, total: null, itemsSum: 0, freight: 0, lines: [], matchedLines: 0,
+    duplicate: null, duplicates: [], warnings, notes,
+    shipment: {
+      mode, po_id: m.po_id, po_label: m.po_id ? label(m.po_id) : null, matchedBy: m.by,
+      candidates: m.candidates.slice(0, 12).map((id) => ({ po_id: id, label: label(id) })),
+      vessel: doc.vessel ?? null, voyage: doc.voyage ?? null, etd: doc.etd ?? null, eta: doc.eta ?? null,
+      port_loading: doc.port_loading ?? null, port_discharge: doc.port_discharge ?? null,
+      containers: parseContainers(doc.containers).length,
+      tracked_on: tracked ? label(tracked.po_id) || null : null,
+    },
+  };
+}
+
 export function buildProposal<C extends CatalogueItem>(doc: ReadDocument, db: InboxLookups<C>): InboxProposal {
   const docType = String(doc.document_type || 'other');
+  if (SHIPPING_TYPES.has(docType)) return buildShipmentProposal(doc, db);
   const isDeal = DEAL_TYPES.has(docType) && doc.is_supplier_document !== false;
   const docNumber = doc.pi_number || doc.quote_number || doc.po_number || null;
   const docDate = doc.pi_date || doc.quote_date || doc.po_date || null;

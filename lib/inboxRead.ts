@@ -16,10 +16,10 @@ export const INBOX_MODEL = 'claude-opus-5-5';
 export const READABLE_TYPES = ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'] as const;
 export type ReadableType = (typeof READABLE_TYPES)[number];
 
-const PROMPT = `You read documents that arrive at an Indonesian solar and electrical distributor (ICAPROC). Most are from SUPPLIERS: proforma invoices (PI), quotations, purchase orders, payment proofs, invoices, delivery notes. Read this one and return ONLY a JSON object, no prose, no code fence.
+const PROMPT = `You read documents that arrive at an Indonesian solar and electrical distributor (ICAPROC). Most are from SUPPLIERS: proforma invoices (PI), quotations, purchase orders, payment proofs, invoices, delivery notes, and the shipping documents of imports — bills of lading (BL) and air waybills (AWB). Read this one and return ONLY a JSON object, no prose, no code fence.
 
 {
-  "document_type": "proforma_invoice" | "quote" | "purchase_order" | "payment_proof" | "invoice" | "delivery_note" | "other",
+  "document_type": "proforma_invoice" | "quote" | "purchase_order" | "payment_proof" | "invoice" | "delivery_note" | "bill_of_lading" | "air_waybill" | "other",
   "is_supplier_document": true | false,
   "summary": "one short line: who sent what, for how much",
   "supplier_name": "the seller's legal name as printed",
@@ -38,7 +38,22 @@ const PROMPT = `You read documents that arrive at an Indonesian solar and electr
   "lead_time_days": 30,
   "line_items": [
     { "model_sku": "model or SKU", "description": "the line's text as printed", "brand": "brand if shown", "quantity": 100, "unit": "pcs / set / m …", "unit_price": 123.45 }
-  ]
+  ],
+  "transport_mode": "sea" | "air" | "courier",
+  "bl_number": "the BL or AWB number",
+  "bl_date": "YYYY-MM-DD — the shipped-on-board date of a BL, the issue date of an AWB",
+  "bl_type": "original" | "telex" | "seaway",
+  "carrier": "shipping line or airline",
+  "forwarder": "the forwarder or agent who issued it, if not the carrier",
+  "vessel": "vessel name (or flight number for an AWB)",
+  "vessel_imo": "the vessel's 7-digit IMO number, only if printed",
+  "voyage": "voyage number",
+  "containers": ["container numbers, e.g. MSCU1234567"],
+  "port_loading": "port of loading",
+  "port_discharge": "port of discharge",
+  "etd": "YYYY-MM-DD",
+  "eta": "YYYY-MM-DD",
+  "references": ["every PI, PO, invoice or order number printed anywhere on it, e.g. in the marks or description of goods"]
 }
 
 Rules:
@@ -46,7 +61,8 @@ Rules:
 - RMB, ¥ and 元 are CNY; Rp is IDR; $ is USD unless the document says otherwise.
 - total_value is the document's own grand total; freight_charges_intl is freight or shipping billed on top of the goods, 0 when none.
 - A field that is not on the document: null. Never invent a number.
-- Dates as YYYY-MM-DD; a date written day-first (Indonesian, European) is read day-first.`;
+- Dates as YYYY-MM-DD; a date written day-first (Indonesian, European) is read day-first.
+- The shipping fields (transport_mode … references) are for a BL or AWB; on other documents leave them null. On a BL, supplier_name is the SHIPPER and company_name the CONSIGNEE. bl_type is "telex" when the BL is stamped telex release / surrendered, "seaway" for a sea waybill, else "original". A BL's line_items are its goods description, without prices.`;
 
 export class ReadFailure extends Error {}
 

@@ -128,7 +128,9 @@ export default function InboxPage() {
     const all = (items ?? []).map(inboxDupView);
     const out = new Map<string, DupHit[]>();
     for (const v of all) {
-      if (!OPEN.has(v.status) || !items?.find((i) => i.item_id === v.item_id)?.proposal) continue;
+      const prop = items?.find((i) => i.item_id === v.item_id)?.proposal;
+      // A BL is not a deal: its "already tracked" check is in the proposal (lib/inboxMatch).
+      if (!OPEN.has(v.status) || !prop || prop.action === 'track_shipment') continue;
       out.set(v.item_id, findDuplicates(v, deals, all));
     }
     return out;
@@ -152,6 +154,7 @@ export default function InboxPage() {
           <div className="flex-1 min-w-0">
             <p className="text-slate-100 font-semibold">{t('Add a supplier document')}</p>
             <p className="text-[12px] text-slate-400 mt-0.5">{t('A PI, quote or PO — PDF or a photo. ICAPROC reads it and proposes the deal; you check and save.')}</p>
+            <p className="text-[12px] text-slate-400">{t('A BL or AWB becomes the shipment tracking of its PO.')}</p>
           </div>
           <div className="flex gap-2 flex-shrink-0">
             <button type="button" onClick={() => fileRef.current?.click()} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>{t('Choose file')}</button>
@@ -216,8 +219,36 @@ export default function InboxPage() {
                     </span>
                   </div>
 
+                  {/* A BL / AWB: the shipment it becomes */}
+                  {p?.shipment && (
+                    <div className="grid gap-x-6 gap-y-1 text-[12px] sm:grid-cols-2 lg:grid-cols-4">
+                      <div>
+                        <span className="text-slate-500">{p.shipment.mode === 'air' ? t('AWB') : t('BL')} </span>
+                        <span className="text-slate-200 font-mono">{p.docNumber || '—'}</span>
+                        {p.docDate && <span className="text-slate-500"> · {fmtDay(p.docDate)}</span>}
+                      </div>
+                      <div>
+                        <span className="text-slate-500">{t('PO')} </span>
+                        {p.shipment.po_label
+                          ? <span className="text-emerald-300">✓ {p.shipment.po_label}</span>
+                          : <span className="text-amber-300">{t('pick one')}</span>}
+                      </div>
+                      <div className="truncate">
+                        <span className="text-slate-500">{t('Vessel')} </span>
+                        <span className="text-slate-200">{[p.shipment.vessel, p.shipment.voyage].filter(Boolean).join(' / ') || '—'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">{t('ETA')} </span>
+                        <span className="text-slate-100 font-semibold">{p.shipment.eta ? fmtDay(p.shipment.eta) : '—'}</span>
+                        {(p.shipment.port_loading || p.shipment.port_discharge) && (
+                          <span className="text-slate-500"> · {p.shipment.port_loading || '?'} → {p.shipment.port_discharge || '?'}</span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+
                   {/* What the system proposes */}
-                  {p && (
+                  {p && !p.shipment && (
                     <div className="grid gap-x-6 gap-y-1 text-[12px] sm:grid-cols-2 lg:grid-cols-4">
                       <div>
                         <span className="text-slate-500">{t('Supplier')} </span>
@@ -272,12 +303,20 @@ export default function InboxPage() {
                         {dealHit ? t('Create deal anyway') : p.withPo ? t('Create deal (quote + PO)') : t('Create deal (quote)')} →
                       </Link>
                     )}
+                    {it.status === 'proposed' && p?.action === 'track_shipment' && (
+                      <Link href={`/purchasing?tab=shipments&bl=${it.item_id}`} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>
+                        {p.shipment?.tracked_on ? t('Track it again anyway') : t('Track shipment')} →
+                      </Link>
+                    )}
+                    {it.status === 'done' && p?.action === 'track_shipment' && it.po_id && (
+                      <Link href={`/purchasing?tab=shipments&po=${it.po_id}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Open the shipment')}</Link>
+                    )}
                     {dealHit && (
                       <Link href={`/purchasing?tab=lookup&q=${encodeURIComponent(dealHit.label)}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>
                         {tf('Open {label}', { label: dealHit.label })}
                       </Link>
                     )}
-                    {it.status === 'done' && p?.docNumber && (
+                    {it.status === 'done' && p?.docNumber && p.action !== 'track_shipment' && (
                       <Link href={`/purchasing?tab=lookup&q=${encodeURIComponent(p.docNumber)}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Open the deal')}</Link>
                     )}
                     {!it.file_cleared_at && (

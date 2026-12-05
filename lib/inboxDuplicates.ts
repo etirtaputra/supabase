@@ -22,7 +22,7 @@ import { docNumberKey } from './docMatch.ts';
 
 /** What the duplicate check (lib/inboxDuplicates) reads — the same columns on the server and the screen. */
 export const DEAL_QUOTE_COLS = 'quote_id, pi_number, supplier_id, total_value, currency, quote_date';
-export const DEAL_PO_COLS = 'po_id, po_number, pi_number, quote_id, supplier_id, total_value, currency, pi_date, po_date';
+export const DEAL_PO_COLS = 'po_id, po_number, pi_number, quote_id, supplier_id, total_value, currency, pi_date, po_date, status';
 export const INBOX_DUP_COLS = 'item_id, file_name, received_at, status, proposal, extracted';
 
 export interface DupDeal {

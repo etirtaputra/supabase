@@ -20,6 +20,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-05T02:00:00Z",
+    title: "Pelacakan impor: setiap kiriman terlihat seperti lacak kurir",
+    details: [
+      "Tab baru Purchasing › Pelacakan Impor: satu kartu per kiriman dengan status besar (\"Tiba 10 Des 26 — 5 hari lagi\"), garis tahap Booked → Berangkat → Tiba → Keluar (SPPB) → Terkirim yang terisi selama kapal berlayar, rute, kontainer, dan jalur pabean.",
+      "Catat kapan BL diterima (original, telex release atau seaway), nomor BL/AWB, kapal + IMO, voyage, kontainer, ETD/ETA, DO dari pelayaran, PIB, jalur hijau/kuning/merah, SPPB, batas free time, dan tanggal terkirim. Tahap berikutnya cukup satu tombol \"… hari ini\".",
+      "Tautan \"Lacak di VesselFinder\" langsung ke kapalnya (dengan nomor IMO). ETA masih diketik atau dibaca dari BL; umpan otomatis menyusul.",
+      "Peringatan: BL belum di tangan menjelang kapal tiba, free time hampir habis (demurrage), ETA lewat tanpa kedatangan, jalur merah, PIB belum diajukan, dan ETA yang mundur dari perkiraan pertama.",
+      "Riwayat lengkap per kiriman — setiap perubahan tanggal tercatat otomatis, plus catatan bebas (\"kata forwarder…\").",
+      "ETA kiriman otomatis menjadi Est. Delivery di PO, jadi Dashboard, Products \"Incoming\" dan Deal Lookup ikut. Kartu di Progress menampilkan posisi kirimannya.",
+      "Inbox kini membaca BL dan AWB: nomor, kapal, kontainer, pelabuhan dan ETA diisi dari dokumen dan dicocokkan ke PO-nya; \"Lacak kiriman →\" membuka formulir yang sudah terisi.",
+    ],
+  },
+  {
     at: "2026-12-03T06:32:00Z",
     title: "Kalkulator BOM → proposal EPC: buat dan perbarui dengan satu tombol",
     details: [

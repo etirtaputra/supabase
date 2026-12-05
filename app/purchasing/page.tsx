@@ -49,6 +49,8 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 import { SOURCE_CHANNELS, sourceFieldsFromForm, sourceLabel, isoToLocalInput, lineContextFields, type LineContext } from '@/lib/dealContext';
 import type { ReasonTarget } from '@/components/forms/NewDealForm';
 import { inGroup } from '@/lib/lifecycles';
+import ShipmentsTab from '@/components/ui/ShipmentsTab';
+import { useShipments } from '@/hooks/useShipments';
 
 const MENU_ITEMS: MenuItem[] = [
   { id: 'catalog', label: 'Item Editor', icon: '🗂️',
@@ -60,6 +62,9 @@ const MENU_ITEMS: MenuItem[] = [
   { id: 'progress', label: 'Progress', icon: '📋',
     color: 'text-slate-400 hover:text-violet-300 hover:bg-slate-800/50',
     activeColor: 'bg-violet-500/15 text-violet-300 ring-1 ring-violet-500/30' },
+  { id: 'shipments', label: 'Shipments', icon: '🚢',
+    color: 'text-slate-400 hover:text-cyan-300 hover:bg-slate-800/50',
+    activeColor: 'bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-500/30' },
   { id: 'financials', label: 'Payments', icon: '💰',
     color: 'text-slate-400 hover:text-rose-300 hover:bg-slate-800/50',
     activeColor: 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30' },
@@ -115,6 +120,8 @@ function MasterInsertPage() {
   const { data, loading: dataLoading, refetch } = useSupabaseData();
   const suggestions = useSuggestions(data);
   const { showToast } = useToast();
+  // Import shipments (5.5): the Shipments tab, and the line on each Progress card.
+  const { shipments, reload: reloadShipments } = useShipments(activeTab === 'shipments' || activeTab === 'progress');
 
   const perms = profile ? ROLE_PERMISSIONS[profile.role] : null;
 
@@ -1907,6 +1914,27 @@ function MasterInsertPage() {
                     const q = po.pi_number || po.po_number || '';
                     router.push(`/purchasing?tab=lookup&q=${encodeURIComponent(q)}`);
                   }}
+                  shipments={shipments ?? []}
+                  onOpenShipment={(poId) => router.push(`/purchasing?tab=shipments&po=${encodeURIComponent(String(poId))}`)}
+                />
+              )}
+
+              {activeTab === 'shipments' && (
+                <ShipmentsTab
+                  pos={data.pos}
+                  suppliers={data.suppliers}
+                  costs={data.poCosts}
+                  shipments={shipments}
+                  reload={async () => { await reloadShipments(); }}
+                  canEdit={Boolean(perms?.canEdit)}
+                  initialPoId={searchParams.get('po')}
+                  blItemId={searchParams.get('bl')}
+                  notify={(msg, kind) => showToast(msg, kind ?? 'success')}
+                  onOpenDeal={(po) => {
+                    const q = po.pi_number || po.po_number || '';
+                    router.push(`/purchasing?tab=lookup&q=${encodeURIComponent(q)}`);
+                  }}
+                  onPayments={(poId) => { setPaymentMode('single'); setSinglePoId(String(poId)); handleTabChange('financials'); }}
                 />
               )}
 

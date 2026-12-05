@@ -670,7 +670,7 @@ const INBOX_ITEM: Lifecycle = {
     S('received', 'Received', 'bg-slate-700/40 text-slate-300 tone-off', 'Stored, not read yet (the reader runs as it arrives; a row stays here only if that was cut short).'),
     S('proposed', 'To review', 'bg-amber-500/15 text-amber-300 tone-wait', 'Read: the system proposes a record and waits for a person.'),
     S('failed', 'Could not read', 'bg-red-500/15 text-red-300 tone-bad', 'The reader failed or declined; `error` says why. Read again, or dismiss.'),
-    S('done', 'Done', 'bg-emerald-500/15 text-emerald-300 tone-done', 'A person saved the record it proposed; quote_id / po_id link it.', { terminal: true }),
+    S('done', 'Done', 'bg-emerald-500/15 text-emerald-300 tone-done', 'A person saved the record it proposed; quote_id / po_id link it (a BL / AWB: the shipment it became, on po_id).', { terminal: true }),
     S('dismissed', 'Dismissed', 'bg-slate-700/40 text-slate-400 tone-off', 'Not needed (duplicate, already entered, not a supplier document); dismissed_reason says which.'),
   ],
   moves: [
@@ -678,13 +678,14 @@ const INBOX_ITEM: Lifecycle = {
     { from: ['received'], to: 'failed', action: 'Read', by: 'system', where: 'POST /api/inbox' },
     { from: ['failed', 'received'], to: 'proposed', action: 'Read again', by: 'user', where: 'app/inbox → POST /api/inbox/:id/read' },
     { from: ['proposed'], to: 'done', action: 'Create deal', by: 'user', where: 'app/inbox → /purchasing?inbox=:id (New Deal, pre-filled) → saved' },
+    { from: ['proposed'], to: 'done', action: 'Track shipment', by: 'user', where: 'app/inbox → /purchasing?tab=shipments&bl=:id (shipment form, pre-filled from the BL / AWB) → saved' },
     { from: ['received', 'proposed', 'failed'], to: 'dismissed', action: 'Dismiss', by: 'user', where: 'app/inbox' },
     { from: ['dismissed'], to: 'proposed', action: 'Put back', by: 'user', where: 'app/inbox', when: 'dismissed by mistake' },
     { from: ['dismissed'], to: 'received', action: 'Put back', by: 'user', where: 'app/inbox', when: 'dismissed by mistake, before it was ever read' },
   ],
   enforced: [
     'CHECK inbox_item_status_valid (migrations/inbox_items.sql). RLS: buy side reads (can_read_buy_side), adds and updates (can_write_buy_side).',
-    'A document is never written into a deal by the system: `done` only after a person saved the pre-filled New Deal.',
+    'A document is never written into a deal by the system: `done` only after a person saved the pre-filled New Deal, or the pre-filled shipment (a BL / AWB).',
   ],
   groups: {
     /** Still needs a person — the Inbox's default view and its count. */
@@ -692,10 +693,49 @@ const INBOX_ITEM: Lifecycle = {
   },
 };
 
+// ── Import shipments (2026-12-05) ────────────────────────────────────────────
+/**
+ * Where a PO's goods are, kept as DATES on 5.5_shipments and turned into a
+ * stage by lib/shipments.ts stageOf() — never stored, so a stage cannot
+ * disagree with the dates beneath it. Courier and overland shipments skip
+ * `cleared` (the courier clears; overland there is no customs).
+ */
+const SHIPMENT: Lifecycle = {
+  id: 'shipment',
+  title: 'Import shipment (tracking)',
+  table: '5.5_shipments',
+  column: 'atd (or the BL date by sea) / ata / sppb_at / delivered_at',
+  storage: 'derived',
+  initial: 'booked',
+  states: [
+    S('booked', 'Booked', 'bg-slate-700/40 text-slate-300 tone-off', 'Recorded; the goods have not left yet.'),
+    S('departed', 'In transit', 'bg-sky-500/15 text-sky-300 tone-step', 'atd set (by sea, an on-board BL date counts): on the water or in the air.'),
+    S('arrived', 'Arrived', 'bg-amber-500/15 text-amber-300 tone-wait', 'ata set: at the port of discharge — DO, PIB and customs release next.'),
+    S('cleared', 'Released', 'bg-indigo-500/20 text-indigo-300 tone-wait', 'sppb_at set: customs released it (SPPB); waiting for delivery. Sea and air only.'),
+    S('delivered', 'Delivered', 'bg-emerald-500/20 text-emerald-300 tone-done', 'delivered_at set, or the PO is received: at our warehouse or the site.', { terminal: true }),
+  ],
+  moves: [
+    { from: ['booked'], to: 'departed', action: 'Departed today', by: 'user', where: 'components/ui/ShipmentsTab (sets atd)' },
+    { from: ['departed'], to: 'arrived', action: 'Arrived today', by: 'user', where: 'components/ui/ShipmentsTab (sets ata)' },
+    { from: ['arrived'], to: 'cleared', action: 'Released today (SPPB)', by: 'user', where: 'components/ui/ShipmentsTab (sets sppb_at)', when: 'sea or air' },
+    { from: ['arrived', 'cleared'], to: 'delivered', action: 'Delivered today', by: 'user', where: 'components/ui/ShipmentsTab (sets delivered_at)' },
+    { from: ['booked', 'departed', 'arrived', 'cleared'], to: 'delivered', action: 'Goods received', by: 'system', where: 'the PO is received (actual_received_date) — app/stock/receive' },
+  ],
+  enforced: [
+    'Derived in lib/shipments.ts stageOf() from the dates; nothing stores the stage.',
+    'CHECKs shipment_mode_valid, shipment_bl_type_valid, shipment_lane_valid, shipment_imo_valid (migrations/shipment_tracking.sql). RLS: buy side reads, buy-side writers write.',
+    'Trigger log_shipment_change writes every tracked field change to 5.6_shipment_events (append-only); trigger shipment_eta_to_po copies the latest ETA to 5.0_purchases.estimated_delivery_date.',
+  ],
+  groups: {
+    /** Not delivered yet — the Shipments tab's default view and its count. */
+    moving: ['booked', 'departed', 'arrived', 'cleared'],
+  },
+};
+
 export const LIFECYCLES: Lifecycle[] = [
   EPC_PROPOSAL, SALES_DOCUMENT, DELIVERY_ORDER, AFTERSALES_CASE, SUPPORT_LETTER, SERIAL_NUMBER,
   PURCHASE_ORDER, PRICE_QUOTE, PROFORMA, LIBRARY_ENTRY, QUOTE_ITEM_FLAG, LANDED_COST, TRUE_UP_QUEUE,
-  SALES_PAYMENT, SALES_DELIVERY, CATALOGUE_ITEM, CUSTOMER, SUPPORT_LETTER_FEE, QUOTE_NOTE, EPC_PROPOSAL_ARCHIVE, INBOX_ITEM, INBOX_FILE,
+  SALES_PAYMENT, SALES_DELIVERY, CATALOGUE_ITEM, CUSTOMER, SUPPORT_LETTER_FEE, QUOTE_NOTE, EPC_PROPOSAL_ARCHIVE, INBOX_ITEM, INBOX_FILE, SHIPMENT,
 ];
 
 export type LifecycleId =
@@ -703,7 +743,7 @@ export type LifecycleId =
   | 'purchase_order' | 'price_quote' | 'proforma_invoice' | 'library_entry' | 'quote_item_flag' | 'landed_cost'
   | 'true_up_queue'
   | 'sales_payment' | 'sales_delivery' | 'catalogue_item' | 'customer' | 'support_letter_fee' | 'quote_note'
-  | 'epc_proposal_archive' | 'inbox_item' | 'inbox_file';
+  | 'epc_proposal_archive' | 'inbox_item' | 'inbox_file' | 'shipment';
 
 export function lifecycle(id: LifecycleId): Lifecycle {
   const l = LIFECYCLES.find((x) => x.id === id);

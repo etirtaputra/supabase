@@ -28,6 +28,10 @@ import {
 } from '@/lib/poProgress';
 import { fmtIdr, fmtCcy, fmtDate } from '@/lib/formatters';
 import { useT } from '@/hooks/useT';
+import { MODE_ICON, headline, stageOf, todayIso, type Shipment, type Say } from '@/lib/shipments';
+import { badgeMap } from '@/lib/lifecycles';
+
+const SHIP_STAGE = badgeMap('shipment');
 
 /** The board's row IS a purchase order — the progress fields live on the
  *  canonical type, so nothing here has to widen it. */
@@ -45,6 +49,9 @@ interface Props {
   /** Jump to another tab with this PO in hand. */
   onAction: (tab: 'quoting' | 'financials', poId: PurchaseOrder['po_id']) => void;
   onOpenDeal: (po: ProgressPoRow) => void;
+  /** Tracked shipments (5.5) — a card shows where its goods are. */
+  shipments?: Shipment[];
+  onOpenShipment?: (poId: PurchaseOrder['po_id']) => void;
 }
 
 interface Card {
@@ -80,9 +87,19 @@ const DOT: Record<MilestoneId, string> = {
 };
 
 export default function ProgressBoard({
-  pos, costs, suppliers, canEdit, onToggleMilestone, onUntrack, onAction, onOpenDeal,
+  pos, costs, suppliers, canEdit, onToggleMilestone, onUntrack, onAction, onOpenDeal, shipments = [], onOpenShipment,
 }: Props) {
   const { t, tf } = useT();
+  const today = todayIso();
+  // The newest shipment per PO — the card says where those goods are.
+  const shipmentOf = useMemo(() => {
+    const m = new Map<string, Shipment>();
+    for (const sh of shipments) { const cur = m.get(sh.po_id); if (!cur || sh.created_at > cur.created_at) m.set(sh.po_id, sh); }
+    return m;
+  }, [shipments]);
+  const say = (x: Say) => x.vars
+    ? tf(x.text, Object.fromEntries(Object.entries(x.vars).map(([k, v]) => [k, typeof v === 'string' && /^\d{4}-\d{2}-\d{2}/.test(v) ? fmtDate(v) : v])))
+    : t(x.text);
   const [showDone, setShowDone] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [q, setQ] = useState('');
@@ -174,6 +191,20 @@ export default function ProgressBoard({
           <span className="text-[12px] text-slate-300 tabular-nums">{value}</span>
           <span className="text-[11px] text-slate-500">{fmtDate(c.po.po_date)}</span>
         </div>
+
+        {(() => {
+          const sh = shipmentOf.get(String(c.po.po_id));
+          if (!sh || goodsReceived(c.po)) return null;
+          const st = SHIP_STAGE[stageOf(sh)];
+          return (
+            <button type="button" onClick={() => onOpenShipment?.(c.po.po_id)}
+              className="mt-1.5 w-full text-left text-[11px] flex items-center gap-1.5 text-slate-300 hover:text-cyan-300">
+              <span aria-hidden>{MODE_ICON[sh.mode]}</span>
+              <span className="truncate">{say(headline(sh, today).main)}</span>
+              {st && <span className={`ml-auto px-1.5 py-px rounded text-[9.5px] font-semibold uppercase ${st.cls}`}>{t(st.label)}</span>}
+            </button>
+          );
+        })()}
 
         {goodsReceived(c.po) && (
           <p className={`mt-1.5 text-[11px] flex items-center gap-1 ${c.alarm ? 'text-red-300' : 'text-emerald-300/90'}`}>

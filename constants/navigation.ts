@@ -122,6 +122,10 @@ export const DESTINATIONS: Destination[] = [
   { href: '/purchasing?tab=progress', label: 'Progress', group: 'Purchasing', section: 'buySide', inNav: false,
     hint: 'Which PO is at which stage — PI, PO, payments, docs, PIB',
     keywords: 'kanban board progress stage milestone status pipeline basecamp impor import track' },
+  // Where the goods are, courier-style: BL, vessel, ETA, customs, delivered.
+  { href: '/purchasing?tab=shipments', label: 'Shipments', group: 'Purchasing', section: 'buySide', inNav: false,
+    hint: 'Where each import is — BL, vessel, ETA, customs, delivery',
+    keywords: 'shipment tracking bl bill of lading awb vessel ship kapal eta etd container kontainer pengiriman customs pib sppb demurrage vesselfinder' },
   { href: '/purchasing?tab=financials', label: 'Payments', group: 'Purchasing', section: 'buySide', cap: 'canViewBankFees', inNav: false,
     hint: 'Record supplier payments, bank fees and landed costs',
     keywords: 'payment batch remittance costs fees ap payable financials money supplier' },
