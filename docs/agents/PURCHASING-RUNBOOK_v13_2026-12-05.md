@@ -3,6 +3,15 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version of each. If this file is not the one the index names, it is stale.
 >
+> **v13, 2026-12-05** — SHIPMENTS. ICAPROC now tracks each import the way a
+> courier page does (Purchasing › Shipments: BL, vessel, ETA, customs,
+> delivery). Owner: *"update MIRA's runbook so she can record BL and ETA."*
+> New **§11 — a shipment: the BL, the ETA, customs, delivery**, through
+> `/api/agent/purchasing/shipment` (read, and write with a dry run). What a BL
+> or AWB prints, you record yourself; a date that HAPPENED (BL in hand,
+> arrived, PIB, SPPB, delivered) only from a person or a document that states
+> it. A BL is never sent to the Inbox by you. Nothing else changed.
+>
 > **v12, 2026-11-30** — a third gap. MIRA was asked to record the arrival of
 > PO-067-ISL-10-2026, found no procedure for a goods receipt, worked a stock
 > cost out from one earlier receipt, and stopped to ask — correctly: her
@@ -811,4 +820,149 @@ cost      PO unit cost × (IDR cost pool ÷ PO line value)
 writes    30.2_goods_receipts  -> one GRN (GRN-YYYYMMDD-NNNN)
           30.0_stock_movements -> one "in" per item, source_type receipt
           5.0_purchases        -> status Partially / Fully Received, received date
+```
+
+---
+
+## 11. A shipment: the BL, the ETA, customs, delivery (v13, 2026-12-05)
+
+**Screen:** Purchasing · the **Shipments** tab (`/purchasing?tab=shipments`).
+**You:** `GET` and `POST https://icaproc.com/api/agent/purchasing/shipment`.
+**Tables:** `5.5_shipments` (one row per shipment of a PO; a split order has
+two), `5.6_shipment_events` (the history). Schema map §5.
+
+A shipment is a set of DATES and details. ICAPROC works out the rest from
+them, the same way on the screen and for you: the stage (lifecycle
+`shipment`: booked → departed → arrived → cleared → delivered), the courier
+line ("Arrives 10 Dec 26 — in 5 days"), the alerts and the next step. Two
+things happen by themselves when you write:
+
+- every change goes into the history (`5.6`), with your name and the old and
+  new value;
+- the latest ETA becomes the PO's `estimated_delivery_date`, so the
+  dashboard, Products "Incoming" and Deal Lookup show it.
+
+**Never write `5.5` or `5.6` through PostgREST, and never write
+`5.0_purchases.estimated_delivery_date` for a PO that has a shipment** — the
+endpoint cleans every value as the screen does, and the trigger owns the PO's
+date.
+
+### 11.1 Where the facts come from — and who may give each
+
+| Field(s) | What it is | Record it from |
+|---|---|---|
+| `doc_number`, `doc_date`, `bl_type`, `carrier`, `vessel`, `vessel_imo`, `voyage`, `containers`, `port_loading`, `port_discharge` | what the BL / AWB prints | the BL or AWB itself (sent to you, on Drive, or waiting in the Inbox), or the forwarder's shipping notice |
+| `etd`, `eta` | estimates — they move | the BL, the forwarder's or shipping line's notice, or a person's message. Each change is kept, and the screen says how far the ETA slipped |
+| `free_time_until` | the last day before demurrage | the shipping line's or forwarder's notice, or a person |
+| `bl_in_hand_at` | the day WE received the BL: the original at the office, or the shipping line's telex release confirmation | **a person only** ("BL asli sudah diterima hari ini"), or the release message itself. A BL file on Drive is NOT the BL in hand — it is usually a scan the supplier emailed |
+| `atd`, `ata` | departed, arrived (actual) | a person, or the forwarder's departure / arrival notice |
+| `do_at`, `pib_at`, `lane`, `sppb_at` | DO from the shipping line, PIB lodged, customs lane, released | a person, or the document itself (the PIB's date, the SPPB) |
+| `delivered_at` | at our warehouse | **a person only** |
+| `mode` | `sea` · `air` · `courier` · `land` | the document (a BL is sea, an AWB is air) |
+
+**Never a source:** a Basecamp card's column, a Dolibarr status, the day a
+file appeared on Drive, your own estimate. **VesselFinder** is for people to
+look at: you may quote its ETA in a report as "VesselFinder says …", but you
+record `eta` only from a document or a person.
+
+### 11.2 Do this
+
+1. **Read what ICAPROC holds first:**
+
+   ```
+   GET /api/agent/purchasing/shipment?po_number=PIO-2026014
+   ```
+
+   Each shipment comes back as the tab shows it: `stage`, `headline`,
+   `alerts`, `next_step`, `vessel_finder_url`, and the `record`. No
+   `po_number` → every shipment still on the way.
+2. **Dry run** with only the facts you hold, and where they came from:
+
+   ```
+   POST /api/agent/purchasing/shipment
+   { "po_number": "PIO-2026014",
+     "fields": { "doc_number": "MEDUQ1234567", "doc_date": "2026-11-22",
+                 "vessel": "MSC ANNA", "voyage": "QJ612W", "eta": "2026-12-10",
+                 "containers": "MSCU1234567, TGHU7654321" },
+     "source": "BL MEDUQ1234567 on Drive",
+     "dry_run": true }
+   ```
+
+   `source` is required: `"Telegram, Enrica, 5 Dec"`, `"BL MEDUQ1234567 on
+   Drive"`, `"forwarder email, 4 Dec"`. It is written into the history next
+   to the change.
+3. **Read the plan:** `action` (`create`, `update` or `none`), every line of
+   `changes` (field, from → to; an ETA change says how many days it moved),
+   every `warnings` line, and `would_show` (the stage and headline after the
+   write).
+4. **Post:** the same body without `dry_run`.
+5. **Read the answer back:** `read_back.headline`, `read_back.stage`,
+   `read_back.alerts`. Report the PO, what changed, the new headline and every
+   alert.
+
+**Which shipment.** The endpoint finds it for you: by `shipment_id`, else by
+the BL / AWB number in `fields.doc_number`, else the PO's only shipment. A
+BL number the PO does not hold yet is a NEW shipment (a split order), unless
+the PO's only shipment has no number yet — then it fills that one. A PO with
+several shipments and no number given is refused with the list: pass
+`shipment_id`.
+
+**A BL in the Inbox.** The Inbox reads BLs and AWBs and proposes
+`track_shipment` on a PO. Record from it with `"inbox_item_id": "<id>"`: the
+shipment is linked and the Inbox document is marked `done` — then file it
+into the order folder (sync runbook §11.7) as with a PI. A BL someone sends
+you, or that you find on Drive, you record directly: never send a BL to the
+Inbox yourself.
+
+### 11.3 What the endpoint refuses, and what you do
+
+| It says | Means | You |
+|---|---|---|
+| "Unknown field" | a name that is not a shipment field (`eta_date`) | use the names in the list it gives |
+| "must be a date, YYYY-MM-DD" / "is not allowed" / "Not a container number" / "7-digit" | a value the screen would not accept | read the document again; never drop or guess the value |
+| "is in the future" | a date that HAPPENED (`bl_in_hand_at`, `ata`…) set after today | a planned date goes in `etd` / `eta` |
+| "is already … needs correct: true" | replacing a date that happened, or clearing a field | only when a person told you the old value is wrong: send again with `"correct": true` and say who in `source`. Never on your own |
+| "A different BL is another shipment" | you sent a new number for a shipment that has one | a second BL → leave out `shipment_id`; a mistyped number → `correct` after a person confirms |
+| "several shipments" | the PO has more than one | pass `shipment_id` from the GET |
+
+A `warnings` line is not a refusal, but you report it: the same BL on another
+PO (right only for one BL covering two orders), an ETA before the ETD, an
+arrival before the departure, no BL number yet.
+
+### 11.4 After the write
+
+- **`delivered_at` is not a goods receipt.** It says the container reached
+  our warehouse. Booking the goods into stock is §10, and it needs the
+  warehouse and the day from a person — ask for them.
+- **An alert is a finding.** "BL not in hand", "free time ends", "PIB lodged
+  but no import duty recorded": report it in your Telegram report; the
+  Basecamp card's step 5 shows the shipment (sync runbook §6).
+- **Delete a shipment:** never yourself — any delete waits for Eric's yes.
+
+### Contract
+
+```
+GET  /api/agent/purchasing/shipment?po_number=… | ?po_id=…   that PO's shipments
+GET  /api/agent/purchasing/shipment                          every shipment on the way
+
+POST /api/agent/purchasing/shipment
+  po_number | po_id        required
+  fields                   required   only what you hold: doc_number, doc_date,
+                                      bl_type (original|telex|seaway), bl_in_hand_at,
+                                      carrier, forwarder, vessel, vessel_imo (7 digits),
+                                      voyage, containers ("MSCU1234567, …"),
+                                      port_loading, port_discharge, etd, atd, eta, ata,
+                                      do_at, pib_at, lane (green|yellow|red), sppb_at,
+                                      free_time_until, delivered_at, mode (sea|air|courier|land)
+  source                   required   where the facts came from
+  shipment_id              optional   when the PO has several
+  correct                  optional   replace a date that happened / clear a field,
+                                      only after a person said the old value is wrong
+  inbox_item_id            optional   the Inbox BL it came from (marked done)
+  dry_run                  optional   true = the plan, nothing written
+
+writes    5.5_shipments        -> one row created or updated, as you
+          5.6_shipment_events  -> the changes (trigger) + your source note
+          5.0_purchases        -> estimated_delivery_date = the latest ETA (trigger)
+          43.0_inbox_items     -> done, linked to the PO (only with inbox_item_id)
 ```

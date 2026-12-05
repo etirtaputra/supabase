@@ -679,6 +679,7 @@ const INBOX_ITEM: Lifecycle = {
     { from: ['failed', 'received'], to: 'proposed', action: 'Read again', by: 'user', where: 'app/inbox → POST /api/inbox/:id/read' },
     { from: ['proposed'], to: 'done', action: 'Create deal', by: 'user', where: 'app/inbox → /purchasing?inbox=:id (New Deal, pre-filled) → saved' },
     { from: ['proposed'], to: 'done', action: 'Track shipment', by: 'user', where: 'app/inbox → /purchasing?tab=shipments&bl=:id (shipment form, pre-filled from the BL / AWB) → saved' },
+    { from: ['proposed'], to: 'done', action: 'Track shipment', by: 'user', where: 'MIRA (a buy-side login) — POST /api/agent/purchasing/shipment {inbox_item_id}' },
     { from: ['received', 'proposed', 'failed'], to: 'dismissed', action: 'Dismiss', by: 'user', where: 'app/inbox' },
     { from: ['dismissed'], to: 'proposed', action: 'Put back', by: 'user', where: 'app/inbox', when: 'dismissed by mistake' },
     { from: ['dismissed'], to: 'received', action: 'Put back', by: 'user', where: 'app/inbox', when: 'dismissed by mistake, before it was ever read' },
@@ -715,7 +716,7 @@ const SHIPMENT: Lifecycle = {
     S('delivered', 'Delivered', 'bg-emerald-500/20 text-emerald-300 tone-done', 'delivered_at set, or the PO is received: at our warehouse or the site.', { terminal: true }),
   ],
   moves: [
-    { from: ['booked'], to: 'departed', action: 'Departed today', by: 'user', where: 'components/ui/ShipmentsTab (sets atd)' },
+    { from: ['booked'], to: 'departed', action: 'Departed today', by: 'user', where: 'components/ui/ShipmentsTab (sets atd); MIRA — POST /api/agent/purchasing/shipment (any date field, purchasing runbook §11)' },
     { from: ['departed'], to: 'arrived', action: 'Arrived today', by: 'user', where: 'components/ui/ShipmentsTab (sets ata)' },
     { from: ['arrived'], to: 'cleared', action: 'Released today (SPPB)', by: 'user', where: 'components/ui/ShipmentsTab (sets sppb_at)', when: 'sea or air' },
     { from: ['arrived', 'cleared'], to: 'delivered', action: 'Delivered today', by: 'user', where: 'components/ui/ShipmentsTab (sets delivered_at)' },

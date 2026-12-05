@@ -3,6 +3,13 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version. If this file is not the one the index names, it is stale.
 >
+> **v12 (2026-12-05), owner's rule:** *"update MIRA's runbook so she can
+> record BL and ETA."* ICAPROC now holds each import's shipment (BL, vessel,
+> ETA, customs, delivery — purchasing runbook §11). Three changes: ICAPROC's
+> row in §1 lists it; a BL or AWB on Drive with no shipment in ICAPROC is a
+> check (§4, check 11) you fix yourself (§5-A); and card step 5 `Dikirim` is
+> written from ICAPROC's shipment, so its ETA follows every move (§6).
+>
 > **v11 (2026-11-22), owner's rule:** *"MIRA files to Drive."* A supplier
 > document that came in through the ICAPROC Inbox and became a deal is filed
 > by YOU in the deal's order folder (§11.7), with the §11.5 checks — the Inbox
@@ -103,7 +110,7 @@ write).
 | Place | Role | What it holds for one order |
 |---|---|---|
 | **Google Drive** (G) | the EVIDENCE | purchasing shared drive only. ONE folder per order inside one folder per supplier, named `YYYYMMDD <PI> <PO>, <SEA|AIR>, [items]` (§11.6): `20260921 PI-2026092101 PIO-016-ISL-09-2026, SEA, [solar pump inverter …]`. A quote's folder never becomes the order folder (§11.5). Files: PI, PO or contract, payment slips, revised PI, shipping documents (CI, PL, BL, Form E), customs (PIB). Names: §11. For PT Indodaya Surya Lestari (ISL) orders only, a second, deliberate set of copies lives in `0 Pembelian Impor - Accounting ISL / <year> / <nn> <SUPPLIER>` for accounting (§11.4). |
-| **ICAPROC** (I) | the RECORD | `5.0_purchases` (PO, PI, status, received, `track_progress`), `6.0_po_costs` (every payment and fee), `docs_checked_at`, `hard_copy_received_at`. The stage: `GET /api/agent/purchasing/progress`. |
+| **ICAPROC** (I) | the RECORD | `5.0_purchases` (PO, PI, status, received, `track_progress`), `6.0_po_costs` (every payment and fee), `docs_checked_at`, `hard_copy_received_at`, and the SHIPMENT: `5.5_shipments` (BL, vessel, ETA, customs, delivery — `GET /api/agent/purchasing/shipment?po_number=`). The stage: `GET /api/agent/purchasing/progress`. |
 | **Dolibarr** (D) | the ACCOUNTING ERP | supplier order (`PO26xx-xxxx`), its status (3 = ordered, 4 = partly received, 5 = received) and billed flag; supplier invoices and payments. |
 | **Basecamp** (B) | the TEAM'S VIEW | PROC IMPOR SOLAR → card table **PROGRESS IMPOR**: one card per import, title `SUPPLIER: <PI>, <PO> [items]`. Column = stage. Card steps = checklist. Comments = what changed. Purchasing Import ICL → to-dos per supplier (KSTAR, NINGBO LE, …). |
 
@@ -179,6 +186,10 @@ minutes later the card was moved — both comments are still on the card).
 10. **Open questions on the card.** A comment that asks something and has no
    answer: answer it in your comment, in the thread's language (13 Oct:
    Eric's "this belum emang?" on EPSIVO PIO/014 was left unanswered).
+11. **Shipment.** A BL or AWB in the order folder, and ICAPROC holds no
+   shipment with that number (`GET /api/agent/purchasing/shipment?po_number=`):
+   record it from the BL (§5-A). ICAPROC's shipment shows an alert (BL not in
+   hand, free time ending, PIB lodged but no duty recorded): report it.
 
 ## 5. What you may do alone, what waits for Eric
 
@@ -225,6 +236,12 @@ can be undone.
   belongs. Mention her once per item; in later runs keep the item under ⏳
   without a new mention, unless it is still open 7 days later.
 - ICAPROC: set `track_progress` on for an import order that has a card.
+- ICAPROC: **record a shipment from a BL or AWB** on Drive that ICAPROC does
+  not hold (§4, check 11): what the document prints — number, date, BL type,
+  vessel, voyage, containers, ports, ETD, ETA — through
+  `POST /api/agent/purchasing/shipment`, dry run first, `source` = the file
+  name (PURCHASING-RUNBOOK §11). Never `bl_in_hand_at` from the file: a BL on
+  Drive is a scan, not the BL in hand; a person tells you that.
 - ICAPROC: record a payment when **all three** hold: the slip is on Drive and
   readable; its amount equals a payment term on the PI (DP or balance)
   exactly; the date and currency are on the slip. Record the bank fees from
@@ -263,7 +280,7 @@ order. Create the missing ones; never delete a step a person made.
 | 2 | `PO dikirim` | the PO or contract file is on Drive, and ICAPROC has the PO | Drive + ICAPROC |
 | 3 | `DP dibayar` | slip on Drive AND payment in ICAPROC. No DP on the PI → `DP: tidak ada` and tick it | Drive + ICAPROC |
 | 4 | `Pelunasan dibayar` | slip on Drive AND payment in ICAPROC | Drive + ICAPROC |
-| 5 | `Dikirim` | a BL (or AWB) is on Drive. Title carries the BL number, ETD and ETA from it | Drive |
+| 5 | `Dikirim` | a BL (or AWB) is on Drive AND ICAPROC holds its shipment. Title carries the BL number, ETD and ETA from ICAPROC's shipment — rewrite it when the ETA moves | Drive + ICAPROC |
 | 6 | `Dokumen dicek` | `docs_checked_at` is set in ICAPROC | ICAPROC |
 | 7 | `Dokumen asli diterima` | `hard_copy_received_at` is set | ICAPROC |
 | 8 | `PIB & biaya OPS dibayar` | customs and local costs are in ICAPROC | ICAPROC (+ PIB on Drive) |
@@ -274,7 +291,9 @@ order. Create the missing ones; never delete a step a person made.
 ICAPROC can prove, not the first one missing: before 13 Oct RENA's stage was
 Docs Checked while its balance was unrecorded. The open steps show the gaps
 the column hides. Step 5 is there because the board has no shipping column,
-and "when does it arrive?" is the question the team asks most.
+and "when does it arrive?" is the question the team asks most — ICAPROC's
+Shipments tab answers it, and the step repeats ICAPROC's answer:
+`Dikirim · BL MEDUQ1234567 · ETD 22 Nov · ETA 10 Des (mundur 4 hari) · ICAPROC ✓`.
 
 **The step title says the date and the source**, so the card answers "how do
 we know?" by itself:

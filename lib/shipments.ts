@@ -482,3 +482,180 @@ export function matchShipmentPo(doc: ReadDocument, pos: PoForMatch[], supplierId
   if (bySupplier.length > 1) return { po_id: null, by: null, candidates: bySupplier.sort(newest).map((p) => p.po_id) };
   return { po_id: null, by: null, candidates: open.filter((p) => p.currency && p.currency !== 'IDR').sort(newest).map((p) => p.po_id) };
 }
+
+// ── When the PO's goods were received (ends the shipment) ────────────────────
+/**
+ * When the PO's goods were received into stock — that ends the shipment too.
+ * A PO marked Fully Received with no date typed still counts; the shipment's
+ * own last date stands in for the day. One rule for the screen and the agents.
+ */
+export function poReceivedOn(s: Pick<Shipment, 'delivered_at' | 'ata' | 'created_at'>, po?: { actual_received_date?: string | null; status?: string | null } | null): string | null {
+  if (!po) return null;
+  if (po.actual_received_date) return po.actual_received_date;
+  return po.status === 'Fully Received' ? (s.delivered_at ?? s.ata ?? s.created_at.slice(0, 10)) : null;
+}
+
+/** A `Say` in plain English — for agents, who read words, not phrase keys. */
+export const sayEn = (s: Say | null | undefined): string | null =>
+  s ? s.text.replace(/\{(\w+)\}/g, (_, k: string) => String(s.vars?.[k] ?? `{${k}}`)) : null;
+
+/**
+ * What an agent reads about one shipment: the same stage, headline, alerts and
+ * next step the Shipments tab shows, in words. Never computed a second time.
+ */
+export function shipmentView(s: Shipment, ctx: AlertContext & { poNumber?: string | null }) {
+  const h = headline(s, ctx.today, ctx.poReceivedOn);
+  const ns = nextStep(s, ctx.today, ctx.poReceivedOn);
+  return {
+    shipment_id: s.shipment_id,
+    po_id: s.po_id,
+    po_number: ctx.poNumber ?? null,
+    stage: stageOf(s, ctx.poReceivedOn),
+    headline: [sayEn(h.main), sayEn(h.sub)].filter(Boolean).join(' — '),
+    alerts: alerts(s, ctx).map((a) => ({ level: a.level, text: sayEn(a)! })),
+    next_step: ns ? { label: ns.label, field: ns.focus, receive_goods: Boolean(ns.receive) } : null,
+    vessel_finder_url: vesselFinderUrl(s),
+    record: s,
+  };
+}
+
+// ── An agent's write: which shipment, which fields, what is refused ──────────
+/** Facts that HAPPENED — never in the future, and never silently replaced. */
+export const ACTUAL_DATE_FIELDS = new Set<ShipmentField>([
+  'doc_date', 'bl_in_hand_at', 'atd', 'ata', 'do_at', 'pib_at', 'sppb_at', 'delivered_at',
+]);
+/** Estimates and deadlines — they move, and the history keeps every value. */
+export const PLAN_DATE_FIELDS = new Set<ShipmentField>(['etd', 'eta', 'free_time_until']);
+
+export interface ShipmentWriteBody {
+  shipment_id?: string;
+  fields?: Record<string, unknown>;
+  /** Replace an actual date that is already set, or clear a field. Only after a person said the old value is wrong. */
+  correct?: boolean;
+}
+
+export interface ShipmentChange { field: ShipmentField; from: unknown; to: unknown; note?: string }
+
+export type ShipmentWritePlan =
+  | { ok: false; status: number; error: string; shipments?: { shipment_id: string; doc_number: string | null }[] }
+  | { ok: true; action: 'create' | 'update' | 'none'; target: Shipment | null; patch: Partial<ShipmentDraft>; changes: ShipmentChange[]; warnings: string[] };
+
+const enumOk = (f: ShipmentField, v: string): boolean =>
+  f === 'mode' ? (SHIP_MODES as string[]).includes(v)
+    : f === 'bl_type' ? ['original', 'telex', 'seaway'].includes(v)
+    : f === 'lane' ? ['green', 'yellow', 'red'].includes(v)
+    : true;
+
+/**
+ * Plan an agent's write to a PO's shipments, without writing anything. The
+ * route runs this, shows it on `dry_run`, and posts exactly `patch`.
+ *
+ * Which shipment: `shipment_id`; else the one whose BL / AWB number matches
+ * `fields.doc_number`; else the PO's only shipment; else a new one (none yet,
+ * or a new BL number = a second shipment of a split order). Several and no way
+ * to tell → refused with the list.
+ *
+ * Refused: an unknown field (a typo must not vanish), a bad date or value, an
+ * actual date in the future, a container number that is not ISO 6346, and —
+ * without `correct` — replacing an actual date already set, or clearing a field.
+ * ETA / ETD / free time may move as often as the forwarder moves them.
+ */
+export function planShipmentWrite(existing: Shipment[], body: ShipmentWriteBody, today: string): ShipmentWritePlan {
+  const fields = body.fields ?? {};
+  if (typeof fields !== 'object' || Array.isArray(fields)) return { ok: false, status: 400, error: 'fields must be an object: { "eta": "2026-12-12", … }.' };
+  const keys = Object.keys(fields);
+  const known = new Set<string>(SHIPMENT_FIELDS);
+  const unknown = keys.filter((k) => !known.has(k));
+  if (unknown.length) return { ok: false, status: 400, error: `Unknown field(s): ${unknown.join(', ')}. Known: ${SHIPMENT_FIELDS.join(', ')}.` };
+
+  // ── Clean each value the way the form does; refuse what the form would refuse ──
+  const want: Partial<Record<ShipmentField, unknown>> = {};
+  for (const k of keys as ShipmentField[]) {
+    const raw = fields[k];
+    if (raw == null || raw === '' || (Array.isArray(raw) && raw.length === 0)) { want[k] = k === 'containers' ? [] : null; continue; }
+    if (DATE_FIELDS.has(k)) {
+      const v = String(raw).trim();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(`${v}T00:00:00Z`))) return { ok: false, status: 400, error: `${k} must be a date, YYYY-MM-DD (got "${v}").` };
+      if (ACTUAL_DATE_FIELDS.has(k) && v > today) return { ok: false, status: 400, error: `${k} ${v} is in the future — it is a date something HAPPENED. A planned date goes in etd / eta.` };
+      want[k] = v;
+    } else if (k === 'containers') {
+      // A list as people write it: "MSCU1234567, TGHU 765 4321". Whatever is not a whole container number is refused.
+      const chunks = (Array.isArray(raw) ? raw.map(String) : String(raw).split(/[,;\n/]+/)).map((c) => c.toUpperCase().replace(/[^A-Z0-9]/g, '')).filter(Boolean);
+      const found: string[] = [];
+      const bad: string[] = [];
+      for (const c of chunks) {
+        const hits = c.match(/[A-Z]{4}\d{7}/g) ?? [];
+        const rest = hits.reduce((r, h) => r.replace(h, ''), c);
+        if (rest) bad.push(rest);
+        for (const h of hits) if (!found.includes(h)) found.push(h);
+      }
+      if (bad.length) return { ok: false, status: 400, error: `Not a container number (4 letters + 7 digits, e.g. MSCU1234567): ${bad.join(', ')}.` };
+      want[k] = found;
+    } else if (k === 'vessel_imo') {
+      const v = String(raw).replace(/\D/g, '');
+      if (v.length !== 7) return { ok: false, status: 400, error: `vessel_imo must be the 7-digit IMO number (got "${String(raw)}").` };
+      want[k] = v;
+    } else {
+      const v = String(raw).trim();
+      const norm = k === 'mode' || k === 'bl_type' || k === 'lane' ? v.toLowerCase() : v;
+      if (!enumOk(k, norm)) return { ok: false, status: 400, error: `${k} "${v}" is not allowed. ${k === 'mode' ? 'sea, air, courier or land' : k === 'bl_type' ? 'original, telex or seaway' : 'green, yellow or red'}.` };
+      want[k] = norm;
+    }
+  }
+
+  // ── Which shipment ──
+  let target: Shipment | null = null;
+  const list = () => existing.map((s) => ({ shipment_id: s.shipment_id, doc_number: s.doc_number }));
+  if (body.shipment_id) {
+    target = existing.find((s) => s.shipment_id === body.shipment_id) ?? null;
+    if (!target) return { ok: false, status: 404, error: `Shipment ${body.shipment_id} is not on this PO.`, shipments: list() };
+  } else {
+    const num = normRef(want.doc_number);
+    const byNum = num ? existing.filter((s) => normRef(s.doc_number) === num) : [];
+    if (byNum.length === 1) target = byNum[0];
+    else if (byNum.length > 1) return { ok: false, status: 409, error: 'More than one shipment on this PO has that number — pass shipment_id.', shipments: list() };
+    else if (num) {
+      // A new number: fill the PO's only shipment that has no number yet; else it is another shipment.
+      const blank = existing.filter((s) => !s.doc_number);
+      target = existing.length === 1 && blank.length === 1 ? blank[0] : null;
+    } else if (existing.length === 1) target = existing[0];
+    else if (existing.length > 1) return { ok: false, status: 409, error: 'This PO has several shipments — pass shipment_id, or the BL / AWB number in fields.doc_number.', shipments: list() };
+  }
+
+  const warnings: string[] = [];
+  const changes: ShipmentChange[] = [];
+  const patch: Record<string, unknown> = {};
+  const before: Partial<Shipment> = target ?? emptyDraft('', 'sea'); // a new row starts from the table's defaults
+  for (const k of keys as ShipmentField[]) {
+    const from = before[k] ?? (k === 'containers' ? [] : null);
+    const to = want[k];
+    const same = Array.isArray(from) || Array.isArray(to) ? JSON.stringify(from ?? []) === JSON.stringify(to ?? [])
+      : k === 'doc_number' && from && to ? normRef(from) === normRef(to) // the same BL written another way
+      : (from ?? null) === (to ?? null);
+    if (same) continue;
+    const cleared = to == null || (Array.isArray(to) && to.length === 0);
+    if (target && cleared && !body.correct) return { ok: false, status: 409, error: `${k} is "${Array.isArray(from) ? from.join(', ') : String(from)}" — clearing it needs correct: true, after a person said it is wrong.` };
+    if (target && ACTUAL_DATE_FIELDS.has(k) && from != null && !cleared && !body.correct) {
+      return { ok: false, status: 409, error: `${k} is already ${String(from)}. Replacing a date that happened needs correct: true, after a person said ${String(from)} is wrong.` };
+    }
+    if (k === 'doc_number' && target?.doc_number && !body.correct) {
+      return { ok: false, status: 409, error: `This shipment's number is ${target.doc_number}. A different BL is another shipment: pass no shipment_id and it is created; to fix a mistyped number pass correct: true.` };
+    }
+    let note: string | undefined;
+    if (k === 'eta' && typeof from === 'string' && typeof to === 'string') {
+      const d = daysBetween(to, from);
+      note = `ETA moved ${Math.abs(d)} day${Math.abs(d) === 1 ? '' : 's'} ${d > 0 ? 'later' : 'earlier'}`;
+    }
+    changes.push({ field: k, from, to, ...(note ? { note } : {}) });
+    patch[k] = to;
+  }
+
+  if (!target && !changes.some((c) => c.field === 'doc_number')) warnings.push('No BL / AWB number — the shipment is created without one; add it when the document arrives.');
+  const after = { ...before, ...patch } as Shipment;
+  if (after.eta && after.etd && after.eta < after.etd) warnings.push(`ETA ${after.eta} is before ETD ${after.etd} — check both.`);
+  if (after.ata && departed(after) && after.ata < departed(after)!.date) warnings.push(`Arrived ${after.ata} before it departed ${departed(after)!.date} — check both.`);
+  if (after.bl_type === 'telex' && after.bl_in_hand_at == null && patch.bl_type) warnings.push('A telex release: record bl_in_hand_at on the day the shipping line confirms the release.');
+
+  const action = changes.length === 0 ? 'none' : target ? 'update' : 'create';
+  return { ok: true, action, target, patch: patch as Partial<ShipmentDraft>, changes, warnings };
+}

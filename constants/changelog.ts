@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-05T08:20:00Z",
+    title: "MIRA kini bisa mencatat BL dan ETA kiriman impor",
+    details: [
+      "MIRA mencatat sendiri isi BL/AWB (nomor, kapal, kontainer, pelabuhan, ETD/ETA) ke Pelacakan Impor — dari BL yang dikirim kepadanya, yang ada di Drive, atau yang menunggu di Inbox.",
+      "Tanggal yang sudah terjadi (BL asli diterima, kapal tiba, PIB, SPPB, barang sampai gudang) hanya dicatat bila seseorang memberitahunya atau dokumennya menyebutkan tanggal itu. Mengganti tanggal yang sudah tercatat hanya setelah seseorang bilang tanggal lama salah.",
+      "Setiap catatan MIRA menyebutkan sumbernya di riwayat kiriman (mis. \"Telegram, Enrica, 5 Des\").",
+      "Kartu Basecamp: langkah \"Dikirim\" kini mengikuti ETA di ICAPROC, termasuk bila ETA mundur.",
+    ],
+  },
+  {
     at: "2026-12-05T02:00:00Z",
     title: "Pelacakan impor: setiap kiriman terlihat seperti lacak kurir",
     details: [

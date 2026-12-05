@@ -4,7 +4,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import {
   STAGE_ORDER, SHIPMENT_FIELDS, stageOf, stepsFor, departed, transitFraction, headline, alerts, nextStep,
-  vesselFinderUrl, history, draftFromDoc, parseContainers, changedFields, emptyDraft, matchShipmentPo,
+  vesselFinderUrl, history, draftFromDoc, parseContainers, changedFields, emptyDraft, matchShipmentPo, planShipmentWrite, poReceivedOn, shipmentView, sayEn,
   type Shipment, type ShipmentEvent,
 } from './shipments.ts';
 import { stateIds, groupSet } from './lifecycles.ts';
@@ -209,4 +209,85 @@ test('the Inbox proposes a BL as a shipment on its PO', () => {
   });
   assert.equal(again.shipment?.tracked_on, 'PIO-2026016');
   assert.match(again.warnings[0], /already tracked on PIO-2026016/);
+});
+
+// ── The agents' door: /api/agent/purchasing/shipment runs planShipmentWrite ──
+const plan = (existing: Shipment[], fields: Record<string, unknown>, extra: { shipment_id?: string; correct?: boolean } = {}) =>
+  planShipmentWrite(existing, { fields, ...extra }, TODAY);
+
+test('agent write: no shipment yet → create, with exactly the facts given', () => {
+  const p = plan([], { doc_number: 'MEDUQ1234567', eta: '2026-12-18', vessel_imo: 'IMO 9777163', containers: 'mscu1234567, TGHU 765 4321; mscu1234567' });
+  assert.ok(p.ok);
+  assert.equal(p.action, 'create');
+  assert.deepEqual(p.patch, { doc_number: 'MEDUQ1234567', eta: '2026-12-18', vessel_imo: '9777163', containers: ['MSCU1234567', 'TGHU7654321'] });
+  const q = plan([], { eta: '2026-12-18' });
+  assert.ok(q.ok && q.warnings.some((w) => /No BL/.test(w)));
+});
+
+test('agent write: finds the shipment by its BL number, else the only one; a new BL is a second shipment', () => {
+  const a = ship({ shipment_id: 'a', doc_number: 'MEDU-Q1234567' });
+  const b = ship({ shipment_id: 'b', doc_number: 'COSU999' });
+  const byNum = plan([a, b], { doc_number: 'meduq1234567', eta: '2026-12-20' });
+  assert.ok(byNum.ok && byNum.target?.shipment_id === 'a' && byNum.action === 'update');
+  assert.deepEqual(byNum.ok && byNum.patch, { eta: '2026-12-20' }); // the number matched; only the ETA changes
+  const only = plan([a], { eta: '2026-12-20' });
+  assert.ok(only.ok && only.target?.shipment_id === 'a');
+  const several = plan([a, b], { eta: '2026-12-20' });
+  assert.ok(!several.ok && several.status === 409 && several.shipments?.length === 2);
+  const second = plan([a], { doc_number: 'MEDUQ7777777' });
+  assert.ok(second.ok && second.action === 'create');
+  const fillBlank = plan([ship({ shipment_id: 'c' })], { doc_number: 'MEDUQ7777777' });
+  assert.ok(fillBlank.ok && fillBlank.target?.shipment_id === 'c' && fillBlank.action === 'update');
+});
+
+test('agent write: an ETA may move, and says by how much; nothing to change is "none"', () => {
+  const s = ship({ doc_number: 'X1', eta: '2026-12-12' });
+  const p = plan([s], { eta: '2026-12-16' });
+  assert.ok(p.ok);
+  assert.deepEqual(p.changes, [{ field: 'eta', from: '2026-12-12', to: '2026-12-16', note: 'ETA moved 4 days later' }]);
+  const same = plan([s], { eta: '2026-12-12' });
+  assert.ok(same.ok && same.action === 'none');
+});
+
+test('agent write: a date that happened is never in the future, never silently replaced, never silently cleared', () => {
+  assert.ok(!plan([], { bl_in_hand_at: '2026-12-11' }).ok); // TODAY is 12-10
+  assert.ok(plan([], { eta: '2027-01-11' }).ok);            // a plan may be anywhere ahead
+  const s = ship({ doc_number: 'X1', bl_in_hand_at: '2026-12-01', eta: '2026-12-12' });
+  const replace = plan([s], { bl_in_hand_at: '2026-12-03' });
+  assert.ok(!replace.ok && replace.status === 409 && /correct: true/.test(replace.error));
+  assert.ok(plan([s], { bl_in_hand_at: '2026-12-03' }, { correct: true }).ok);
+  const clear = plan([s], { eta: null });
+  assert.ok(!clear.ok && /clearing/.test(clear.error));
+  const renumber = plan([s], { doc_number: 'X2' }, { shipment_id: 's-1' });
+  assert.ok(!renumber.ok && /another shipment/.test(renumber.error));
+});
+
+test('agent write: typos and bad values are refused, never dropped', () => {
+  const r = (f: Record<string, unknown>) => { const p = plan([], f); return p.ok ? '' : p.error; };
+  assert.match(r({ eta_date: '2026-12-12' }), /Unknown field/);
+  assert.match(r({ eta: '12/12/2026' }), /YYYY-MM-DD/);
+  assert.match(r({ lane: 'orange' }), /green, yellow or red/);
+  assert.match(r({ bl_type: 'surrender' }), /original, telex or seaway/);
+  assert.match(r({ vessel_imo: '97771' }), /7-digit/);
+  assert.match(r({ containers: 'MSCU1234567, 40HC' }), /40HC/);
+  const ok = plan([], { lane: 'RED', mode: 'Air' });
+  assert.ok(ok.ok && ok.patch.lane === 'red' && ok.patch.mode === 'air');
+});
+
+test('agent read: the same headline, alerts and next step as the tab, in words', () => {
+  const s = ship({ doc_number: 'X1', atd: '2026-12-02', eta: '2026-12-15', port_discharge: 'Tanjung Priok' });
+  const v = shipmentView(s, { today: TODAY, poNumber: 'PIO-1' });
+  assert.equal(v.stage, 'departed');
+  assert.equal(v.headline, [sayEn(headline(s, TODAY).main), sayEn(headline(s, TODAY).sub)].filter(Boolean).join(' — '));
+  assert.ok(!/\{/.test(v.headline));
+  assert.equal(v.next_step?.label, nextStep(s, TODAY)?.label);
+  assert.deepEqual(v.alerts.map((a) => a.text), alerts(s, { today: TODAY }).map((a) => sayEn(a)));
+});
+
+test('a received PO ends the shipment — with or without its date typed', () => {
+  const s = ship({ ata: '2026-12-05' });
+  assert.equal(poReceivedOn(s, { actual_received_date: '2026-12-09', status: 'Fully Received' }), '2026-12-09');
+  assert.equal(poReceivedOn(s, { actual_received_date: null, status: 'Fully Received' }), '2026-12-05');
+  assert.equal(poReceivedOn(s, { actual_received_date: null, status: 'Sent' }), null);
+  assert.equal(poReceivedOn(s, null), null);
 });

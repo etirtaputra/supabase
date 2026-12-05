@@ -25,12 +25,12 @@ import { useT } from '@/hooks/useT';
 import { fmtDate, fmtDayTime } from '@/lib/formatters';
 import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON, BAR_INPUT, BAR_SELECT } from '@/constants/controls';
 import { badgeMap, groupSet } from '@/lib/lifecycles';
-import { PIB_CATS, goodsReceived } from '@/lib/poProgress';
+import { PIB_CATS } from '@/lib/poProgress';
 import type { ReadDocument } from '@/lib/inboxMatch';
 import {
   SHIPMENTS_TABLE, SHIPMENT_EVENTS_TABLE, SHIP_MODES, MODE_ICON, MODE_LABEL, LANE_LABEL, BL_TYPE_LABEL, FIELD_LABEL,
   stageOf, stepsFor, stepDates, transitFraction, headline, alerts, nextStep, vesselFinderUrl, history, departed,
-  draftFromDoc, emptyDraft, changedFields, parseContainers, todayIso, docName,
+  draftFromDoc, emptyDraft, changedFields, parseContainers, todayIso, docName, poReceivedOn,
   type Shipment, type ShipmentDraft, type ShipmentEvent, type ShipmentField, type StageId, type Say, type ShipMode, type BlType, type Lane,
 } from '@/lib/shipments';
 
@@ -49,12 +49,10 @@ type View = 'moving' | 'delivered' | 'all';
 /**
  * When the PO's goods were received into stock — that ends the shipment too.
  * A PO marked Fully Received with no date typed still counts (lib/poProgress
- * goodsReceived); the shipment's own last date stands in for the day.
+ * goodsReceived; lib/shipments poReceivedOn); the shipment's own last date stands in for the day.
  */
 function receivedOn(s: Shipment, po?: PurchaseOrder): string | null {
-  if (!po) return null;
-  if (po.actual_received_date) return po.actual_received_date;
-  return goodsReceived(po) ? (s.delivered_at ?? s.ata ?? s.created_at.slice(0, 10)) : null;
+  return poReceivedOn(s, po);
 }
 
 interface Props {

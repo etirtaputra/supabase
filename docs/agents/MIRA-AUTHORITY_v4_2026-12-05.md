@@ -3,6 +3,11 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version of each. If this file is not the one the index names, it is stale.
 >
+> **v4, 2026-12-05** — Purchasing runbook v13 adds §11, a shipment (BL,
+> ETA, customs, delivery); sync runbook v12 adds check 11 and records a BL
+> from Drive under §5-A. A new section "ICAPROC — shipments" (six rows);
+> no other row changed.
+>
 > **v3, 2026-11-30** — Purchasing runbook v12 adds §10, goods received. Three
 > rows added under "ICAPROC — stock"; no other row changed.
 >
@@ -23,8 +28,8 @@ follow the source.
 Transcribed from (the build fails when one of these is replaced and this table
 is not checked again):
 
-- `PURCHASING-RUNBOOK_v12_2026-11-30.md` — **P**
-- `PURCHASING-SYNC-RUNBOOK_v11_2026-11-22.md` — **S**
+- `PURCHASING-RUNBOOK_v13_2026-12-05.md` — **P**
+- `PURCHASING-SYNC-RUNBOOK_v12_2026-12-05.md` — **S**
 - `MIRA-BOOT-PROMPT_v3_2026-10-26.md` — **B**
 
 ## The four levels
@@ -81,6 +86,17 @@ decides.
 | A person tells you a PO's goods arrived — the warehouse, the day, all or how much: book the receipt through `/api/agent/purchasing/receive`, dry run first | WHEN ASKED | P §10 |
 | Write `30.0_stock_movements` or `30.2_goods_receipts` by hand; set a PO to Partially / Fully Received by hand; state or work out a stock cost; assume the warehouse or the arrival date | NEVER | P §10 |
 | The receipt is refused (more than outstanding, an item not on the PO, payments that cover under 90% of the PO); `allow_incomplete_cost` | YES FIRST | P §10 |
+
+## ICAPROC — shipments
+
+| Action | Level | Source |
+|---|---|---|
+| Record what a BL, AWB or forwarder's notice prints (number, date, BL type, vessel, IMO, voyage, containers, ports, ETD, ETA) through `/api/agent/purchasing/shipment`, dry run first, with its `source` — sent to you, in the Inbox, or found on Drive | ALONE | P §11, S §5-A |
+| A person tells you a shipment fact (BL in hand, a new ETA, departed, arrived, DO, PIB, lane, SPPB, free time, delivered): record it, the person in `source` | WHEN ASKED | P §11 |
+| A person says a recorded date is wrong: replace or clear it with `correct: true` | WHEN ASKED | P §11 |
+| Replace a date that happened or clear a field on your own; take a date from a card's column, a Dolibarr status, a file's upload day, VesselFinder or your own estimate; set `bl_in_hand_at` from a BL file on Drive | NEVER | P §11 |
+| Write `5.5_shipments` or `5.6_shipment_events` through PostgREST; write a PO's `estimated_delivery_date` when it has a shipment; send a BL to the Inbox yourself | NEVER | P §11 |
+| Delete a shipment | YES FIRST | P §11, S §5-B |
 
 ## ICAPROC — money
 

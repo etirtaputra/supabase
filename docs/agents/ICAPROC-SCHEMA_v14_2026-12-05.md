@@ -6,6 +6,17 @@
 > 2026-10-09, 2026-10-11, 2026-10-23 and 2026-10-24, against `main` @ the commit that carries it. Row counts are from
 > those days and drift; the NAMES and the RULES are what matter.
 >
+> **v14 (2026-12-05) adds two tables, `5.5_shipments` and
+> `5.6_shipment_events`** — import shipment tracking (Purchasing › Shipments).
+> One row per shipment of a PO (`po_id`; a split order has two): mode, BL /
+> AWB number and date, BL type, `bl_in_hand_at`, vessel + IMO, voyage,
+> containers, ports, ETD/ATD/ETA/ATA, DO, PIB, customs lane, SPPB, free time,
+> delivered. The stage is DERIVED from those dates (lifecycle `shipment`),
+> never stored. `5.6` is the history, written by a trigger. A second trigger
+> copies the latest ETA into `5.0_purchases.estimated_delivery_date`. Write
+> through `/api/agent/purchasing/shipment` only (purchasing runbook §11).
+> Buy side only.
+>
 > **v13 (2026-11-28) changes one rule, the morning rate job.** It now moves
 > the company rate whenever the KlikBCA e-Rate sell, rounded up to the next
 > hundred, differs from the rate in force by **100 or more** (it was "more than
@@ -271,7 +282,7 @@ means nothing is waiting, not that the feature is switched off.
 `5.1_purchase_line_items` (651) · `6.0_po_costs` (341) ·
 `7.0_competitor_prices` · `8.0_component_links` (37) ·
 `9.0_exchange_rate_history` · `9.1_fx_benchmark_rates` · `9.2_fx_reference_rates` ·
-`payment_batches` (14)
+`payment_batches` (14) · `5.5_shipments` → `5.6_shipment_events`
 
 **Exchange rates — three tables, three different facts:**
 - `9.1_fx_benchmark_rates` — the **company rate** per currency (USD, CNY), set
@@ -303,6 +314,17 @@ thing from another brand), **`normalized`** (14, comparable once you divide by
 `norm_value_a` / `norm_value_b` in `normalization_unit`) and **`successor`** (6,
 this item replaces that one). A successor link is the reason an archived item
 still matters: it says what to quote instead.
+
+**Shipments — `5.5_shipments` → `5.6_shipment_events` (2026-12-05).** Where
+an import's goods are. Milestones are dates (`atd` departed, `ata` arrived,
+`sppb_at` released by customs, `delivered_at` at our warehouse); the stage is
+worked out from them — ask `GET /api/agent/purchasing/shipment`, which returns
+the stage, the courier headline, the alerts and the next step, rather than
+working them out yourself. `5.6` is written by the trigger `log_shipment_change`
+(field, old → new, who, when); people and agents add only `field = 'note'`
+rows. The trigger `shipment_eta_to_po` writes `5.0_purchases.
+estimated_delivery_date` = the latest ETA of the PO's shipments: for a PO with
+a shipment, that column is the ETA, and nobody writes it by hand.
 
 `payment_batches` is one bank payment covering several PO costs, joined to
 `41.0_bank_accounts`. It has no table-number prefix because it predates the
@@ -616,7 +638,7 @@ attribution is the point of the account, not a side effect.
 **This is the whole database — 60 tables, read from `information_schema` on
 2026-09-19, plus `10.6_bom_calcs` added 2026-10-11 and `9.1_fx_benchmark_rates`,
 `9.2_fx_reference_rates` and `10.7_quote_item_flags` added by 2026-10-23, and
-`43.0_inbox_items` added 2026-11-22.** It exists so that "I could not find a table for X" is always a
+`43.0_inbox_items` added 2026-11-22, and `5.5_shipments`, `5.6_shipment_events` added 2026-12-05.** It exists so that "I could not find a table for X" is always a
 checkable claim. Nothing outside this list exists; if you need something that
 is not here, the answer is that ICAPROC does not store it yet.
 
@@ -631,6 +653,7 @@ Counts drift. Names do not.
 | `4.0_price_quotes` → `4.1_price_quote_line_items` | 5, 5a, 5f | **no total trigger**; source + line reason (§5f) |
 | `5.0_purchases` → `5.1_purchase_line_items` | 5, 5a, 5f | **lines first, total last**; no `price_check` reason on `5.1` |
 | `6.0_po_costs` | 5 | freight, PIB, OPS — landed cost |
+| `5.5_shipments` → `5.6_shipment_events` | 5 | import shipment tracking: BL, vessel, ETA, customs, delivery; history by trigger; latest ETA → the PO's `estimated_delivery_date`; **write through the API only** (purchasing runbook §11) |
 | `43.0_inbox_items` | 5 | the Inbox — supplier documents in, proposed deals out; **write through the API only** (purchasing runbook §8) |
 | `7.0_competitor_prices` | 5 | |
 | `8.0_component_links` | 5 | `brand_equivalent` · `normalized` · `successor` |
