@@ -199,7 +199,13 @@ Owner: *"make the ETA update automatically from VesselFinder."* (The
 - **Packs** (same commit): `PURCHASING-RUNBOOK_v15_2026-12-07.md` §11.5 +
   IMO note + contract; `ICAPROC-SCHEMA_v15_2026-12-07.md` (5.7, eta_auto);
   `MIRA-AUTHORITY_v6_2026-12-07.md` (two rows). INDEX, registry, endpoint
-  purpose. Sync runbook unchanged (v13).
+  purpose. Sync runbook unchanged (v13). Commit `a428188`.
+- **Drive** (ICAPROC AI AGENTS): runbook v15 `1Y9HVaIUsSUz6BVhnDSIYyYzOUAuu3oZw`
+  (20-RUNBOOKS), schema v15 `1C6rSON91yolwz12mpi36MtFDvcghzM3F` and authority
+  v6 `1IysX9eBRSsanzE9neQtD34rvtWzCN2t1` (10-PACKS), INDEX
+  `1cOFKLvk5B3axreXbK52-peITtLNwJ5Ep` (00-READ-FIRST); byte counts match.
+  Runbook v14, schema v14, authority v5 and the earlier 7 Dec INDEX trashed.
+  Sync v13 stays (`1QN3XwGAl2T-q3hk90_cjWwOitJa3xj3T`).
 
 ### 2026-12-07 — Shipments folded into Deal Lookup (the tab is gone)
 
