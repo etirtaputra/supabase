@@ -3,6 +3,11 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version of each. If this file is not the one the index names, it is stale.
 >
+> **v7, 2026-12-07** — Purchasing runbook v16 switches the morning feed off
+> (no VesselFinder key). One row's wording now says so; the two §11.5 rows
+> stay, and apply only once a shipment's `vessel_feed` is not `null`. No row
+> added or removed.
+>
 > **v6, 2026-12-07** — Purchasing runbook v15 adds §11.5, the ETA from the
 > ship (VesselFinder, every morning). Two rows added under "ICAPROC —
 > shipments"; one row's wording now names the feed. No other row changed.
@@ -36,7 +41,7 @@ follow the source.
 Transcribed from (the build fails when one of these is replaced and this table
 is not checked again):
 
-- `PURCHASING-RUNBOOK_v15_2026-12-07.md` — **P**
+- `PURCHASING-RUNBOOK_v16_2026-12-07.md` — **P**
 - `PURCHASING-SYNC-RUNBOOK_v13_2026-12-07.md` — **S**
 - `MIRA-BOOT-PROMPT_v3_2026-10-26.md` — **B**
 
@@ -102,8 +107,8 @@ decides.
 | Record what a BL, AWB or forwarder's notice prints (number, date, BL type, vessel, IMO, voyage, containers, ports, ETD, ETA) through `/api/agent/purchasing/shipment`, dry run first, with its `source` — sent to you, in the Inbox, or found on Drive | ALONE | P §11, S §5-A |
 | A person tells you a shipment fact (BL in hand, a new ETA, departed, arrived, DO, PIB, lane, SPPB, free time, delivered): record it, the person in `source` | WHEN ASKED | P §11 |
 | A person says a recorded date is wrong: replace or clear it with `correct: true` | WHEN ASKED | P §11 |
-| Replace a date that happened or clear a field on your own; take a date from a card's column, a Dolibarr status, a file's upload day, VesselFinder (read by you — ICAPROC's morning feed is the only route) or your own estimate; set `bl_in_hand_at` from a BL file on Drive | NEVER | P §11 |
-| You recorded an ETA (from a notice or a person, at its level above) for a ship the morning feed reads (`vessel_feed.verdict` `apply` / `same`): say in the report that the feed will replace it while automatic ETA is on, and ask the person to press "Keep the ETA by hand" if the forwarder's date is the right one | ALONE | P §11.5 |
+| Replace a date that happened or clear a field on your own; take a date from a card's column, a Dolibarr status, a file's upload day, VesselFinder (read by you — ICAPROC's morning feed is the only route, and it is switched off) or your own estimate; set `bl_in_hand_at` from a BL file on Drive | NEVER | P §11 |
+| You recorded an ETA (from a notice or a person, at its level above) for a ship the morning feed reads (`vessel_feed.verdict` `apply` / `same` — never while the feed is off): say in the report that the feed will replace it while automatic ETA is on, and ask the person to press "Keep the ETA by hand" if the forwarder's date is the right one | ALONE | P §11.5 |
 | Turn a shipment's automatic ETA (`eta_auto`) off or on; write `5.7_shipment_ais` | NEVER | P §11.5 |
 | Write `5.5_shipments` or `5.6_shipment_events` through PostgREST; write a PO's `estimated_delivery_date` when it has a shipment; send a BL to the Inbox yourself | NEVER | P §11 |
 | Delete a shipment | YES FIRST | P §11, S §5-B |

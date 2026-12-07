@@ -107,3 +107,13 @@ test('the cron is scheduled, and both routes run the same runner', () => {
     assert.match(readFileSync(join(process.cwd(), f), 'utf8'), /runVesselFeed\(/, f);
   }
 });
+
+test('switched off without a key: the cron stops before it reads anything (owner, 2026-12-07)', () => {
+  const src = readFileSync(join(process.cwd(), 'app/api/cron/vessel-eta/route.ts'), 'utf8');
+  const stop = src.indexOf('if (!process.env.VESSELFINDER_API_KEY)');
+  assert.ok(stop > 0, 'the route checks for the key');
+  assert.ok(stop < src.indexOf('createClient('), 'before it opens the database');
+  // …and the screen shows the feed only for a ship it has actually read.
+  const ui = readFileSync(join(process.cwd(), 'components/ui/Shipments.tsx'), 'utf8');
+  assert.match(ui, /const r = kit\.aisOf\(s\.shipment_id\);\s*if \(!r\) return null;/);
+});

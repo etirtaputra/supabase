@@ -3,6 +3,15 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version of each. If this file is not the one the index names, it is stale.
 >
+> **v16, 2026-12-07** — the morning feed is SWITCHED OFF. Owner: *"not
+> willing to pay for vesselfinder api key."* §11.5 stays written down but
+> nothing in it happens: no reading is made, `vessel_feed` is `null` on every
+> shipment, and no ETA changes by itself. The ETA comes from a document or a
+> person, as before v15. **Drop from v15:** "record the IMO every time" and
+> "report 'ETA cannot update by itself — no IMO'" — record `vessel_imo` when
+> the document shows it, like any other field, and never chase it. Still
+> true: you never read VesselFinder yourself to set a date.
+>
 > **v15, 2026-12-07** — the ETA FOLLOWS THE SHIP. Owner: *"make the ETA
 > update automatically from VesselFinder."* Every morning ICAPROC asks
 > VesselFinder where each ship is, by its **IMO number**, and when the ship
@@ -888,13 +897,12 @@ date.
 file appeared on Drive, your own estimate. **VesselFinder** is for people to
 look at: you may quote its ETA in a report as "VesselFinder says …", but you
 record `eta` only from a document or a person. ICAPROC's own morning feed
-reads VesselFinder for you (§11.5); that is the only route by which a ship's
-ETA enters ICAPROC.
+(§11.5) is the only route by which a ship's ETA could enter ICAPROC by itself
+— and it is switched off (v16).
 
-**The IMO number** (7 digits, printed on most BLs, and on the ship's
-VesselFinder page) is what lets the morning feed find the ship. Record
-`vessel_imo` whenever the document shows it. When a sea shipment still on the
-way has none, say so in your report: "ETA cannot update by itself — no IMO".
+**The IMO number** (7 digits, printed on most BLs) is recorded in
+`vessel_imo` when the document shows it, like any other field. Do not chase
+it, and a missing IMO is not a finding: while the feed is off nothing reads it.
 
 ### 11.2 Do this
 
@@ -971,7 +979,13 @@ arrival before the departure, no BL number yet.
   Basecamp card's step 5 shows the shipment (sync runbook §6).
 - **Delete a shipment:** never yourself — any delete waits for Eric's yes.
 
-### 11.5 The ETA from the ship (v15, 2026-12-07)
+### 11.5 The ETA from the ship (v15, 2026-12-07) — SWITCHED OFF (v16)
+
+**Off.** The feed needs a paid VesselFinder key, and ICAPROC has none (owner,
+2026-12-07). While it is off ICAPROC reads no ship: `vessel_feed` is `null`,
+no ETA changes by itself, and the screen shows no 📡 line. Everything below
+applies only once a shipment's `vessel_feed` is not `null` — that is the sign
+the feed has been connected. Until then, skip this section.
 
 Every morning at 06:40 WIB ICAPROC asks VesselFinder for every ship still on
 the water: sea shipments with a 7-digit `vessel_imo`, not arrived, not

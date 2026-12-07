@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-07T07:35:00Z",
+    title: "ETA otomatis dari VesselFinder dimatikan (belum berlangganan)",
+    details: [
+      "ICAPROC tidak memakai kunci API VesselFinder berbayar, jadi ETA kiriman laut tetap diisi dari dokumen atau dari forwarder, seperti sebelumnya.",
+      "Baris 📡 dan tombol \"Cek sekarang\" tidak muncul di pelacak kiriman. Nomor IMO tidak wajib — isi saja bila tertera di BL.",
+      "Fiturnya disimpan: begitu kunci API dipasang, ETA kembali diperbarui otomatis setiap pagi.",
+    ],
+  },
+  {
     at: "2026-12-07T07:30:00Z",
     title: "ETA kiriman laut kini diperbarui otomatis dari kapalnya (VesselFinder)",
     details: [

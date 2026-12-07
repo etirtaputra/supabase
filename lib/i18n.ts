@@ -3083,13 +3083,10 @@ export const ID: Record<string, string> = {
   'Pick the PO…': 'Pilih PO…',
   'pick one': 'pilih salah satu',
   // The ETA from the ship (VesselFinder, 2026-12-07)
-  'Add the IMO number (on the BL, or on the ship’s VesselFinder page) and the ETA updates from the ship every morning.': 'Isi nomor IMO (ada di BL, atau di halaman kapal di VesselFinder) dan ETA akan diperbarui dari kapal setiap pagi.',
   'VesselFinder has no position for this ship.': 'VesselFinder tidak punya posisi kapal ini.',
   'VesselFinder, checked {when}': 'VesselFinder, dicek {when}',
   'ship seen {when}': 'kapal terlihat {when}',
   '{n} knots': '{n} knot',
-  'Automatic ETA is off — the ETA is kept by hand.': 'ETA otomatis mati — ETA diisi manual.',
-  'The ETA updates from the ship every morning (VesselFinder).': 'ETA diperbarui dari kapal setiap pagi (VesselFinder).',
   'Check now': 'Cek sekarang',
   'Update the ETA from the ship': 'Perbarui ETA dari kapal',
   'Keep the ETA by hand': 'Isi ETA manual',

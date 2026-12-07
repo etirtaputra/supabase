@@ -13,13 +13,19 @@ import { runVesselFeed } from '@/lib/vesselFeedRun';
  * it may). The reading itself goes to 5.7_shipment_ais either way.
  *
  * Only the scheduler may call it (lib/cronAuth.ts, CRON_SECRET). Needs
- * VESSELFINDER_API_KEY on the deployment; without it nothing is fetched.
+ * VESSELFINDER_API_KEY on the deployment. SWITCHED OFF (owner, 2026-12-07:
+ * "not willing to pay for vesselfinder api key"): without the key the run
+ * stops here, quietly — no query, no reading, no failed cron in the logs.
+ * Setting the key turns it back on from the next morning.
  * `?dry=1` reads and decides, writes nothing.
  */
 export const dynamic = 'force-dynamic';
 
 export async function GET(request: NextRequest) {
   if (!verifyCronSecret(request)) return NextResponse.json({ error: 'unauthorized' }, { status: 401 });
+  if (!process.env.VESSELFINDER_API_KEY) {
+    return NextResponse.json({ configured: false, skipped: 'VesselFinder is not connected (no VESSELFINDER_API_KEY) — nothing read, nothing written.' });
+  }
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
   if (!url || !key) return NextResponse.json({ error: 'Supabase service key is not configured' }, { status: 500 });

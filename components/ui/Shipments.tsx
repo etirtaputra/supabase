@@ -313,31 +313,26 @@ export function ShipmentTracker({ s, kit, showPo = false }: { s: Shipment; kit: 
         {s.free_time_until && !s.delivered_at && <span>{tf('Free time until {date}', { date: fmtDate(s.free_time_until) })}</span>}
       </div>
 
-      {/* The ETA from the ship — VesselFinder, every morning (2026-12-07) */}
+      {/* The ETA from the ship — VesselFinder, every morning (2026-12-07). Shown
+          only once the feed has read this ship: the feed is switched off until
+          a VesselFinder key is set (owner, 2026-12-07), and a line or a button
+          for a feed that never runs would only send people after IMO numbers. */}
       {s.mode === 'sea' && !s.ata && !s.delivered_at && stage !== 'delivered' && (() => {
-        const imoOk = /^\d{7}$/.test(s.vessel_imo ?? '');
         const r = kit.aisOf(s.shipment_id);
-        const seen = r && (r.position_at || r.destination || r.eta);
+        if (!r) return null;
+        const seen = r.position_at || r.destination || r.eta;
         const v = seen ? verdict(s, r, r.checked_at) : null;
         const tone = !v ? 'text-slate-400' : v.kind === 'same' || v.kind === 'apply' ? 'text-emerald-300' : v.kind === 'other_port' || v.kind === 'past' || v.kind === 'stale' ? 'text-amber-300' : 'text-slate-300';
         return (
           <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] rounded-lg border border-slate-700/50 bg-slate-800/30 px-3 py-2">
             <span aria-hidden>📡</span>
-            {!imoOk ? (
-              <span className="text-slate-400">{t('Add the IMO number (on the BL, or on the ship’s VesselFinder page) and the ETA updates from the ship every morning.')}</span>
-            ) : r ? (
-              <>
-                <span className={tone}>{v ? say(v.say) : (r.note ?? t('VesselFinder has no position for this ship.'))}</span>
-                <span className="text-slate-500">
-                  {tf('VesselFinder, checked {when}', { when: fmtDayTime(r.checked_at) })}
-                  {r.position_at ? ` · ${tf('ship seen {when}', { when: fmtDayTime(r.position_at) })}` : ''}
-                  {r.speed != null ? ` · ${tf('{n} knots', { n: Number(r.speed).toFixed(1) })}` : ''}
-                </span>
-              </>
-            ) : (
-              <span className="text-slate-400">{s.eta_auto === false ? t('Automatic ETA is off — the ETA is kept by hand.') : t('The ETA updates from the ship every morning (VesselFinder).')}</span>
-            )}
-            {canEdit && imoOk && feedable(s) && (
+            <span className={tone}>{v ? say(v.say) : (r.note ?? t('VesselFinder has no position for this ship.'))}</span>
+            <span className="text-slate-500">
+              {tf('VesselFinder, checked {when}', { when: fmtDayTime(r.checked_at) })}
+              {r.position_at ? ` · ${tf('ship seen {when}', { when: fmtDayTime(r.position_at) })}` : ''}
+              {r.speed != null ? ` · ${tf('{n} knots', { n: Number(r.speed).toFixed(1) })}` : ''}
+            </span>
+            {canEdit && feedable(s) && (
               <span className="ml-auto flex flex-wrap gap-2">
                 <button type="button" disabled={busy === 'ais'} onClick={() => void checkNow()} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF} disabled:opacity-50`}>
                   {busy === 'ais' ? t('Checking…') : t('Check now')}
