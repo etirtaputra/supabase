@@ -34,6 +34,7 @@ import {
   draftFromDoc, emptyDraft, changedFields, parseContainers, todayIso, docName, poReceivedOn,
   type Shipment, type ShipmentDraft, type ShipmentEvent, type ShipmentField, type StageId, type Say, type ShipMode, type BlType, type Lane,
 } from '@/lib/shipments';
+import { SHIPMENT_AIS_TABLE, verdict, feedable, type AisReading } from '@/lib/vesselFeed';
 
 const STAGE = badgeMap('shipment');
 export const MOVING = groupSet('shipment', 'moving');
@@ -59,6 +60,8 @@ export interface ShipmentKit {
   poChoices: PurchaseOrder[];
   eventsOf: (shipmentId: string) => ShipmentEvent[];
   reloadEvents: () => Promise<void>;
+  /** The last VesselFinder reading of a shipment (5.7), if the feed has read it. */
+  aisOf: (shipmentId: string) => AisReading | undefined;
   reload: () => Promise<void>;
   notify: Notify;
   onPayments?: (poId: string) => void;
@@ -71,6 +74,7 @@ export function useShipmentKit({ pos, suppliers, costs, shipments, canEdit, relo
   const { t, tf } = useT();
   const today = todayIso();
   const [events, setEvents] = useState<ShipmentEvent[]>([]);
+  const [ais, setAis] = useState<AisReading[]>([]);
   const say = useCallback((s: Say) => {
     if (!s.vars) return t(s.text);
     const v: Record<string, string | number> = {};
@@ -114,23 +118,45 @@ export function useShipmentKit({ pos, suppliers, costs, shipments, canEdit, relo
     const supabase = createSupabaseClient();
     void (async () => {
       const out: ShipmentEvent[] = [];
+      const readings: AisReading[] = [];
       for (let i = 0; i < list.length; i += 100) {
-        const { data } = await supabase.from(SHIPMENT_EVENTS_TABLE).select('*').in('shipment_id', list.slice(i, i + 100)).order('at');
+        const chunk = list.slice(i, i + 100);
+        const [{ data }, { data: a }] = await Promise.all([
+          supabase.from(SHIPMENT_EVENTS_TABLE).select('*').in('shipment_id', chunk).order('at'),
+          supabase.from(SHIPMENT_AIS_TABLE).select('*').in('shipment_id', chunk),
+        ]);
         out.push(...((data ?? []) as ShipmentEvent[]));
+        readings.push(...((a ?? []) as AisReading[]));
       }
-      if (alive) setEvents(out);
+      if (alive) { setEvents(out); setAis(readings); }
     })();
     return () => { alive = false; };
   }, [ids]);
+  // The VesselFinder readings (5.7) — one row per shipment the feed has read.
+  const loadAis = useCallback(async () => {
+    const list = ids ? ids.split(',') : [];
+    if (!list.length) { setAis([]); return; }
+    const supabase = createSupabaseClient();
+    const out: AisReading[] = [];
+    for (let i = 0; i < list.length; i += 100) {
+      const { data } = await supabase.from(SHIPMENT_AIS_TABLE).select('*').in('shipment_id', list.slice(i, i + 100));
+      out.push(...((data ?? []) as AisReading[]));
+    }
+    setAis(out);
+  }, [ids]);
+  const aisById = useMemo(() => new Map(ais.map((a) => [a.shipment_id, a])), [ais]);
+  const aisOf = useCallback((id: string) => aisById.get(id), [aisById]);
   const byShipment = useMemo(() => {
     const m = new Map<string, ShipmentEvent[]>();
     for (const e of events) { const l = m.get(e.shipment_id); if (l) l.push(e); else m.set(e.shipment_id, [e]); }
     return m;
   }, [events]);
   const eventsOf = useCallback((id: string) => byShipment.get(id) ?? [], [byShipment]);
-  const reloadAll = useCallback(async () => { await reload(); }, [reload]);
+  // A date change keeps the same shipments, so the history and the readings
+  // are re-read here rather than waiting for the list of ids to change.
+  const reloadAll = useCallback(async () => { await Promise.all([reload(), loadEvents(), loadAis()]); }, [reload, loadEvents, loadAis]);
 
-  return { say, today, canEdit, poById, supplierName, pibPaid, poChoices, eventsOf, reloadEvents: loadEvents, reload: reloadAll, notify, onPayments };
+  return { say, today, canEdit, poById, supplierName, pibPaid, poChoices, eventsOf, reloadEvents: loadEvents, aisOf, reload: reloadAll, notify, onPayments };
 }
 
 /** When the PO's goods were received into stock — that ends the shipment too (lib/shipments poReceivedOn). */
@@ -203,6 +229,30 @@ export function ShipmentTracker({ s, kit, showPo = false }: { s: Shipment; kit: 
     if (error) kit.notify(tf('Not saved: {error}', { error: error.message }), 'error');
     await kit.reloadEvents();
   }
+  // ── The ETA from the ship (VesselFinder, lib/vesselFeed.ts) ──
+  async function checkNow() {
+    setBusy('ais');
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const r = await fetch('/api/purchasing/vessel-eta', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${session?.access_token ?? ''}` },
+        body: JSON.stringify({ shipment_id: s.shipment_id }),
+      });
+      const j = await r.json().catch(() => ({})) as { error?: string; updated?: number };
+      if (!r.ok || j.error) kit.notify(tf('VesselFinder: {error}', { error: j.error ?? `HTTP ${r.status}` }), 'error');
+      else kit.notify(j.updated ? t('ETA updated from the ship.') : t('Checked — the ETA did not change.'), 'success');
+    } catch { kit.notify(t('The check could not reach ICAPROC.'), 'error'); }
+    setBusy(null);
+    await kit.reload();
+  }
+  async function setAuto(on: boolean) {
+    setBusy('auto');
+    const { error } = await supabase.from(SHIPMENTS_TABLE).update({ eta_auto: on }).eq('shipment_id', s.shipment_id);
+    setBusy(null);
+    if (error) kit.notify(tf('Not saved: {error}', { error: error.message }), 'error');
+    await kit.reload();
+  }
   async function remove() {
     if (!window.confirm(t('Delete this shipment and its tracking history? The PO is not touched.'))) return;
     const { error } = await supabase.from(SHIPMENTS_TABLE).delete().eq('shipment_id', s.shipment_id);
@@ -262,6 +312,45 @@ export function ShipmentTracker({ s, kit, showPo = false }: { s: Shipment; kit: 
         {s.lane && <span className={s.lane === 'red' ? 'text-red-300' : s.lane === 'yellow' ? 'text-amber-300' : 'text-emerald-300'}>{t(LANE_LABEL[s.lane])}</span>}
         {s.free_time_until && !s.delivered_at && <span>{tf('Free time until {date}', { date: fmtDate(s.free_time_until) })}</span>}
       </div>
+
+      {/* The ETA from the ship — VesselFinder, every morning (2026-12-07) */}
+      {s.mode === 'sea' && !s.ata && !s.delivered_at && stage !== 'delivered' && (() => {
+        const imoOk = /^\d{7}$/.test(s.vessel_imo ?? '');
+        const r = kit.aisOf(s.shipment_id);
+        const seen = r && (r.position_at || r.destination || r.eta);
+        const v = seen ? verdict(s, r, r.checked_at) : null;
+        const tone = !v ? 'text-slate-400' : v.kind === 'same' || v.kind === 'apply' ? 'text-emerald-300' : v.kind === 'other_port' || v.kind === 'past' || v.kind === 'stale' ? 'text-amber-300' : 'text-slate-300';
+        return (
+          <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 text-[12px] rounded-lg border border-slate-700/50 bg-slate-800/30 px-3 py-2">
+            <span aria-hidden>📡</span>
+            {!imoOk ? (
+              <span className="text-slate-400">{t('Add the IMO number (on the BL, or on the ship’s VesselFinder page) and the ETA updates from the ship every morning.')}</span>
+            ) : r ? (
+              <>
+                <span className={tone}>{v ? say(v.say) : (r.note ?? t('VesselFinder has no position for this ship.'))}</span>
+                <span className="text-slate-500">
+                  {tf('VesselFinder, checked {when}', { when: fmtDayTime(r.checked_at) })}
+                  {r.position_at ? ` · ${tf('ship seen {when}', { when: fmtDayTime(r.position_at) })}` : ''}
+                  {r.speed != null ? ` · ${tf('{n} knots', { n: Number(r.speed).toFixed(1) })}` : ''}
+                </span>
+              </>
+            ) : (
+              <span className="text-slate-400">{s.eta_auto === false ? t('Automatic ETA is off — the ETA is kept by hand.') : t('The ETA updates from the ship every morning (VesselFinder).')}</span>
+            )}
+            {canEdit && imoOk && feedable(s) && (
+              <span className="ml-auto flex flex-wrap gap-2">
+                <button type="button" disabled={busy === 'ais'} onClick={() => void checkNow()} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF} disabled:opacity-50`}>
+                  {busy === 'ais' ? t('Checking…') : t('Check now')}
+                </button>
+                <button type="button" disabled={busy === 'auto'} onClick={() => void setAuto(s.eta_auto === false)} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF} disabled:opacity-50`}
+                  title={s.eta_auto === false ? undefined : t('For a transshipment the ship does not know about: keep the forwarder’s ETA')}>
+                  {s.eta_auto === false ? t('Update the ETA from the ship') : t('Keep the ETA by hand')}
+                </button>
+              </span>
+            )}
+          </div>
+        );
+      })()}
 
       {al.length > 0 && (
         <ul className="space-y-0.5 text-[12px]">

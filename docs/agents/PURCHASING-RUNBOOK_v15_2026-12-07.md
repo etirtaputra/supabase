@@ -3,6 +3,18 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version of each. If this file is not the one the index names, it is stale.
 >
+> **v15, 2026-12-07** — the ETA FOLLOWS THE SHIP. Owner: *"make the ETA
+> update automatically from VesselFinder."* Every morning ICAPROC asks
+> VesselFinder where each ship is, by its **IMO number**, and when the ship
+> is bound for the shipment's port of discharge it writes the ETA the ship
+> broadcasts (history: "VesselFinder (automatic)"). New **§11.5**. What it
+> means for you: (1) the IMO is now the most useful thing on a BL, so record
+> it every time; (2) the shipment read carries `vessel_feed` and `eta_auto`;
+> (3) a forwarder ETA you write for a ship the feed reads is replaced the next
+> morning; when the forwarder's date is the better one (a transshipment), a
+> PERSON turns automatic ETA off on the screen — ask them. You still never
+> read VesselFinder yourself to set a date. Nothing else changed.
+>
 > **v14, 2026-12-07** — the SCREEN moved, nothing else. Owner: *"is there a
 > way to just combine the Deal Lookup with the Shipment?"* The Shipments tab
 > is gone. A shipment now lives in its deal: **Purchasing › Deal Lookup** —
@@ -832,7 +844,7 @@ writes    30.2_goods_receipts  -> one GRN (GRN-YYYYMMDD-NNNN)
 
 ---
 
-## 11. A shipment: the BL, the ETA, customs, delivery (v13, 2026-12-05)
+## 11. A shipment: the BL, the ETA, customs, delivery (v13, 2026-12-05; the ETA feed v15)
 
 **Screen:** Purchasing · **Deal Lookup** (v14 — the Shipments tab is gone).
 Open the deal: its **Shipment** section holds each PO's tracker. The
@@ -875,7 +887,14 @@ date.
 **Never a source:** a Basecamp card's column, a Dolibarr status, the day a
 file appeared on Drive, your own estimate. **VesselFinder** is for people to
 look at: you may quote its ETA in a report as "VesselFinder says …", but you
-record `eta` only from a document or a person.
+record `eta` only from a document or a person. ICAPROC's own morning feed
+reads VesselFinder for you (§11.5); that is the only route by which a ship's
+ETA enters ICAPROC.
+
+**The IMO number** (7 digits, printed on most BLs, and on the ship's
+VesselFinder page) is what lets the morning feed find the ship. Record
+`vessel_imo` whenever the document shows it. When a sea shipment still on the
+way has none, say so in your report: "ETA cannot update by itself — no IMO".
 
 ### 11.2 Do this
 
@@ -886,8 +905,9 @@ record `eta` only from a document or a person.
    ```
 
    Each shipment comes back as Deal Lookup's tracker shows it: `stage`, `headline`,
-   `alerts`, `next_step`, `vessel_finder_url`, and the `record`. No
-   `po_number` → every shipment still on the way.
+   `alerts`, `next_step`, `vessel_finder_url`, and the `record` — plus
+   `eta_auto` and `vessel_feed` (§11.5). No `po_number` → every shipment
+   still on the way.
 2. **Dry run** with only the facts you hold, and where they came from:
 
    ```
@@ -951,6 +971,39 @@ arrival before the departure, no BL number yet.
   Basecamp card's step 5 shows the shipment (sync runbook §6).
 - **Delete a shipment:** never yourself — any delete waits for Eric's yes.
 
+### 11.5 The ETA from the ship (v15, 2026-12-07)
+
+Every morning at 06:40 WIB ICAPROC asks VesselFinder for every ship still on
+the water: sea shipments with a 7-digit `vessel_imo`, not arrived, not
+delivered. For each one it keeps the reading (`5.7_shipment_ais`) and decides:
+
+| `vessel_feed.verdict` | Means | ETA |
+|---|---|---|
+| `apply` | the ship is bound for our port of discharge and broadcasts a new ETA | **written** to `eta` (Jakarta's day), history by "VesselFinder (automatic)" with a source note |
+| `same` | the ship confirms the ETA ICAPROC holds | unchanged |
+| `other_port` | the ship is heading somewhere else — usually a transshipment (Singapore, Port Klang) | unchanged; the forwarder's ETA is the one that counts |
+| `unknown_port` / `no_eta` | the ship broadcasts no destination / no ETA | unchanged |
+| `stale` | the ship was last seen more than 3 days ago | unchanged |
+| `past` | the ship's ETA has passed and no arrival is recorded | unchanged; ask the forwarder |
+| `off` | a person keeps this shipment's ETA by hand (`eta_auto: false`) | unchanged |
+| `no_data` | VesselFinder has no position for that IMO | unchanged; check the IMO against the BL |
+
+What you do with it:
+
+- **Report it as it is.** "ETA 13 Dec from the ship (VesselFinder)" for
+  `apply` / `same`; for `other_port`, "the ship is heading to SG SIN — a
+  transshipment? The forwarder's ETA stands".
+- **A forwarder or a person gives an ETA for a ship whose verdict is `apply`
+  or `same`:** record it as usual (§11.2) — and say in your report that the
+  morning feed will replace it while automatic ETA is on. If the person says
+  the forwarder's date is the right one, ask them to press **"Keep the ETA by
+  hand"** on the shipment in Deal Lookup. You do not turn `eta_auto` off or on
+  yourself: there is no field for it in the endpoint.
+- **`no_data` on a shipment:** compare `vessel_imo` with the BL. A mistyped
+  IMO is corrected with `correct: true` after a person confirms (§11.3).
+- **Never** write an ETA you read on VesselFinder yourself — the feed does
+  that, with its port check. Never write `5.7_shipment_ais`.
+
 ### Contract
 
 ```
@@ -972,6 +1025,8 @@ POST /api/agent/purchasing/shipment
                                       only after a person said the old value is wrong
   inbox_item_id            optional   the Inbox BL it came from (marked done)
   dry_run                  optional   true = the plan, nothing written
+
+reads     5.7_shipment_ais     -> vessel_feed: the morning VesselFinder reading (§11.5)
 
 writes    5.5_shipments        -> one row created or updated, as you
           5.6_shipment_events  -> the changes (trigger) + your source note

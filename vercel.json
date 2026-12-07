@@ -7,6 +7,10 @@
     {
       "path": "/api/cron/inbox-cleanup",
       "schedule": "10 2 * * *"
+    },
+    {
+      "path": "/api/cron/vessel-eta",
+      "schedule": "40 23 * * *"
     }
   ]
 }

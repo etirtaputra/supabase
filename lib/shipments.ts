@@ -61,6 +61,8 @@ export interface Shipment {
   delivered_at: string | null;
   note: string | null;
   inbox_item_id: string | null;
+  /** The daily VesselFinder job may move the ETA (lib/vesselFeed.ts). Default on. */
+  eta_auto?: boolean;
   created_at: string;
   created_by_email: string | null;
   updated_at: string;

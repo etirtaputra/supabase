@@ -3,8 +3,9 @@ import { callerFromRequest, AgentAuthError } from '@/lib/agentApi';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
 import { PIB_CATS } from '@/lib/poProgress';
 import { groupSet } from '@/lib/lifecycles';
+import { SHIPMENT_AIS_TABLE, verdict, type AisReading } from '@/lib/vesselFeed';
 import {
-  SHIPMENTS_TABLE, SHIPMENT_EVENTS_TABLE, planShipmentWrite, shipmentView, poReceivedOn, todayIso, emptyDraft,
+  SHIPMENTS_TABLE, SHIPMENT_EVENTS_TABLE, planShipmentWrite, shipmentView, poReceivedOn, todayIso, emptyDraft, sayEn,
   type Shipment, type ShipmentEvent,
 } from '@/lib/shipments';
 
@@ -60,20 +61,33 @@ async function findPo(client: Awaited<ReturnType<typeof callerFromRequest>>['cli
 async function viewsFor(client: Awaited<ReturnType<typeof callerFromRequest>>['client'], shipments: Shipment[], pos: Map<string, PoRow>) {
   const ids = shipments.map((s) => s.shipment_id);
   const poIds = [...new Set(shipments.map((s) => s.po_id))];
-  const [{ data: ev }, { data: costs }] = await Promise.all([
+  const [{ data: ev }, { data: costs }, { data: aisRows }] = await Promise.all([
     ids.length ? client.from(SHIPMENT_EVENTS_TABLE).select('*').in('shipment_id', ids).order('at') : Promise.resolve({ data: [] }),
     poIds.length ? client.from('6.0_po_costs').select('po_id, cost_category').in('po_id', poIds) : Promise.resolve({ data: [] }),
+    ids.length ? client.from(SHIPMENT_AIS_TABLE).select('*').in('shipment_id', ids) : Promise.resolve({ data: [] }),
   ]);
+  const ais = new Map(((aisRows ?? []) as AisReading[]).map((a) => [a.shipment_id, a]));
   const events = (ev ?? []) as ShipmentEvent[];
   const pibPaid = new Set(((costs ?? []) as { po_id: string; cost_category: string }[]).filter((c) => PIB_CATS.has(String(c.cost_category))).map((c) => String(c.po_id)));
   const today = todayIso();
   return shipments.map((s) => {
     const po = pos.get(String(s.po_id));
-    return shipmentView(s, {
+    const view = shipmentView(s, {
       today, poNumber: po?.po_number ?? null,
       events: events.filter((e) => e.shipment_id === s.shipment_id),
       poReceivedOn: poReceivedOn(s, po), pibPaid: pibPaid.has(String(s.po_id)),
     });
+    // The ship's own word (VesselFinder, every morning) — purchasing runbook §11.
+    const r = ais.get(s.shipment_id);
+    const v = r && (r.position_at || r.destination || r.eta) ? verdict(s, r, r.checked_at) : null;
+    return {
+      ...view,
+      eta_auto: s.eta_auto !== false,
+      vessel_feed: r ? {
+        checked_at: r.checked_at, destination: r.destination, locode: r.locode, ship_eta: r.eta, ship_seen_at: r.position_at,
+        verdict: v?.kind ?? 'no_data', note: v ? sayEn(v.say) : r.note,
+      } : null,
+    };
   });
 }
 

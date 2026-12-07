@@ -20,6 +20,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-07T07:30:00Z",
+    title: "ETA kiriman laut kini diperbarui otomatis dari kapalnya (VesselFinder)",
+    details: [
+      "Setiap pagi ICAPROC menanyakan posisi setiap kapal yang masih berlayar ke VesselFinder (berdasarkan nomor IMO). Bila kapal menuju pelabuhan bongkar kiriman kita, ETA yang disiarkan kapal langsung dipakai — riwayatnya tercatat sebagai \"VesselFinder (automatic)\".",
+      "Bila kapal menuju pelabuhan lain (mis. transshipment di Singapura), ETA tidak diubah dan pelacak memberi tahu alasannya.",
+      "Di pelacak kiriman: baris 📡 menunjukkan apa kata kapal dan kapan terakhir dicek, tombol \"Cek sekarang\", dan \"Isi ETA manual\" untuk kiriman yang ETA-nya lebih tepat dari forwarder.",
+      "Isi nomor IMO kapal (ada di BL) agar ETA bisa diperbarui sendiri.",
+      "Fitur ini aktif setelah kunci API VesselFinder dipasang.",
+    ],
+  },
+  {
     at: "2026-12-07T06:30:00Z",
     title: "Pelacakan impor kini ada di Deal Lookup",
     details: [

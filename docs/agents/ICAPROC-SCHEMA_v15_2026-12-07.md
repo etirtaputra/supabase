@@ -6,6 +6,14 @@
 > 2026-10-09, 2026-10-11, 2026-10-23 and 2026-10-24, against `main` @ the commit that carries it. Row counts are from
 > those days and drift; the NAMES and the RULES are what matter.
 >
+> **v15 (2026-12-07) adds one table and one column: `5.7_shipment_ais`**
+> (the last VesselFinder reading per shipment — destination, LOCODE, the
+> ship's ETA, when it was seen, whether it moved the ETA; written only by the
+> server's morning job) **and `5.5_shipments.eta_auto`** (true = that job may
+> move the shipment's ETA when the ship is bound for our port). The screen is
+> Deal Lookup now; the Shipments tab is gone. Read both through
+> `GET /api/agent/purchasing/shipment` (purchasing runbook §11.5).
+>
 > **v14 (2026-12-05) adds two tables, `5.5_shipments` and
 > `5.6_shipment_events`** — import shipment tracking (Purchasing › Shipments).
 > One row per shipment of a PO (`po_id`; a split order has two): mode, BL /
@@ -326,6 +334,15 @@ rows. The trigger `shipment_eta_to_po` writes `5.0_purchases.
 estimated_delivery_date` = the latest ETA of the PO's shipments: for a PO with
 a shipment, that column is the ETA, and nobody writes it by hand.
 
+**The ETA from the ship — `5.7_shipment_ais` (2026-12-07).** Every morning
+the server asks VesselFinder for each sea shipment with a `vessel_imo` that
+has not arrived, keeps the reading here (one row per shipment, replaced each
+morning: `destination`, `locode`, `eta` the ship broadcasts, `position_at`,
+`speed`, `applied`, `note`) and, when the ship is bound for the shipment's
+`port_discharge` and `5.5.eta_auto` is true, writes the ETA into `5.5.eta` as
+"VesselFinder (automatic)" — the history and the PO's date follow by trigger.
+Nobody else writes `5.7`.
+
 `payment_batches` is one bank payment covering several PO costs, joined to
 `41.0_bank_accounts`. It has no table-number prefix because it predates the
 convention; it is buy-side money and belongs with §5d.
@@ -638,7 +655,7 @@ attribution is the point of the account, not a side effect.
 **This is the whole database — 60 tables, read from `information_schema` on
 2026-09-19, plus `10.6_bom_calcs` added 2026-10-11 and `9.1_fx_benchmark_rates`,
 `9.2_fx_reference_rates` and `10.7_quote_item_flags` added by 2026-10-23, and
-`43.0_inbox_items` added 2026-11-22, and `5.5_shipments`, `5.6_shipment_events` added 2026-12-05.** It exists so that "I could not find a table for X" is always a
+`43.0_inbox_items` added 2026-11-22, and `5.5_shipments`, `5.6_shipment_events` added 2026-12-05, and `5.7_shipment_ais` added 2026-12-07.** It exists so that "I could not find a table for X" is always a
 checkable claim. Nothing outside this list exists; if you need something that
 is not here, the answer is that ICAPROC does not store it yet.
 
@@ -653,7 +670,8 @@ Counts drift. Names do not.
 | `4.0_price_quotes` → `4.1_price_quote_line_items` | 5, 5a, 5f | **no total trigger**; source + line reason (§5f) |
 | `5.0_purchases` → `5.1_purchase_line_items` | 5, 5a, 5f | **lines first, total last**; no `price_check` reason on `5.1` |
 | `6.0_po_costs` | 5 | freight, PIB, OPS — landed cost |
-| `5.5_shipments` → `5.6_shipment_events` | 5 | import shipment tracking: BL, vessel, ETA, customs, delivery; history by trigger; latest ETA → the PO's `estimated_delivery_date`; **write through the API only** (purchasing runbook §11) |
+| `5.5_shipments` → `5.6_shipment_events` | 5 | import shipment tracking: BL, vessel, ETA, customs, delivery; history by trigger; latest ETA → the PO's `estimated_delivery_date`; `eta_auto` lets the morning VesselFinder job move the ETA; **write through the API only** (purchasing runbook §11) |
+| `5.7_shipment_ais` | 5 | the last VesselFinder reading per shipment; **server-written only**; read through the shipment API (purchasing runbook §11.5) |
 | `43.0_inbox_items` | 5 | the Inbox — supplier documents in, proposed deals out; **write through the API only** (purchasing runbook §8) |
 | `7.0_competitor_prices` | 5 | |
 | `8.0_component_links` | 5 | `brand_equivalent` · `normalized` · `successor` |

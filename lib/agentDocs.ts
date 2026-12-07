@@ -30,15 +30,15 @@ export const AGENT_DOCS: readonly AgentDoc[] = [
   {
     id: 'schema',
     title: 'ICAPROC schema map',
-    file: 'ICAPROC-SCHEMA_v14_2026-12-05.md',
+    file: 'ICAPROC-SCHEMA_v15_2026-12-07.md',
     audience: 'every agent, before its first query',
     first: true,
   },
   {
     id: 'purchasing-runbook',
     title: 'Purchasing runbook (buy side)',
-    file: 'PURCHASING-RUNBOOK_v14_2026-12-07.md',
-    audience: 'buy-side agents: the Inbox (supplier documents in, duplicates checked), new suppliers, quotes, POs, payments, goods received, landed cost, shipments (BL, ETA, customs, delivery — §11)',
+    file: 'PURCHASING-RUNBOOK_v15_2026-12-07.md',
+    audience: 'buy-side agents: the Inbox (supplier documents in, duplicates checked), new suppliers, quotes, POs, payments, goods received, landed cost, shipments (BL, ETA, customs, delivery — §11; the ETA from the ship, §11.5)',
     first: false,
   },
   {
@@ -79,7 +79,7 @@ export const AGENT_DOCS: readonly AgentDoc[] = [
   {
     id: 'mira-authority',
     title: 'MIRA authority table: alone, when asked, yes first, never',
-    file: 'MIRA-AUTHORITY_v5_2026-12-07.md',
+    file: 'MIRA-AUTHORITY_v6_2026-12-07.md',
     audience: 'MIRA and the owner: one page of who decides — a transcription of the purchasing runbook, the sync runbook and her boot prompt, which stay the authority',
     first: false,
   },
@@ -124,7 +124,7 @@ export const AGENT_ENDPOINTS = [
   { method: 'GET', path: '/api/agent/purchasing/progress', purpose: "the Progress board as data — each tracked PO's stage computed by the board's own functions, and the Basecamp PROGRESS IMPOR column its card belongs in. ?po_number= or ?pi_number= for any PO. Buy-side roles" },
   { method: 'GET', path: '/api/agent/purchasing/rate', purpose: 'the exchange_rate to save a non-IDR PO with — the New Deal screen\'s own estimate (this supplier\'s latest rate in the currency, else any supplier\'s, else today\'s). ?supplier_id=&currency= or ?po_number=. Buy-side roles' },
   { method: 'POST', path: '/api/agent/purchasing/receive', purpose: "a PO's goods have ARRIVED — books them into stock at the Receive screen's own landed cost (you never state a cost), writes the GRN and moves the PO to Partially / Fully Received. A person gives you the warehouse and the arrival date; dry_run: true first. Never write 30.0 / 30.2 or the status by hand" },
-  { method: 'GET', path: '/api/agent/purchasing/shipment', purpose: "where an import is — ?po_number= for that PO's shipments, none for every shipment on the way; each with Deal Lookup's own stage, headline, alerts, next step and VesselFinder link. Buy-side roles" },
+  { method: 'GET', path: '/api/agent/purchasing/shipment', purpose: "where an import is — ?po_number= for that PO's shipments, none for every shipment on the way; each with Deal Lookup's own stage, headline, alerts, next step and VesselFinder link, plus eta_auto and vessel_feed (the morning VesselFinder reading and what it did to the ETA, runbook §11.5). Buy-side roles" },
   { method: 'POST', path: '/api/agent/purchasing/shipment', purpose: "record a shipment's BL, vessel, ETA, customs or delivery — only the facts you hold, with their source; dry_run: true first. What a BL prints you record yourself; a date that HAPPENED (BL in hand, arrived, SPPB, delivered) only from a person or a document stating it. Replacing such a date needs correct: true after a person said it is wrong. Never write 5.5 / 5.6 or the PO's estimated_delivery_date by hand" },
   { method: 'POST', path: '/api/agent/sales/mirror', purpose: 'record a sales order taken in another system (Dolibarr) — computes the totals the way the editor does, and posts NO stock' },
   { method: 'POST', path: '/api/agent/sales/stock', purpose: "a mirrored order's goods have LEFT — takes them off stock from where they are, once, priced at moving-average cost. dry_run: true first; action: 'reverse' to put them back (owner only)" },
