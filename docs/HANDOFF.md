@@ -159,7 +159,11 @@ page, and it is how the team learns anything changed.)
   never checked against the real API (below).
 - **Packs:** purchasing runbook v16 (§11.5 marked SWITCHED OFF; the v15
   "record the IMO every time" / "report no IMO" dropped), MIRA authority v7
-  (one row's wording). Schema stays v15 (no table changed).
+  (one row's wording). Schema stays v15 (no table changed). Commit `f402bdd`.
+- **Drive:** runbook v16 `1BOxYavTRZ-zhGotQnqiK8JND8ir5NHbk` (20-RUNBOOKS),
+  authority v7 `1r8hLZto0aKb62wzlDkqsjrRXzjvKDwRm` (10-PACKS), INDEX
+  `1LTMLTvRZ9TxlVWj1MzGfHhS5NhkuV41Z` (00-READ-FIRST); sizes match. Runbook
+  v15, authority v6 and the previous INDEX trashed.
 
 ### 2026-12-07 (later) — The ETA follows the ship (VesselFinder)
 
