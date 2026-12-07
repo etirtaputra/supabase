@@ -304,12 +304,12 @@ export default function InboxPage() {
                       </Link>
                     )}
                     {it.status === 'proposed' && p?.action === 'track_shipment' && (
-                      <Link href={`/purchasing?tab=shipments&bl=${it.item_id}`} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>
+                      <Link href={`/purchasing?tab=lookup&bl=${it.item_id}`} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>
                         {p.shipment?.tracked_on ? t('Track it again anyway') : t('Track shipment')} →
                       </Link>
                     )}
                     {it.status === 'done' && p?.action === 'track_shipment' && it.po_id && (
-                      <Link href={`/purchasing?tab=shipments&po=${it.po_id}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Open the shipment')}</Link>
+                      <Link href={`/purchasing?tab=lookup&po=${it.po_id}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Open the shipment')}</Link>
                     )}
                     {dealHit && (
                       <Link href={`/purchasing?tab=lookup&q=${encodeURIComponent(dealHit.label)}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>

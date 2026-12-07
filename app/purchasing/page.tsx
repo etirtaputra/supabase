@@ -49,7 +49,6 @@ import { usePageTitle } from '@/hooks/usePageTitle';
 import { SOURCE_CHANNELS, sourceFieldsFromForm, sourceLabel, isoToLocalInput, lineContextFields, type LineContext } from '@/lib/dealContext';
 import type { ReasonTarget } from '@/components/forms/NewDealForm';
 import { inGroup } from '@/lib/lifecycles';
-import ShipmentsTab from '@/components/ui/ShipmentsTab';
 import { useShipments } from '@/hooks/useShipments';
 
 const MENU_ITEMS: MenuItem[] = [
@@ -62,9 +61,6 @@ const MENU_ITEMS: MenuItem[] = [
   { id: 'progress', label: 'Progress', icon: '📋',
     color: 'text-slate-400 hover:text-violet-300 hover:bg-slate-800/50',
     activeColor: 'bg-violet-500/15 text-violet-300 ring-1 ring-violet-500/30' },
-  { id: 'shipments', label: 'Shipments', icon: '🚢',
-    color: 'text-slate-400 hover:text-cyan-300 hover:bg-slate-800/50',
-    activeColor: 'bg-cyan-500/15 text-cyan-300 ring-1 ring-cyan-500/30' },
   { id: 'financials', label: 'Payments', icon: '💰',
     color: 'text-slate-400 hover:text-rose-300 hover:bg-slate-800/50',
     activeColor: 'bg-rose-500/15 text-rose-300 ring-1 ring-rose-500/30' },
@@ -76,15 +72,27 @@ const MENU_ITEMS: MenuItem[] = [
     activeColor: 'bg-slate-700/60 text-slate-200 ring-1 ring-slate-500/30' },
 ];
 
+/** A tab that was folded into another: where its old links land. */
+function retiredTab(raw: string): Tab {
+  if (raw === 'ordering') return 'quoting';
+  if (raw === 'shipments') return 'lookup';
+  return raw as Tab;
+}
+
 function MasterInsertPage() {
   const { t, tf } = useT();
   const supabase = createSupabaseClient();
   const router = useRouter();
   const searchParams = useSearchParams();
-  const rawTab = (searchParams.get('tab') as Tab) || 'catalog';
-  // The Purchase Orders tab retired into New Deal (2026-08-04) — old links follow
-  const initialTab = (rawTab as string) === 'ordering' ? ('quoting' as Tab) : rawTab;
-  const initialLookupQ = searchParams.get('q') ?? '';
+  const rawTab = (searchParams.get('tab') as string) || 'catalog';
+  // Retired tabs: old links follow. Purchase Orders went into New Deal
+  // (2026-08-04); Shipments into Deal Lookup (2026-12-07) — the shipment is
+  // part of its deal.
+  const initialTab = retiredTab(rawTab);
+  const shipParam = searchParams.get('po');
+  const blParam = searchParams.get('bl');
+  // ?ship=1 (or an old ?tab=shipments link) opens Deal Lookup on "On the way".
+  const initialShipping = searchParams.get('ship') === '1' || (rawTab === 'shipments' && !shipParam && !blParam);
   const [activeTab, setActiveTab] = useState<Tab>(initialTab);
 
   // The tab's menu name (Deal Lookup, New Deal…) — re-titled on every tab
@@ -120,8 +128,11 @@ function MasterInsertPage() {
   const { data, loading: dataLoading, refetch } = useSupabaseData();
   const suggestions = useSuggestions(data);
   const { showToast } = useToast();
-  // Import shipments (5.5): the Shipments tab, and the line on each Progress card.
-  const { shipments, reload: reloadShipments } = useShipments(activeTab === 'shipments' || activeTab === 'progress');
+  // Import shipments (5.5): inside each deal in Deal Lookup, and the line on each Progress card.
+  const { shipments, reload: reloadShipments } = useShipments(activeTab === 'lookup' || activeTab === 'progress');
+  // ?po=<po_id> (a shipment link from Progress or the Inbox) opens that PO's deal.
+  const poForLookup = shipParam ? data.pos.find((p) => String(p.po_id) === shipParam) : undefined;
+  const initialLookupQ = searchParams.get('q') ?? (poForLookup ? (poForLookup.pi_number || poForLookup.po_number || '') : '');
 
   const perms = profile ? ROLE_PERMISSIONS[profile.role] : null;
 
@@ -142,8 +153,7 @@ function MasterInsertPage() {
 
   // Nav links (BrandMenu's Buy menu) change ?tab= directly — adopt it
   useEffect(() => {
-    const raw = (searchParams.get('tab') as Tab) || 'catalog';
-    const t = (raw as string) === 'ordering' ? ('quoting' as Tab) : raw;
+    const t = retiredTab((searchParams.get('tab') as string) || 'catalog');
     setActiveTab((cur) => (cur === t ? cur : t));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams]);
@@ -1915,26 +1925,7 @@ function MasterInsertPage() {
                     router.push(`/purchasing?tab=lookup&q=${encodeURIComponent(q)}`);
                   }}
                   shipments={shipments ?? []}
-                  onOpenShipment={(poId) => router.push(`/purchasing?tab=shipments&po=${encodeURIComponent(String(poId))}`)}
-                />
-              )}
-
-              {activeTab === 'shipments' && (
-                <ShipmentsTab
-                  pos={data.pos}
-                  suppliers={data.suppliers}
-                  costs={data.poCosts}
-                  shipments={shipments}
-                  reload={async () => { await reloadShipments(); }}
-                  canEdit={Boolean(perms?.canEdit)}
-                  initialPoId={searchParams.get('po')}
-                  blItemId={searchParams.get('bl')}
-                  notify={(msg, kind) => showToast(msg, kind ?? 'success')}
-                  onOpenDeal={(po) => {
-                    const q = po.pi_number || po.po_number || '';
-                    router.push(`/purchasing?tab=lookup&q=${encodeURIComponent(q)}`);
-                  }}
-                  onPayments={(poId) => { setPaymentMode('single'); setSinglePoId(String(poId)); handleTabChange('financials'); }}
+                  onOpenShipment={(poId) => router.push(`/purchasing?tab=lookup&po=${encodeURIComponent(String(poId))}`)}
                 />
               )}
 
@@ -1942,6 +1933,14 @@ function MasterInsertPage() {
                 <DealLookupTab
                   key={initialLookupQ || 'lookup'}
                   initialSearch={initialLookupQ}
+                  shipments={shipments}
+                  onShipmentsChanged={async () => { await reloadShipments(); }}
+                  canEditShipments={Boolean(perms?.canEdit)}
+                  initialShipping={initialShipping}
+                  openPoId={shipParam}
+                  blItemId={blParam}
+                  notify={(msg, kind) => showToast(msg, kind ?? 'success')}
+                  onPayments={(poId) => { setPaymentMode('single'); setSinglePoId(String(poId)); handleTabChange('financials'); }}
                   quotes={data.quotes}
                   quoteItems={data.quoteItems}
                   pos={data.pos}

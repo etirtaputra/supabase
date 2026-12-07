@@ -3,6 +3,11 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version. If this file is not the one the index names, it is stale.
 >
+> **v13 (2026-12-07)** — one name. The Shipments tab folded into Deal
+> Lookup (owner: *"is there a way to just combine the Deal Lookup with the
+> Shipment?"*): §6 says where ICAPROC shows the answer. No check, step or
+> rule changed.
+>
 > **v12 (2026-12-05), owner's rule:** *"update MIRA's runbook so she can
 > record BL and ETA."* ICAPROC now holds each import's shipment (BL, vessel,
 > ETA, customs, delivery — purchasing runbook §11). Three changes: ICAPROC's
@@ -292,7 +297,8 @@ ICAPROC can prove, not the first one missing: before 13 Oct RENA's stage was
 Docs Checked while its balance was unrecorded. The open steps show the gaps
 the column hides. Step 5 is there because the board has no shipping column,
 and "when does it arrive?" is the question the team asks most — ICAPROC's
-Shipments tab answers it, and the step repeats ICAPROC's answer:
+Deal Lookup answers it (the deal's 🚢 line and its Shipment section; the
+🚢 On the way chip for all of them), and the step repeats ICAPROC's answer:
 `Dikirim · BL MEDUQ1234567 · ETD 22 Nov · ETA 10 Des (mundur 4 hari) · ICAPROC ✓`.
 
 **The step title says the date and the source**, so the card answers "how do

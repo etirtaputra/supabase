@@ -3,6 +3,14 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version of each. If this file is not the one the index names, it is stale.
 >
+> **v14, 2026-12-07** — the SCREEN moved, nothing else. Owner: *"is there a
+> way to just combine the Deal Lookup with the Shipment?"* The Shipments tab
+> is gone. A shipment now lives in its deal: **Purchasing › Deal Lookup** —
+> each deal row carries a 🚢 line while its goods move, the opened deal has a
+> **Shipment** section (the tracker, edit, history, + Track a shipment), and
+> the **🚢 On the way** chip lists every import still moving. §11 names the new
+> screen. The endpoint, its fields and every rule are unchanged.
+>
 > **v13, 2026-12-05** — SHIPMENTS. ICAPROC now tracks each import the way a
 > courier page does (Purchasing › Shipments: BL, vessel, ETA, customs,
 > delivery). Owner: *"update MIRA's runbook so she can record BL and ETA."*
@@ -826,7 +834,11 @@ writes    30.2_goods_receipts  -> one GRN (GRN-YYYYMMDD-NNNN)
 
 ## 11. A shipment: the BL, the ETA, customs, delivery (v13, 2026-12-05)
 
-**Screen:** Purchasing · the **Shipments** tab (`/purchasing?tab=shipments`).
+**Screen:** Purchasing · **Deal Lookup** (v14 — the Shipments tab is gone).
+Open the deal: its **Shipment** section holds each PO's tracker. The
+**🚢 On the way** chip (`/purchasing?tab=lookup&ship=1`) lists every import
+still moving; `/purchasing?tab=lookup&po=<po_id>` opens one deal on it. When
+you tell a person where to look, name these — never "the Shipments tab".
 **You:** `GET` and `POST https://icaproc.com/api/agent/purchasing/shipment`.
 **Tables:** `5.5_shipments` (one row per shipment of a PO; a split order has
 two), `5.6_shipment_events` (the history). Schema map §5.
@@ -873,7 +885,7 @@ record `eta` only from a document or a person.
    GET /api/agent/purchasing/shipment?po_number=PIO-2026014
    ```
 
-   Each shipment comes back as the tab shows it: `stage`, `headline`,
+   Each shipment comes back as Deal Lookup's tracker shows it: `stage`, `headline`,
    `alerts`, `next_step`, `vessel_finder_url`, and the `record`. No
    `po_number` → every shipment still on the way.
 2. **Dry run** with only the facts you hold, and where they came from:

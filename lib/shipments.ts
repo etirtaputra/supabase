@@ -501,7 +501,7 @@ export const sayEn = (s: Say | null | undefined): string | null =>
 
 /**
  * What an agent reads about one shipment: the same stage, headline, alerts and
- * next step the Shipments tab shows, in words. Never computed a second time.
+ * next step Deal Lookup's tracker shows, in words. Never computed a second time.
  */
 export function shipmentView(s: Shipment, ctx: AlertContext & { poNumber?: string | null }) {
   const h = headline(s, ctx.today, ctx.poReceivedOn);

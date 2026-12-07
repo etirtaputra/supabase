@@ -1,7 +1,7 @@
 'use client';
 /**
- * The tracked shipments (5.5_shipments), for the Shipments tab and the
- * Progress board's cards. One small table — every row, no paging needed for
+ * The tracked shipments (5.5_shipments), for Deal Lookup (row line,
+ * tracker, "On the way") and the Progress board's cards. One small table — every row, no paging needed for
  * years (a few dozen imports a year); fetchAllRows keeps it honest past 1,000.
  */
 import { useCallback, useEffect, useState } from 'react';

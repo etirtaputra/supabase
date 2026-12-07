@@ -20,6 +20,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-07T06:30:00Z",
+    title: "Pelacakan impor kini ada di Deal Lookup",
+    details: [
+      "Tab Pelacakan Impor digabung ke Deal Lookup — tidak perlu pindah tab lagi untuk tahu di mana barangnya.",
+      "Setiap deal yang barangnya masih dalam perjalanan menampilkan satu baris 🚢 (mis. \"Tiba 10 Des 26\" + tahapnya).",
+      "Buka deal-nya: bagian Pengiriman berisi pelacak lengkap — garis tahap, peringatan, langkah berikutnya satu ketuk, ubah, dan riwayat. Dari sana juga \"+ Lacak pengiriman\".",
+      "Tombol 🚢 Dalam perjalanan menampilkan semua impor yang masih berjalan, masing-masing dengan pelacaknya.",
+      "Tautan lama, \"Buka pelacakan\" di Progress dan di Inbox kini membuka deal-nya langsung.",
+    ],
+  },
+  {
     at: "2026-12-05T08:20:00Z",
     title: "MIRA kini bisa mencatat BL dan ETA kiriman impor",
     details: [

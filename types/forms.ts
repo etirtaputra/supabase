@@ -144,7 +144,7 @@ export interface Toast {
 }
 
 // Tab types
-export type Tab = 'catalog' | 'quoting' | 'ordering' | 'financials' | 'history' | 'database' | 'market-intel' | 'lookup' | 'progress' | 'shipments';
+export type Tab = 'catalog' | 'quoting' | 'ordering' | 'financials' | 'history' | 'database' | 'market-intel' | 'lookup' | 'progress';
 
 // Menu item configuration
 export interface MenuItem {

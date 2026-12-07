@@ -1,0 +1,535 @@
+'use client';
+/**
+ * Import shipments, told the way a courier page tells a parcel (owner,
+ * 2026-12-05: "like DHL tracking or FedEx tracking") — the pieces Deal Lookup
+ * is built from since the Shipments tab folded into it (owner, 2026-12-07:
+ * "is there a way to just combine the Deal Lookup with the Shipment?").
+ *
+ *   ShipmentTracker  one shipment: the headline ("Arrives Fri 19 Dec · in 9
+ *                    days"), a stepper that fills on the water, the vessel with
+ *                    its VesselFinder link, what needs a person, the NEXT STEP
+ *                    as one tap, edit, and the history (kept by the database,
+ *                    5.6_shipment_events, so it is the same whoever moved it).
+ *   PoShipments      a PO's shipments inside the opened deal, + Track a shipment.
+ *   BlShipmentForm   a BL / AWB the Inbox read, pre-filled, PO to confirm
+ *                    (/purchasing?tab=lookup&bl=<inbox item>); saving marks the
+ *                    Inbox document Done and links it to the PO.
+ *   ShipmentLine     the one line a deal row carries while its goods move.
+ *
+ * The stage is derived (lib/shipments stageOf, lifecycle `shipment`); these
+ * pieces only ever write DATES and details.
+ */
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import type { PurchaseOrder, POCost, Supplier } from '@/types/database';
+import { createSupabaseClient } from '@/lib/supabase';
+import { useT } from '@/hooks/useT';
+import { fmtDate, fmtDayTime } from '@/lib/formatters';
+import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON, BAR_INPUT, BAR_SELECT } from '@/constants/controls';
+import { badgeMap, groupSet } from '@/lib/lifecycles';
+import { PIB_CATS } from '@/lib/poProgress';
+import type { ReadDocument } from '@/lib/inboxMatch';
+import {
+  SHIPMENTS_TABLE, SHIPMENT_EVENTS_TABLE, SHIP_MODES, MODE_ICON, MODE_LABEL, LANE_LABEL, BL_TYPE_LABEL, FIELD_LABEL,
+  stageOf, stepsFor, stepDates, transitFraction, headline, alerts, nextStep, vesselFinderUrl, history, departed,
+  draftFromDoc, emptyDraft, changedFields, parseContainers, todayIso, docName, poReceivedOn,
+  type Shipment, type ShipmentDraft, type ShipmentEvent, type ShipmentField, type StageId, type Say, type ShipMode, type BlType, type Lane,
+} from '@/lib/shipments';
+
+const STAGE = badgeMap('shipment');
+export const MOVING = groupSet('shipment', 'moving');
+const OPEN_PO = groupSet('purchase_order', 'open');
+const VOID_PO = groupSet('purchase_order', 'void');
+
+/** The short name under each dot of the stepper. */
+const STEP_LABEL: Record<StageId, string> = {
+  booked: 'Booked', departed: 'Departed', arrived: 'Arrived', cleared: 'Released', delivered: 'Delivered',
+};
+
+type Notify = (msg: string, kind?: 'success' | 'error') => void;
+
+/** Everything the pieces share, computed once by the screen that holds them. */
+export interface ShipmentKit {
+  say: (s: Say) => string;
+  today: string;
+  canEdit: boolean;
+  poById: Map<string, PurchaseOrder>;
+  supplierName: Map<string, string>;
+  pibPaid: Set<string>;
+  /** POs a new shipment can belong to: still owed first, imports first, newest first. */
+  poChoices: PurchaseOrder[];
+  eventsOf: (shipmentId: string) => ShipmentEvent[];
+  reloadEvents: () => Promise<void>;
+  reload: () => Promise<void>;
+  notify: Notify;
+  onPayments?: (poId: string) => void;
+}
+
+export function useShipmentKit({ pos, suppliers, costs, shipments, canEdit, reload, notify, onPayments }: {
+  pos: PurchaseOrder[]; suppliers: Supplier[]; costs: POCost[]; shipments: Shipment[] | null;
+  canEdit: boolean; reload: () => Promise<void>; notify: Notify; onPayments?: (poId: string) => void;
+}): ShipmentKit {
+  const { t, tf } = useT();
+  const today = todayIso();
+  const [events, setEvents] = useState<ShipmentEvent[]>([]);
+  const say = useCallback((s: Say) => {
+    if (!s.vars) return t(s.text);
+    const v: Record<string, string | number> = {};
+    for (const [k, x] of Object.entries(s.vars)) v[k] = typeof x === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x) ? fmtDate(x) : x;
+    return tf(s.text, v);
+  }, [t, tf]);
+  const poById = useMemo(() => new Map(pos.map((p) => [String(p.po_id), p])), [pos]);
+  const supplierName = useMemo(() => new Map(suppliers.map((s) => [String(s.supplier_id), s.supplier_name ?? ''])), [suppliers]);
+  const pibPaid = useMemo(() => {
+    const m = new Set<string>();
+    for (const c of costs) if (PIB_CATS.has(String(c.cost_category))) m.add(String(c.po_id));
+    return m;
+  }, [costs]);
+  const poChoices = useMemo(() => pos
+    .filter((p) => !VOID_PO.has(String(p.status)) && p.status !== 'Draft')
+    .sort((a, b) => {
+      const oa = OPEN_PO.has(String(a.status)) ? 0 : 1, ob = OPEN_PO.has(String(b.status)) ? 0 : 1;
+      if (oa !== ob) return oa - ob;
+      const ia = a.currency !== 'IDR' ? 0 : 1, ib = b.currency !== 'IDR' ? 0 : 1;
+      if (ia !== ib) return ia - ib;
+      return String(b.po_date ?? '').localeCompare(String(a.po_date ?? ''));
+    }), [pos]);
+
+  // The history of every shipment (a few dozen a year — one read).
+  const ids = useMemo(() => (shipments ?? []).map((s) => s.shipment_id).join(','), [shipments]);
+  const loadEvents = useCallback(async () => {
+    const list = ids ? ids.split(',') : [];
+    if (!list.length) { setEvents([]); return; }
+    const supabase = createSupabaseClient();
+    const out: ShipmentEvent[] = [];
+    for (let i = 0; i < list.length; i += 100) {
+      const { data } = await supabase.from(SHIPMENT_EVENTS_TABLE).select('*').in('shipment_id', list.slice(i, i + 100)).order('at');
+      out.push(...((data ?? []) as ShipmentEvent[]));
+    }
+    setEvents(out);
+  }, [ids]);
+  useEffect(() => {
+    let alive = true;
+    const list = ids ? ids.split(',') : [];
+    if (!list.length) return;
+    const supabase = createSupabaseClient();
+    void (async () => {
+      const out: ShipmentEvent[] = [];
+      for (let i = 0; i < list.length; i += 100) {
+        const { data } = await supabase.from(SHIPMENT_EVENTS_TABLE).select('*').in('shipment_id', list.slice(i, i + 100)).order('at');
+        out.push(...((data ?? []) as ShipmentEvent[]));
+      }
+      if (alive) setEvents(out);
+    })();
+    return () => { alive = false; };
+  }, [ids]);
+  const byShipment = useMemo(() => {
+    const m = new Map<string, ShipmentEvent[]>();
+    for (const e of events) { const l = m.get(e.shipment_id); if (l) l.push(e); else m.set(e.shipment_id, [e]); }
+    return m;
+  }, [events]);
+  const eventsOf = useCallback((id: string) => byShipment.get(id) ?? [], [byShipment]);
+  const reloadAll = useCallback(async () => { await reload(); }, [reload]);
+
+  return { say, today, canEdit, poById, supplierName, pibPaid, poChoices, eventsOf, reloadEvents: loadEvents, reload: reloadAll, notify, onPayments };
+}
+
+/** When the PO's goods were received into stock — that ends the shipment too (lib/shipments poReceivedOn). */
+export const receivedOn = (s: Shipment, po?: PurchaseOrder): string | null => poReceivedOn(s, po);
+
+// ── One line on a deal row ───────────────────────────────────────────────────
+/** The shipment a deal leads with: the one still moving that arrives first, else the newest. */
+export function leadShipment(list: Shipment[], poById: Map<string, PurchaseOrder>): { s: Shipment; stage: StageId; received: string | null } | null {
+  const rows = list.map((s) => { const received = receivedOn(s, poById.get(s.po_id)); return { s, received, stage: stageOf(s, received) }; });
+  const moving = rows.filter((r) => MOVING.has(r.stage)).sort((a, b) => (a.s.ata ?? a.s.eta ?? '9999').localeCompare(b.s.ata ?? b.s.eta ?? '9999'));
+  return moving[0] ?? rows.sort((a, b) => b.s.created_at.localeCompare(a.s.created_at))[0] ?? null;
+}
+
+export function ShipmentLine({ s, stage, received, kit, more = 0 }: { s: Shipment; stage: StageId; received: string | null; kit: ShipmentKit; more?: number }) {
+  const { t, tf } = useT();
+  const head = headline(s, kit.today, received);
+  const worst = alerts(s, { today: kit.today, events: kit.eventsOf(s.shipment_id), poReceivedOn: received, pibPaid: kit.pibPaid.has(s.po_id) })[0]?.level;
+  return (
+    <span className="inline-flex items-center gap-1.5 min-w-0 text-[11px]">
+      <span aria-hidden className="leading-none">{MODE_ICON[s.mode]}</span>
+      <span className="text-slate-300 truncate">{kit.say(head.main)}</span>
+      {STAGE[stage] && <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-semibold uppercase tracking-wider leading-none flex-shrink-0 ${STAGE[stage].cls}`}>{t(STAGE[stage].label)}</span>}
+      {worst && worst !== 'info' && <span className={worst === 'bad' ? 'text-red-300' : 'text-amber-300'} title={t('Needs attention — open the deal')}>⚠</span>}
+      {more > 0 && <span className="text-slate-500 flex-shrink-0">{tf('+{n} more', { n: more })}</span>}
+    </span>
+  );
+}
+
+// ── One shipment, as a courier page shows it ─────────────────────────────────
+export function ShipmentTracker({ s, kit, showPo = false }: { s: Shipment; kit: ShipmentKit; showPo?: boolean }) {
+  const { t, tf } = useT();
+  const [mode, setMode] = useState<'history' | 'edit' | undefined>(undefined);
+  const [busy, setBusy] = useState<string | null>(null);
+  const { today, say, canEdit } = kit;
+  const po = kit.poById.get(s.po_id);
+  const received = receivedOn(s, po);
+  const stage = stageOf(s, received);
+  const ev = kit.eventsOf(s.shipment_id);
+  const head = headline(s, today, received);
+  const al = alerts(s, { today, events: ev, poReceivedOn: received, pibPaid: kit.pibPaid.has(s.po_id) });
+  const next = canEdit ? nextStep(s, today, received) : null;
+  const steps = stepsFor(s);
+  const dates = stepDates(s, received);
+  const reachedIdx = steps.indexOf(stage);
+  const frac = transitFraction(s, today);
+  const vf = vesselFinderUrl(s);
+  const dep = departed(s);
+  const worst = al[0]?.level;
+  const supabase = createSupabaseClient();
+
+  async function setDate(field: ShipmentField, value: string) {
+    setBusy(field);
+    const { error } = await supabase.from(SHIPMENTS_TABLE).update({ [field]: value }).eq('shipment_id', s.shipment_id);
+    setBusy(null);
+    if (error) kit.notify(tf('Not saved: {error}', { error: error.message }), 'error');
+    await kit.reload();
+  }
+  async function saveEdit(draft: ShipmentDraft): Promise<boolean> {
+    const patch = changedFields(s, draft);
+    if (!Object.keys(patch).length) { setMode(undefined); return true; }
+    const { error } = await supabase.from(SHIPMENTS_TABLE).update(patch).eq('shipment_id', s.shipment_id);
+    if (error) { kit.notify(tf('Not saved: {error}', { error: error.message }), 'error'); return false; }
+    setMode(undefined);
+    await kit.reload();
+    return true;
+  }
+  async function addNote(note: string) {
+    if (!note.trim()) return;
+    const { error } = await supabase.from(SHIPMENT_EVENTS_TABLE).insert({ shipment_id: s.shipment_id, field: 'note', note: note.trim() });
+    if (error) kit.notify(tf('Not saved: {error}', { error: error.message }), 'error');
+    await kit.reloadEvents();
+  }
+  async function remove() {
+    if (!window.confirm(t('Delete this shipment and its tracking history? The PO is not touched.'))) return;
+    const { error } = await supabase.from(SHIPMENTS_TABLE).delete().eq('shipment_id', s.shipment_id);
+    if (error) kit.notify(tf('Not deleted: {error}', { error: error.message }), 'error');
+    await kit.reload();
+  }
+
+  return (
+    <article className={`rounded-xl border p-3 sm:p-4 space-y-3 ${worst === 'bad' ? 'border-red-500/40 bg-red-500/[0.04]' : 'border-slate-700/60 bg-slate-900/40'}`}>
+      {/* What and how */}
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-slate-400">
+        <span aria-hidden className="text-lg leading-none">{MODE_ICON[s.mode]}</span>
+        {showPo && po && <span className="font-mono font-semibold text-slate-200">{po.po_number || po.pi_number}</span>}
+        {s.doc_number && <span>{t(docName(s.mode))} <span className="font-mono text-slate-200">{s.doc_number}</span>{s.bl_type && s.mode === 'sea' ? ` · ${t(BL_TYPE_LABEL[s.bl_type])}` : ''}</span>}
+        {s.vessel && <span>{s.vessel}{s.voyage ? ` / ${s.voyage}` : ''}</span>}
+        {vf && <a href={vf} target="_blank" rel="noopener" className="text-sky-300 hover:text-sky-200">{t('Track on VesselFinder')} ↗</a>}
+        {s.carrier && <span>{s.carrier}</span>}
+        {STAGE[stage] && <span className={`ml-auto px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${STAGE[stage].cls}`}>{t(STAGE[stage].label)}</span>}
+      </div>
+
+      {/* The headline, as a courier page leads with it */}
+      <div>
+        <p className="text-lg sm:text-xl font-semibold text-slate-50 leading-tight">{say(head.main)}</p>
+        {head.sub && <p className={`text-[13px] mt-0.5 ${head.sub.text.startsWith('{n} days late') ? 'text-amber-300' : 'text-slate-400'}`}>{say(head.sub)}</p>}
+      </div>
+
+      {/* The stepper */}
+      <ol className="flex items-start" aria-label={t('Shipment progress')}>
+        {steps.map((id, i) => {
+          const reached = i <= reachedIdx;
+          const last = i === steps.length - 1;
+          // The segment AFTER this step: full when the next is reached; part-filled on the water.
+          const fill = i < reachedIdx ? 1 : (i === reachedIdx && id === 'departed' && frac != null ? frac : 0);
+          return (
+            <li key={id} className={`flex flex-col ${last ? '' : 'flex-1'} min-w-0`}>
+              <div className="flex items-center">
+                <span className={`w-3.5 h-3.5 rounded-full flex-shrink-0 border-2 ${reached ? (i === reachedIdx && !last ? 'bg-sky-400 border-sky-400 ring-4 ring-sky-400/20' : 'bg-emerald-400 border-emerald-400') : 'bg-transparent border-slate-600'}`} />
+                {!last && (
+                  <span className="flex-1 h-1 mx-1 rounded-full bg-slate-700 overflow-hidden">
+                    <span className={`block h-full rounded-full ${fill >= 1 ? 'bg-emerald-400' : 'bg-sky-400'}`} style={{ width: `${Math.round(fill * 100)}%` }} />
+                  </span>
+                )}
+              </div>
+              <span className={`mt-1.5 text-[11px] sm:text-[12px] ${reached ? 'text-slate-200' : 'text-slate-500'} truncate pr-1`}>{t(STEP_LABEL[id])}</span>
+              <span className="text-[10.5px] sm:text-[11px] text-slate-500 tabular-nums">
+                {dates[id] ? fmtDate(dates[id]) : id === 'arrived' && s.eta ? tf('ETA {date}', { date: fmtDate(s.eta) }) : id === 'departed' && s.etd ? tf('ETD {date}', { date: fmtDate(s.etd) }) : ''}
+              </span>
+            </li>
+          );
+        })}
+      </ol>
+
+      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-400">
+        {(s.port_loading || s.port_discharge) && <span>{s.port_loading || '?'} → {s.port_discharge || '?'}</span>}
+        {s.containers.length > 0 && <span title={s.containers.join(', ')}>{tf('{n} container(s)', { n: s.containers.length })}: <span className="font-mono">{s.containers.slice(0, 3).join(', ')}{s.containers.length > 3 ? ' …' : ''}</span></span>}
+        {dep?.from === 'bl' && <span>{t('Departure = the BL on-board date')}</span>}
+        {s.lane && <span className={s.lane === 'red' ? 'text-red-300' : s.lane === 'yellow' ? 'text-amber-300' : 'text-emerald-300'}>{t(LANE_LABEL[s.lane])}</span>}
+        {s.free_time_until && !s.delivered_at && <span>{tf('Free time until {date}', { date: fmtDate(s.free_time_until) })}</span>}
+      </div>
+
+      {al.length > 0 && (
+        <ul className="space-y-0.5 text-[12px]">
+          {al.map((a, i) => (
+            <li key={i} className={a.level === 'bad' ? 'text-red-300' : a.level === 'warn' ? 'text-amber-300/90' : 'text-sky-300/90'}>
+              {a.level === 'info' ? 'ℹ' : '⚠'} {say(a)}
+            </li>
+          ))}
+        </ul>
+      )}
+
+      {/* The next step, one tap */}
+      <div className="flex flex-wrap items-center gap-2">
+        {next?.receive && (
+          <a href={`/stock/receive?po=${encodeURIComponent(s.po_id)}`} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>{t(next.label)} →</a>
+        )}
+        {next && !next.receive && next.setToday && (
+          <button type="button" disabled={busy === next.setToday} onClick={() => void setDate(next.setToday!, today)}
+            className={`${BAR_BTN} px-4 ${BAR_BTN_ON} disabled:opacity-50`}>✓ {t(next.label)}</button>
+        )}
+        {next && !next.receive && !next.setToday && (
+          <button type="button" onClick={() => setMode('edit')} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>{t(next.label)}</button>
+        )}
+        {s.pib_at && !kit.pibPaid.has(s.po_id) && kit.onPayments && (
+          <button type="button" onClick={() => kit.onPayments!(s.po_id)} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Log PIB / OPS')} →</button>
+        )}
+        {canEdit && (
+          <button type="button" onClick={() => setMode(mode === 'edit' ? undefined : 'edit')}
+            className={`${BAR_BTN} px-3 ${mode === 'edit' ? BAR_BTN_ON : BAR_BTN_OFF}`}>{t('Edit')}</button>
+        )}
+        <button type="button" onClick={() => setMode(mode === 'history' ? undefined : 'history')}
+          className={`${BAR_BTN} px-3 ${mode === 'history' ? BAR_BTN_ON : BAR_BTN_OFF}`}>{tf('History ({n})', { n: history(ev).length })}</button>
+      </div>
+
+      {mode === 'edit' && canEdit && (
+        <div className="border-t border-slate-800 pt-3">
+          <ShipmentForm draft={s} poChoices={kit.poChoices} suggested={[]} supplierName={kit.supplierName}
+            onCancel={() => setMode(undefined)} onSave={saveEdit} onDelete={() => void remove()} />
+        </div>
+      )}
+      {mode === 'history' && (
+        <HistoryList lines={history(ev)} say={say} canEdit={canEdit} onNote={(n) => void addNote(n)} />
+      )}
+    </article>
+  );
+}
+
+/** Save a new shipment; a BL from the Inbox is marked done and linked to the PO. */
+async function insertShipment(draft: ShipmentDraft, inboxItemId: string | null, kit: ShipmentKit, t: (s: string) => string, tf: (s: string, v: Record<string, string | number>) => string): Promise<boolean> {
+  if (!draft.po_id) { kit.notify(t('Pick the PO this shipment belongs to.'), 'error'); return false; }
+  const supabase = createSupabaseClient();
+  const { error } = await supabase.from(SHIPMENTS_TABLE).insert(draft);
+  if (error) { kit.notify(tf('Not saved: {error}', { error: error.message }), 'error'); return false; }
+  if (inboxItemId) {
+    const { data: auth } = await supabase.auth.getUser();
+    const { error: e2 } = await supabase.from('43.0_inbox_items').update({
+      status: 'done', done_at: new Date().toISOString(), done_by_email: auth.user?.email ?? null, po_id: draft.po_id,
+    }).eq('item_id', inboxItemId);
+    if (e2) kit.notify(tf('Shipment saved, but the Inbox document could not be marked done: {error}', { error: e2.message }), 'error');
+  }
+  kit.notify(t('Shipment saved — it is tracked in its deal.'), 'success');
+  await kit.reload();
+  return true;
+}
+
+// ── A PO's shipments, inside the opened deal ─────────────────────────────────
+export function PoShipments({ po, list, kit, label }: { po: PurchaseOrder; list: Shipment[]; kit: ShipmentKit; label?: string }) {
+  const { t, tf } = useT();
+  const [creating, setCreating] = useState(false);
+  if (!list.length && !kit.canEdit) return null;
+  return (
+    <div className="space-y-2">
+      {label && <p className="text-[11px] font-mono text-slate-400">{label}</p>}
+      {list.map((s) => <ShipmentTracker key={s.shipment_id} s={s} kit={kit} />)}
+      {creating ? (
+        <div className="rounded-xl border border-sky-500/30 bg-sky-500/[0.04] p-3">
+          <ShipmentForm draft={emptyDraft(String(po.po_id), po.method_of_shipment === 'Air' ? 'air' : 'sea')} poChoices={kit.poChoices} suggested={[]}
+            supplierName={kit.supplierName} fixedPo
+            onCancel={() => setCreating(false)}
+            onSave={async (d) => { const ok = await insertShipment(d, null, kit, t, tf); if (ok) setCreating(false); return ok; }} />
+        </div>
+      ) : kit.canEdit && (
+        list.length === 0 ? (
+          <div className="rounded-xl border border-dashed border-slate-700 p-3 flex flex-wrap items-center gap-2 text-[12px] text-slate-500">
+            <span>{t('Not shipped yet — or the BL has not been recorded.')}</span>
+            <button type="button" onClick={() => setCreating(true)} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF} ml-auto`}>+ {t('Track a shipment')}</button>
+          </div>
+        ) : (
+          <button type="button" onClick={() => setCreating(true)} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>+ {t('Another shipment (split order)')}</button>
+        )
+      )}
+    </div>
+  );
+}
+
+// ── A BL / AWB the Inbox read ────────────────────────────────────────────────
+interface InboxBl { item_id: string; file_name: string; status: string; extracted: ReadDocument | null; proposal: { shipment?: { po_id: string | null; candidates: { po_id: string; label: string }[] }; notes?: Say[] } | null }
+
+export function BlShipmentForm({ itemId, kit, onSaved, onCancel }: { itemId: string; kit: ShipmentKit; onSaved: (poId: string) => void; onCancel: () => void }) {
+  const { t, tf } = useT();
+  const [item, setItem] = useState<InboxBl | null>(null);
+  useEffect(() => {
+    let alive = true;
+    createSupabaseClient().from('43.0_inbox_items').select('item_id, file_name, status, extracted, proposal').eq('item_id', itemId).maybeSingle()
+      .then(({ data }) => { if (alive && data) setItem(data as InboxBl); });
+    return () => { alive = false; };
+  }, [itemId]);
+  if (!item || item.status === 'done' || !item.extracted || !kit.canEdit) return null;
+  const draft = draftFromDoc(item.extracted, item.proposal?.shipment?.po_id ?? '', item.item_id);
+  return (
+    <section className="rounded-2xl border border-sky-500/30 bg-sky-500/[0.04] p-4 space-y-3">
+      <div className="flex flex-wrap items-baseline gap-x-2">
+        <h3 className="text-slate-100 font-semibold">{t('Track a shipment')}</h3>
+        <span className="text-[12px] text-sky-300">{tf('Read from {file} — check it, then save.', { file: item.file_name })}</span>
+      </div>
+      {item.proposal?.notes && item.proposal.notes.length > 0 && (
+        <ul className="text-[12px] text-amber-300/90 space-y-0.5">
+          {item.proposal.notes.map((n, i) => <li key={i}>⚠ {n.vars ? tf(n.text, n.vars) : t(n.text)}</li>)}
+        </ul>
+      )}
+      <ShipmentForm draft={draft} poChoices={kit.poChoices}
+        suggested={item.proposal?.shipment?.candidates?.map((c) => c.po_id) ?? []}
+        supplierName={kit.supplierName} onCancel={onCancel}
+        onSave={async (d) => { const ok = await insertShipment(d, item.item_id, kit, t, tf); if (ok) onSaved(d.po_id); return ok; }} />
+    </section>
+  );
+}
+
+// ── The history, newest first ────────────────────────────────────────────────
+function HistoryList({ lines, say, canEdit, onNote }: { lines: ReturnType<typeof history>; say: (s: Say) => string; canEdit: boolean; onNote: (n: string) => void }) {
+  const { t } = useT();
+  const [note, setNote] = useState('');
+  return (
+    <div className="border-t border-slate-800 pt-3 space-y-3">
+      {canEdit && (
+        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); onNote(note); setNote(''); }}>
+          <input value={note} onChange={(e) => setNote(e.target.value)} placeholder={t('Add a note — e.g. what the forwarder said')} className={`${BAR_INPUT} flex-1 min-w-0`} />
+          <button type="submit" disabled={!note.trim()} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF} disabled:opacity-50`}>{t('Add')}</button>
+        </form>
+      )}
+      <ol className="relative border-l border-slate-700 ml-1.5 space-y-2.5">
+        {lines.map((l, i) => (
+          <li key={i} className="pl-4 relative">
+            <span className={`absolute -left-[5px] top-1.5 w-2.5 h-2.5 rounded-full ${l.kind === 'milestone' ? 'bg-emerald-400' : l.kind === 'eta' ? 'bg-sky-400' : l.kind === 'note' ? 'bg-amber-400' : 'bg-slate-500'}`} />
+            <p className="text-[13px] text-slate-200">{l.kind === 'note' ? l.note : say(l.say)}</p>
+            <p className="text-[11px] text-slate-500">{fmtDayTime(l.at)}{l.by ? ` · ${l.by.split('@')[0]}` : ''}</p>
+          </li>
+        ))}
+      </ol>
+    </div>
+  );
+}
+
+// ── The form (new and edit) ──────────────────────────────────────────────────
+export function ShipmentForm({ draft, poChoices, suggested, supplierName, onSave, onCancel, onDelete, fixedPo = false }: {
+  draft: ShipmentDraft; poChoices: PurchaseOrder[]; suggested: string[]; supplierName: Map<string, string>;
+  onSave: (d: ShipmentDraft) => Promise<boolean>; onCancel: () => void; onDelete?: () => void;
+  /** Opened from inside a deal: the PO is that deal's, no picker. */
+  fixedPo?: boolean;
+}) {
+  const { t } = useT();
+  const [d, setD] = useState<ShipmentDraft>(() => ({ ...draft, containers: [...(draft.containers ?? [])] }));
+  const [boxes, setBoxes] = useState((draft.containers ?? []).join(', '));
+  const [saving, setSaving] = useState(false);
+  const isNew = !('shipment_id' in draft) && !fixedPo;
+  const set = <K extends keyof ShipmentDraft>(k: K, v: ShipmentDraft[K]) => setD((x) => ({ ...x, [k]: v }));
+  const text = (k: ShipmentField) => (e: React.ChangeEvent<HTMLInputElement>) => set(k as keyof ShipmentDraft, (e.target.value.trim() ? e.target.value : null) as never);
+  const date = (k: ShipmentField) => (e: React.ChangeEvent<HTMLInputElement>) => set(k as keyof ShipmentDraft, (e.target.value || null) as never);
+  // "BL number" by sea, "AWB number" by air, the courier's tracking number otherwise.
+  const label = (k: ShipmentField) => {
+    if (k !== 'doc_number' && k !== 'doc_date') return t(FIELD_LABEL[k]);
+    if (d.mode !== 'sea' && d.mode !== 'air') return k === 'doc_number' ? t('Tracking number') : t('Shipping date');
+    return t(FIELD_LABEL[k]).replace('BL / AWB', docName(d.mode));
+  };
+  const field = (k: ShipmentField, input: React.ReactNode) => (
+    <label key={k} className="flex flex-col gap-1 min-w-0">
+      <span className="text-[11px] text-slate-400">{label(k)}</span>
+      {input}
+    </label>
+  );
+  const txt = (k: ShipmentField, ph?: string) => field(k, <input value={(d[k as keyof ShipmentDraft] as string | null) ?? ''} onChange={text(k)} placeholder={ph} className={BAR_INPUT} />);
+  const dt = (k: ShipmentField) => field(k, <input type="date" value={(d[k as keyof ShipmentDraft] as string | null) ?? ''} onChange={date(k)} className={BAR_INPUT} />);
+  const sea = d.mode === 'sea';
+  const customs = d.mode === 'sea' || d.mode === 'air';
+  const order = [...suggested.map((id) => poChoices.find((p) => String(p.po_id) === id)).filter(Boolean) as PurchaseOrder[],
+    ...poChoices.filter((p) => !suggested.includes(String(p.po_id)))];
+
+  async function submit(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    const imo = (d.vessel_imo ?? '').replace(/\D/g, '');
+    await onSave({ ...d, containers: parseContainers(boxes), vessel_imo: imo.length === 7 ? imo : null });
+    setSaving(false);
+  }
+
+  const group = (title: string, children: React.ReactNode) => (
+    <fieldset className="space-y-2">
+      <legend className="text-[11px] font-semibold uppercase tracking-wider text-slate-500">{title}</legend>
+      <div className="grid gap-2 grid-cols-1 sm:grid-cols-2 lg:grid-cols-4">{children}</div>
+    </fieldset>
+  );
+
+  return (
+    <form onSubmit={submit} className="space-y-4">
+      {group(t('Shipment'), <>
+        {isNew && (
+          <label className="flex flex-col gap-1 min-w-0 sm:col-span-2">
+            <span className="text-[11px] text-slate-400">{t('PO')}</span>
+            <select value={d.po_id} onChange={(e) => set('po_id', e.target.value)} className={BAR_SELECT} required>
+              <option value="">{t('Pick the PO…')}</option>
+              {order.map((p) => (
+                <option key={String(p.po_id)} value={String(p.po_id)}>
+                  {suggested.includes(String(p.po_id)) ? '★ ' : ''}{p.po_number || p.pi_number} · {supplierName.get(String(p.supplier_id)) ?? ''} · {p.currency}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {field('mode', (
+          <select value={d.mode} onChange={(e) => set('mode', e.target.value as ShipMode)} className={BAR_SELECT}>
+            {SHIP_MODES.map((m) => <option key={m} value={m}>{MODE_ICON[m]} {t(MODE_LABEL[m])}</option>)}
+          </select>
+        ))}
+        {txt('carrier')}
+        {txt('forwarder')}
+        {txt('doc_number')}
+        {dt('doc_date')}
+        {sea && field('bl_type', (
+          <select value={d.bl_type ?? ''} onChange={(e) => set('bl_type', (e.target.value || null) as BlType | null)} className={BAR_SELECT}>
+            <option value="">—</option>
+            {(['original', 'telex', 'seaway'] as BlType[]).map((b) => <option key={b} value={b}>{t(BL_TYPE_LABEL[b])}</option>)}
+          </select>
+        ))}
+        {sea && dt('bl_in_hand_at')}
+      </>)}
+
+      {group(t('Vessel and route'), <>
+        {txt('vessel')}
+        {sea && txt('vessel_imo', '9777163')}
+        {sea && txt('voyage')}
+        {sea && field('containers', <input value={boxes} onChange={(e) => setBoxes(e.target.value)} placeholder="MSCU1234567, TGHU7654321" className={BAR_INPUT} />)}
+        {txt('port_loading')}
+        {txt('port_discharge')}
+      </>)}
+
+      {group(t('Dates'), <>
+        {dt('etd')}{dt('atd')}{dt('eta')}{dt('ata')}
+      </>)}
+
+      {group(customs ? t('Customs and delivery') : t('Delivery'), <>
+        {sea && dt('do_at')}
+        {customs && dt('pib_at')}
+        {customs && field('lane', (
+          <select value={d.lane ?? ''} onChange={(e) => set('lane', (e.target.value || null) as Lane | null)} className={BAR_SELECT}>
+            <option value="">—</option>
+            {(['green', 'yellow', 'red'] as Lane[]).map((l) => <option key={l} value={l}>{t(LANE_LABEL[l])}</option>)}
+          </select>
+        ))}
+        {customs && dt('sppb_at')}
+        {sea && dt('free_time_until')}
+        {dt('delivered_at')}
+      </>)}
+
+      <div className="flex flex-wrap items-center gap-2">
+        <button type="submit" disabled={saving || !d.po_id} className={`${BAR_BTN} px-4 ${BAR_BTN_ON} disabled:opacity-50`}>{saving ? t('Saving…') : t('Save')}</button>
+        <button type="button" onClick={onCancel} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Cancel')}</button>
+        {onDelete && <button type="button" onClick={onDelete} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF} ml-auto hover:text-rose-300`}>{t('Delete shipment')}</button>}
+      </div>
+    </form>
+  );
+}

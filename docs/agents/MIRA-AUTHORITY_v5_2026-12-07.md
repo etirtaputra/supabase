@@ -3,6 +3,10 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version of each. If this file is not the one the index names, it is stale.
 >
+> **v5, 2026-12-07** — re-checked against Purchasing runbook v14 and sync
+> runbook v13. Both only name a new screen (shipments now live in Deal
+> Lookup; the Shipments tab is gone). No row changed.
+>
 > **v4, 2026-12-05** — Purchasing runbook v13 adds §11, a shipment (BL,
 > ETA, customs, delivery); sync runbook v12 adds check 11 and records a BL
 > from Drive under §5-A. A new section "ICAPROC — shipments" (six rows);
@@ -28,8 +32,8 @@ follow the source.
 Transcribed from (the build fails when one of these is replaced and this table
 is not checked again):
 
-- `PURCHASING-RUNBOOK_v13_2026-12-05.md` — **P**
-- `PURCHASING-SYNC-RUNBOOK_v12_2026-12-05.md` — **S**
+- `PURCHASING-RUNBOOK_v14_2026-12-07.md` — **P**
+- `PURCHASING-SYNC-RUNBOOK_v13_2026-12-07.md` — **S**
 - `MIRA-BOOT-PROMPT_v3_2026-10-26.md` — **B**
 
 ## The four levels

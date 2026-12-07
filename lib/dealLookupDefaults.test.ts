@@ -29,8 +29,10 @@ test('the stage filter opens on Active — except behind a deep link', () => {
   // Arriving from the command palette with a PO number means you want THAT
   // deal, and it is usually completed. Landing on Active would show an empty
   // list over a search that matched.
-  assert.match(SRC, /useState<[^>]*>\(\s*\n?\s*initialSearch \? 'all' : 'active'\)/,
-    "stageFilter must default to 'active', and to 'all' when initialSearch is set");
+  // "On the way" (2026-12-07, the Shipments tab folded in) is the other deep
+  // link: it lists imports on the water whatever stage their deal is at.
+  assert.match(SRC, /useState<[^>]*>\(\s*\n?\s*initialSearch \|\| initialShipping \? 'all' : 'active'\)/,
+    "stageFilter must default to 'active', and to 'all' when initialSearch (or the On-the-way link) is set");
 });
 
 test('the three view tabs are gone, not hidden', () => {

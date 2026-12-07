@@ -41,6 +41,8 @@ import { useFxBenchmarks } from '@/hooks/useFxBenchmarks';
 import { compareToBenchmark } from '@/lib/fxBenchmark';
 import { groupByVendor, NO_VENDOR } from '@/lib/dealVendors';
 import { inGroup, menuFor, stateIds, type LifecycleId } from '@/lib/lifecycles';
+import { useShipmentKit, leadShipment, ShipmentLine, ShipmentTracker, PoShipments, BlShipmentForm, MOVING } from './Shipments';
+import { stageOf, poReceivedOn, type Shipment } from '@/lib/shipments';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -482,6 +484,20 @@ interface Props {
   initialSearch?: string;  // e.g. a PI/PO number from the global search palette
   /** id → name for what a line's reason points at (EPC proposals, sales orders). */
   reasonNames?: Map<string, string>;
+  // ── Shipments (owner, 2026-12-07: the Shipments tab folded in here) ──
+  /** Every tracked shipment (5.5); null while loading. */
+  shipments?: Shipment[] | null;
+  onShipmentsChanged?: () => Promise<void>;
+  canEditShipments?: boolean;
+  /** Open on the "On the way" view (old Shipments links, the nav entry). */
+  initialShipping?: boolean;
+  /** A PO to open on arrival (?po=<po_id> — Progress, the Inbox's "Open the shipment"). */
+  openPoId?: string | null;
+  /** An Inbox BL / AWB to confirm into a shipment (?bl=<item>). */
+  blItemId?: string | null;
+  notify?: (msg: string, kind?: 'success' | 'error') => void;
+  /** Open Financials on this PO (a shipment's "pay the import duty" step). */
+  onPayments?: (poId: string) => void;
 }
 
 // ── Main ──────────────────────────────────────────────────────────────────────
@@ -496,6 +512,7 @@ export default function DealLookupTab({
   onDeletePoLineItem, onDeleteQuoteLineItem,
   onReorderQuoteLineItems, onReorderPoLineItems,
   initialSearch, reasonNames,
+  shipments = null, onShipmentsChanged, canEditShipments = false, initialShipping = false, openPoId = null, blItemId = null, notify, onPayments,
 }: Props) {
   const { t, tf } = useT();
   // What a line's reason points at, by name: proposals / sales orders from the
@@ -585,12 +602,14 @@ export default function DealLookupTab({
   // number means you want THAT deal, and it is usually completed. Landing on
   // Active would show an empty list over a search that matched.
   const [stageFilter, setStageFilter]         = useState<'all' | 'quote' | 'draft' | 'active' | 'received' | 'completed' | 'void'>(
-    initialSearch ? 'all' : 'active');
+    initialSearch || initialShipping ? 'all' : 'active');
   const [filterMismatch, setFilterMismatch]   = useState(false);
   // Deals filter on latestDate = max(quote date, PO date) — the date the deal
   // last moved, which is what "POs this month" means on the buy side.
   const listDefaults                          = useListDefaults('deals');
-  const [range, setRange]                     = useState<DateRange>(listDefaults.range);
+  // "On the way" and an Inbox BL look across every date: an import ordered in
+  // March is still on the water in May.
+  const [range, setRange]                     = useState<DateRange>(initialShipping || blItemId ? ALL_TIME : listDefaults.range);
   const rangeTouched                          = useRef(false);
   // Table = the compact view; the house default comes from Settings › Layout
   // and flipping it here is remembered for this screen only.
@@ -630,7 +649,30 @@ export default function DealLookupTab({
       all: lines.map((l) => `${l.name}${fmtQ(l.qty)}`).join('\n'),
     };
   }, [linesByPo, linesByQuote, compNameById]);
-  const tableView = layout === 'compact';
+  // ── Shipments live here (owner, 2026-12-07: "is there a way to just combine
+  // the Deal Lookup with the Shipment?"). A deal row carries its shipment line,
+  // the opened deal carries the tracker, and "On the way" lists every import
+  // still moving — the old Shipments tab, as a filter on the deals it belongs to.
+  const [shipping, setShipping]               = useState(initialShipping);
+  const [blOpen, setBlOpen]                   = useState(true);
+  const noReload = useCallback(async () => {}, []);
+  const noNotify = useCallback(() => {}, []);
+  const shipKit = useShipmentKit({
+    pos, suppliers, costs: poCosts, shipments, canEdit: canEditShipments,
+    reload: onShipmentsChanged ?? noReload, notify: notify ?? noNotify, onPayments,
+  });
+  const shipmentsByPo = useMemo(() => {
+    const m = new Map<string, Shipment[]>();
+    for (const s of shipments ?? []) { const a = m.get(s.po_id) ?? []; a.push(s); m.set(s.po_id, a); }
+    return m;
+  }, [shipments]);
+  /** A deal's shipments — its live POs' only; a superseded PO's are history. */
+  const shipmentsOf = useCallback((g: DealGroup) =>
+    g.pos.filter((p) => !isVoidPo(p.status)).flatMap((p) => shipmentsByPo.get(String(p.po_id)) ?? []), [shipmentsByPo]);
+  const isMoving = useCallback((s: Shipment) =>
+    MOVING.has(stageOf(s, poReceivedOn(s, shipKit.poById.get(s.po_id)))), [shipKit.poById]);
+  // The tracker is a card, so "On the way" is always the card view.
+  const tableView = layout === 'compact' && !shipping;
   const [expandedKey, setExpandedKey]         = useState<string | null>(null);
   // Which sections the user has asked to see in full. A section renders its
   // first PAGE rows and says how many it is holding back — never a silent cut.
@@ -829,9 +871,25 @@ export default function DealLookupTab({
   // needing to be separate pages (owner, 2026-09-16: *"can we somehow filter by
   // vendor and company all in the All Deals so we don't need to switch to other
   // sub-tabs"* · *"three tabs in Deal Lookup is not a good UX"*).
+  // ?po=<id> lands with that deal OPEN — the link said "open the shipment",
+  // and the shipment is inside the deal. Once, when the deals have loaded.
+  const openedFromLink = useRef(false);
+  useEffect(() => {
+    if (openedFromLink.current || !openPoId) return;
+    const g = allGroups.find((x) => x.pos.some((p) => String(p.po_id) === openPoId));
+    if (!g) return;
+    openedFromLink.current = true;
+    setExpandedKey(g.key);
+  }, [openPoId, allGroups]);
+
+  /** Deals with goods on the way — what the "On the way" chip counts and keeps. */
+  const movingKeys = useMemo(() => new Set(allGroups.filter((g) => shipmentsOf(g).some(isMoving)).map((g) => g.key)),
+    [allGroups, shipmentsOf, isMoving]);
+
   const scoped = useMemo(() => {
     const q = search.toLowerCase().trim();
     let base = allGroups;
+    if (shipping) base = base.filter((g) => movingKeys.has(g.key));
     if (selectedSuppId) base = base.filter((g) => g.supplierId === selectedSuppId);
     if (selectedCompId) base = base.filter((g) => g.company && String(g.company.company_id) === selectedCompId);
     if (!isOpenRange(range)) base = base.filter((g) => inRange(g.latestDate, range));
@@ -845,7 +903,7 @@ export default function DealLookupTab({
       return pi.includes(q) || code.includes(q) || name.includes(q) || company.includes(q)
         || g.pos.some((p) => (p.po_number ?? '').toLowerCase().includes(q));
     });
-  }, [allGroups, search, selectedSuppId, selectedCompId, range, filterMismatch, mismatchGroupIds, acknowledgedDealMismatches]);
+  }, [allGroups, search, selectedSuppId, selectedCompId, range, filterMismatch, mismatchGroupIds, acknowledgedDealMismatches, shipping, movingKeys]);
 
   const summary = useMemo(() => {
     let quoteOnlyDeals = 0, activeDeals = 0, drafts = 0, received = 0, completed = 0, voided = 0, outstandingTotal = 0;
@@ -2609,6 +2667,26 @@ export default function DealLookupTab({
           });
         })}
 
+        {/* ── Shipment — the courier-page tracker, per live PO (2026-12-07) ──
+            Every PO that is a real order can be tracked; a Draft or a
+            superseded PO cannot ship. A deal with two POs labels each. */}
+        {(() => {
+          const shippable = g.pos.filter((p) => !isVoidPo(p.status) && p.status !== 'Draft');
+          if (!shippable.length) return null;
+          if (!canEditShipments && !shippable.some((p) => (shipmentsByPo.get(String(p.po_id)) ?? []).length)) return null;
+          return (
+            <div className="mt-4 pt-3 border-t border-slate-700/40 space-y-3" onClick={(e) => e.stopPropagation()}>
+              <p className="text-[11px] font-semibold uppercase tracking-widest text-slate-400">🚢 {t('Shipment')}</p>
+              {shipments === null ? (
+                <p className="text-[12px] text-slate-500">{t('Loading…')}</p>
+              ) : shippable.map((p) => (
+                <PoShipments key={p.po_id} po={p} list={shipmentsByPo.get(String(p.po_id)) ?? []} kit={shipKit}
+                  label={shippable.length > 1 ? (p.po_number ?? undefined) : undefined} />
+              ))}
+            </div>
+          );
+        })()}
+
         {/* Deleting the whole deal is rare and cannot be undone — it sits at
             the END of the panel now, not above everything you came to read
             (2026-11-14). */}
@@ -2822,7 +2900,31 @@ export default function DealLookupTab({
               </div>
             );
           })()}
+
+          {/* Line 3, only while goods move: where they are, as one line. */}
+          {!shipping && (() => {
+            const list = shipmentsOf(g);
+            const lead = leadShipment(list, shipKit.poById);
+            if (!lead || !MOVING.has(lead.stage)) return null;
+            return (
+              <div className="mt-1 pl-5 flex min-w-0">
+                <ShipmentLine s={lead.s} stage={lead.stage} received={lead.received} kit={shipKit} more={list.filter(isMoving).length - 1} />
+              </div>
+            );
+          })()}
         </button>
+
+        {/* On the way: each moving shipment's tracker, right under its deal —
+            the old Shipments tab, read off the deals. The opened deal shows
+            every shipment, so the trackers move there instead of doubling. */}
+        {shipping && !expanded && (() => {
+          const moving = shipmentsOf(g).filter(isMoving);
+          return moving.length > 0 && (
+            <div className="px-3 pb-3 space-y-2">
+              {moving.map((s) => <ShipmentTracker key={s.shipment_id} s={s} kit={shipKit} showPo={g.pos.length > 1} />)}
+            </div>
+          );
+        })()}
 
         {/* Expanded detail */}
         {expanded && (
@@ -2942,6 +3044,16 @@ export default function DealLookupTab({
                       {contents.lead}{contents.more > 0 ? ` ${tf('+{n} more', { n: contents.more })}` : ''}
                     </span>
                   )}
+                  {(() => {
+                    const list = shipmentsOf(g);
+                    const lead = leadShipment(list, shipKit.poById);
+                    if (!lead || !MOVING.has(lead.stage)) return null;
+                    return (
+                      <span className="flex pl-[18px] font-normal min-w-0 overflow-hidden">
+                        <ShipmentLine s={lead.s} stage={lead.stage} received={lead.received} kit={shipKit} more={list.filter(isMoving).length - 1} />
+                      </span>
+                    );
+                  })()}
                 </td>
                 {showSupplier && (
                 <td className="py-2 px-3 whitespace-nowrap">
@@ -3041,6 +3153,26 @@ export default function DealLookupTab({
           The four big stat cards went with them: the stage chips below already
           carry the same counts, and a number shown twice is a number that can
           disagree with itself. */}
+      {/* A BL / AWB the Inbox read (/purchasing?tab=lookup&bl=<item>): confirm
+          it into a shipment, then land on its deal with the tracker open. */}
+      {blItemId && blOpen && (
+        <div className="mb-4">
+          <BlShipmentForm itemId={blItemId} kit={shipKit} onCancel={() => setBlOpen(false)}
+            onSaved={(poId) => {
+              setBlOpen(false);
+              const po = pos.find((p) => String(p.po_id) === poId);
+              const g = allGroups.find((x) => x.pos.some((p) => String(p.po_id) === poId));
+              setShipping(false);
+              setStageFilter('all');
+              rangeTouched.current = true;
+              setRange(ALL_TIME);
+              setSelectedSuppId(null);
+              setSelectedCompId(null);
+              if (po) setSearch(po.pi_number || po.po_number || '');
+              if (g) setExpandedKey(g.key);
+            }} />
+        </div>
+      )}
       {/* What to do next on the buy side (2026-10-23). Hidden when nothing needs doing. */}
       <PurchasingInbox pos={pos} poItems={poItems} poCosts={poCosts} quotes={quotes}
         supplierName={(id) => suppliers.find((x) => x.supplier_id === id)?.supplier_name ?? ''}
@@ -3094,7 +3226,8 @@ export default function DealLookupTab({
             </select>
             <DateRangeFilter value={range} onChange={(r) => { rangeTouched.current = true; setRange(r); }} label="Deal date" accent="sky" align="left" />
             <span className="flex-1 hidden sm:block" />
-            <span className="ml-auto sm:ml-0"><LayoutToggle value={layout} onChange={setLayout} accent="sky" /></span>
+            {/* On the way is always cards (each carries its tracker), so the toggle steps aside. */}
+            {!shipping && <span className="ml-auto sm:ml-0"><LayoutToggle value={layout} onChange={setLayout} accent="sky" /></span>}
           </div>
 
           {/* ── Row 2: stage chips, then the position ─────────────────────────
@@ -3143,6 +3276,20 @@ export default function DealLookupTab({
                   filterMismatch ? 'bg-black/25' : 'text-slate-500'}`}>{mismatchGroupIds.size}</span>
               </button>
             )}
+            {(movingKeys.size > 0 || shipping) && (
+              <button type="button" aria-pressed={shipping}
+                onClick={() => {
+                  const on = !shipping;
+                  setShipping(on);
+                  if (on) { setStageFilter('all'); rangeTouched.current = true; setRange(ALL_TIME); }
+                }}
+                title={t('Imports still moving — booked, on the water, at port or in customs')}
+                className={`${BAR_BTN} flex-shrink-0 gap-1.5 pl-2.5 pr-2 ${shipping ? BAR_BTN_ON_SKY : BAR_BTN_OFF}`}>
+                🚢 {t('On the way')}
+                <span className={`tabular-nums text-xs sm:text-[11px] font-semibold px-1 rounded ${
+                  shipping ? 'bg-black/25' : 'text-slate-500'}`}>{movingKeys.size}</span>
+              </button>
+            )}
             </div>
 
             {/* The three figures from the old By Vendor header. They describe
@@ -3178,7 +3325,7 @@ export default function DealLookupTab({
 
           {/* ── Deal list or table, one section per vendor ── */}
           {filtered.length === 0 ? (
-            <p className="text-xs text-slate-600 italic py-6 text-center">No deals found</p>
+            <p className="text-xs text-slate-600 italic py-6 text-center">{shipping ? t('Nothing on the way.') : t('No deals found')}</p>
           ) : (
             <div className="space-y-2.5">
               <div className="flex items-center gap-3 text-[11px] text-slate-500">

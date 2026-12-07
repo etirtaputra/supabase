@@ -123,7 +123,8 @@ export const DESTINATIONS: Destination[] = [
     hint: 'Which PO is at which stage — PI, PO, payments, docs, PIB',
     keywords: 'kanban board progress stage milestone status pipeline basecamp impor import track' },
   // Where the goods are, courier-style: BL, vessel, ETA, customs, delivered.
-  { href: '/purchasing?tab=shipments', label: 'Shipments', group: 'Purchasing', section: 'buySide', inNav: false,
+  // Deal Lookup on "On the way" since the Shipments tab folded into it (2026-12-07).
+  { href: '/purchasing?tab=lookup&ship=1', label: 'Shipments', group: 'Purchasing', section: 'buySide', inNav: false,
     hint: 'Where each import is — BL, vessel, ETA, customs, delivery',
     keywords: 'shipment tracking bl bill of lading awb vessel ship kapal eta etd container kontainer pengiriman customs pib sppb demurrage vesselfinder' },
   { href: '/purchasing?tab=financials', label: 'Payments', group: 'Purchasing', section: 'buySide', cap: 'canViewBankFees', inNav: false,
