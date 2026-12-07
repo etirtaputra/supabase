@@ -141,8 +141,8 @@ page, and it is how the team learns anything changed.)
 ### 2026-12-07 — Shipments folded into Deal Lookup (the tab is gone)
 
 Owner: *"is there a way to just combine the Deal Lookup with the Shipment?"* →
-chose **"Remove the tab"**. Commit: see the next paragraph (SHA filled in by
-the follow-up commit).
+chose **"Remove the tab"**. Commit `27120da` (code + packs); this entry's
+SHA and Drive IDs in the follow-up commit.
 
 - **`components/ui/Shipments.tsx`** (was `ShipmentsTab.tsx`, `git mv`): the
   pieces, not a tab — `useShipmentKit` (events loaded once, PO/supplier maps,
@@ -177,6 +177,12 @@ the follow-up commit).
   screen = Deal Lookup), `PURCHASING-SYNC-RUNBOOK_v13_2026-12-07.md` (§6 one
   sentence), `MIRA-AUTHORITY_v5_2026-12-07.md` (re-checked, no row changed),
   INDEX, registry. Endpoint and rules unchanged; schema v14 unchanged.
+- **Drive** (ICAPROC AI AGENTS): runbook v14 `1i2KKfCueZxBDDCO6CcnGYM2JpjECBQSR`
+  and sync v13 `1QN3XwGAl2T-q3hk90_cjWwOitJa3xj3T` (20-RUNBOOKS), authority v5
+  `1BIXVnQIcESG0fTzI9S5xhHHIRfzZPsK7` (10-PACKS), INDEX
+  `1khZwxkXXLYgh4nK9aAY9ran0T4kITL10` (00-READ-FIRST); byte counts match the
+  repo. Runbook v13, sync v12, authority v4 and the 5 Dec INDEX trashed.
+  Schema v14 stays (`1FyM-IoDjK3yaARSmKWXZ9cLG1UnODnW5`).
 
 ### 2026-12-05 (later) — MIRA records BL and ETA (agent endpoint + packs)
 
