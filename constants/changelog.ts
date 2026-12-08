@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T01:45:00Z",
+    title: "Deal Lookup: perjalanan setiap order dalam satu garis milestone",
+    details: [
+      "Buka sebuah deal: di paling atas ada satu garis milestone dari PI diterima, PO dikirim, DP, pelunasan, dokumen (CI · PL · BL), hard copy, berangkat, tiba, PIB & OPS, sampai barang diterima — seperti milestone di Sales Order.",
+      "Setiap kartu deal kini menunjukkan pratinjaunya: satu segmen per milestone, segmen pelunasan terisi sesuai pembayaran, dan nama milestone terjauh yang sudah tercapai.",
+      "CI dan PL dicentang langsung di deal (\"CI diterima\", \"PL diterima\"); BL terisi sendiri dari data kiriman. \"Dokumen dicek\" dan \"Hard copy diterima\" juga bisa dicentang di sini — sama dengan papan Progress.",
+      "Di HP milestone tersusun dua baris berisi lima, jadi semuanya terlihat tanpa menggeser.",
+    ],
+  },
+  {
     at: "2026-12-07T07:35:00Z",
     title: "ETA otomatis dari VesselFinder dimatikan (belum berlangganan)",
     details: [

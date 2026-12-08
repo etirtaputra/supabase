@@ -176,6 +176,9 @@ export interface PurchaseOrder extends BaseEntity, SourceFields {
   track_progress?: boolean | null;
   docs_checked_at?: string | null;
   hard_copy_received_at?: string | null;
+  /** Shipping documents received (Deal Lookup journey, migrations/po_documents.sql). */
+  ci_received_at?: string | null;
+  pl_received_at?: string | null;
 }
 
 // 6.1 Purchase Line Items

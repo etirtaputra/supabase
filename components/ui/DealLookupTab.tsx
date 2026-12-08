@@ -43,6 +43,8 @@ import { groupByVendor, NO_VENDOR } from '@/lib/dealVendors';
 import { inGroup, menuFor, stateIds, type LifecycleId } from '@/lib/lifecycles';
 import { useShipmentKit, leadShipment, ShipmentLine, ShipmentTracker, PoShipments, BlShipmentForm, MOVING } from './Shipments';
 import { stageOf, poReceivedOn, type Shipment } from '@/lib/shipments';
+import { journeyOf, quoteJourney, laggard, type Journey, type JourneyPo, type TickField } from '@/lib/dealJourney';
+import { JourneyBar, JourneyStepper } from './DealJourney';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -671,6 +673,34 @@ export default function DealLookupTab({
     g.pos.filter((p) => !isVoidPo(p.status)).flatMap((p) => shipmentsByPo.get(String(p.po_id)) ?? []), [shipmentsByPo]);
   const isMoving = useCallback((s: Shipment) =>
     MOVING.has(stageOf(s, poReceivedOn(s, shipKit.poById.get(s.po_id)))), [shipKit.poById]);
+
+  // ── The journey (owner, 2026-12-08): one milestone strip per live PO, from
+  // the PI to the goods on the shelf — lib/dealJourney.ts decides every step.
+  // A deal card shows its SLOWEST PO; a quote-only deal shows how far a quote
+  // gets; a deal that is all void/replaced shows nothing.
+  const journeyOfPo = useCallback((p: PurchaseOrder): Journey =>
+    journeyOf(p as unknown as JourneyPo, poCosts, shipmentsByPo.get(String(p.po_id)) ?? [], shipKit.today),
+  [poCosts, shipmentsByPo, shipKit.today]);
+  const journeyOfDeal = useCallback((g: DealGroup): Journey | null => {
+    const live = g.pos.filter((p) => !isVoidPo(p.status));
+    if (live.length) return laggard(live.map((p) => ({ j: journeyOfPo(p), item: p })))?.j ?? null;
+    if (g.pos.length) return null;
+    return g.quotes.length ? quoteJourney(g.piNumber ?? g.quotes[0]?.pi_number ?? null) : null;
+  }, [journeyOfPo]);
+  const [tickBusy, setTickBusy] = useState<string | null>(null);
+  const tickPo = useCallback(async (p: PurchaseOrder, field: TickField, on: boolean) => {
+    if (!onUpdatePo) return;
+    const key = `${p.po_id}:${field}`;
+    setTickBusy(key);
+    try {
+      await onUpdatePo(String(p.po_id), { [field]: on ? new Date().toISOString() : null } as Partial<PurchaseOrder>);
+      const what: Record<TickField, string> = {
+        ci_received_at: 'CI received', pl_received_at: 'PL received',
+        docs_checked_at: 'Docs checked', hard_copy_received_at: 'Hard copy received',
+      };
+      notify?.(tf(on ? '{what} — ticked on {po}.' : '{what} — undone on {po}.', { what: t(what[field]), po: p.po_number ?? String(p.po_id) }));
+    } catch { /* the page already said what went wrong */ } finally { setTickBusy(null); }
+  }, [onUpdatePo, notify, t, tf]);
   // The tracker is a card, so "On the way" is always the card view.
   const tableView = layout === 'compact' && !shipping;
   const [expandedKey, setExpandedKey]         = useState<string | null>(null);
@@ -1015,8 +1045,31 @@ export default function DealLookupTab({
     const dealKey = `deal:${g.key}`;
     const dealArmed = confirmDelete === dealKey;
 
+    // The journey on top (owner, 2026-12-08): one strip per live PO, the PO
+    // number above it when the deal has more than one; a quote-only deal shows
+    // how far a quote gets.
+    const livePos = g.pos.filter((p) => !isVoidPo(p.status));
+    const canTick = !!onUpdatePo && canEditShipments;
+    const journeys = livePos.length
+      ? livePos.map((p) => ({ p, j: journeyOfPo(p) }))
+      : !g.pos.length && g.quotes.length ? [{ p: null, j: quoteJourney(g.piNumber ?? g.quotes[0]?.pi_number ?? null) }] : [];
+
     return (
       <div className="mt-3 pt-3 border-t border-slate-700/40">
+        {journeys.length > 0 && (
+          <div className="mb-4 space-y-2">
+            {journeys.map(({ p, j }) => (
+              <JourneyStepper key={p ? String(p.po_id) : 'quote'} j={j}
+                title={p && livePos.length > 1 ? (p.po_number ?? `PO#${p.po_id}`) : null}
+                ticks={p ? {
+                  ci_received_at: Boolean(p.ci_received_at), pl_received_at: Boolean(p.pl_received_at),
+                  docs_checked_at: Boolean(p.docs_checked_at), hard_copy_received_at: Boolean(p.hard_copy_received_at),
+                } : undefined}
+                onTick={p && canTick ? (field, on) => { void tickPo(p, field, on); } : undefined}
+                busy={p && tickBusy?.startsWith(`${p.po_id}:`) ? tickBusy.split(':')[1] as TickField : null} />
+            ))}
+          </div>
+        )}
         {/* Quote + PO sit side-by-side only on wide screens; on phones/tablets
             they stack so the dense fields aren't crushed into half-width columns */}
         <div className={hasBoth ? 'grid grid-cols-1 lg:grid-cols-2 gap-4 lg:gap-3 items-start' : 'space-y-5'}>
@@ -2858,10 +2911,11 @@ export default function DealLookupTab({
             </span>
           </div>
 
-          {/* Line 2: what is in it · where the money stands */}
+          {/* Line 2: what is in it · how far the deal has got · where the money stands */}
           {(() => {
             const c = contentsOf(g);
-            if (!c && !(g.totalIdr > 0)) return null;
+            const jr = journeyOfDeal(g);
+            if (!c && !(g.totalIdr > 0) && !jr) return null;
             return (
               <div className="mt-1 pl-5 flex items-center gap-x-3 gap-y-1 flex-wrap text-[11px]">
                 {showSupplier && g.supplier && <span className="text-slate-400">{g.supplier.supplier_name}</span>}
@@ -2871,12 +2925,20 @@ export default function DealLookupTab({
                     {c.more > 0 && <span className="text-slate-500"> {tf('+{n} more', { n: c.more })}</span>}
                   </span>
                 )}
-                {g.totalIdr > 0 && (
-                  <span className="ml-auto flex items-center gap-2 tabular-nums whitespace-nowrap">
-                    <span className="w-16 sm:w-24 h-1.5 bg-slate-700/80 rounded-full overflow-hidden flex-shrink-0">
-                      <span className={`block h-full rounded-full ${payBarCls(bal.settled, paidPct)}`}
-                        style={{ width: `${bal.settled ? 100 : paidPct}%` }} />
-                    </span>
+                {(g.totalIdr > 0 || jr) && (
+                  // Wraps on a phone: the journey bar and the money each stay
+                  // whole, the money dropping under the bar when it must.
+                  <span className="ml-auto flex flex-wrap items-center justify-end gap-x-2 gap-y-1 tabular-nums [&>*]:whitespace-nowrap">
+                    {/* The journey's preview (2026-12-08) replaces the plain
+                        payment bar: its balance segment fills as the money
+                        goes out, and the rest says how far the order is. */}
+                    {jr ? <JourneyBar j={jr} /> : (
+                      <span className="w-16 sm:w-24 h-1.5 bg-slate-700/80 rounded-full overflow-hidden flex-shrink-0">
+                        <span className={`block h-full rounded-full ${payBarCls(bal.settled, paidPct)}`}
+                          style={{ width: `${bal.settled ? 100 : paidPct}%` }} />
+                      </span>
+                    )}
+                    {g.totalIdr > 0 && (<>
                     {/* The amount to TRANSFER, in the currency the supplier is
                         owed in; the rupiah beside it is what it costs today
                         (the tooltip names the rate). `bal.settled`, not the
@@ -2895,6 +2957,7 @@ export default function DealLookupTab({
                         {bal.settled ? t('Paid') : tf('{pct}% paid', { pct: paidPct.toFixed(0) })}
                       </span>
                     )}
+                    </>)}
                   </span>
                 )}
               </div>
@@ -3072,6 +3135,7 @@ export default function DealLookupTab({
                     <span className={`w-1.5 h-1.5 rounded-full ${STAGE_META[stage].dot}`} />
                     {t(STAGE_META[stage].label)}
                   </span>
+                  {(() => { const jr = journeyOfDeal(g); return jr && <div className="mt-1.5"><JourneyBar j={jr} label={false} barClass="w-20" /></div>; })()}
                 </td>
                 <td className="py-2 px-3 text-right text-slate-300 tabular-nums whitespace-nowrap">
                   {g.totalIdr > 0 ? fmtMoneyCell(g.totalIdr) : '—'}
