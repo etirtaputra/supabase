@@ -41,7 +41,7 @@ import { useFxBenchmarks } from '@/hooks/useFxBenchmarks';
 import { compareToBenchmark } from '@/lib/fxBenchmark';
 import { groupByVendor, NO_VENDOR } from '@/lib/dealVendors';
 import { inGroup, menuFor, stateIds, type LifecycleId } from '@/lib/lifecycles';
-import { useShipmentKit, leadShipment, ShipmentLine, ShipmentTracker, PoShipments, BlShipmentForm, MOVING } from './Shipments';
+import { useShipmentKit, leadShipment, ShipmentLine, ShipmentBoard, PoShipments, BlShipmentForm, MOVING } from './Shipments';
 import { stageOf, poReceivedOn, type Shipment } from '@/lib/shipments';
 import { journeyOf, quoteJourney, laggard, STEP_LABEL, type Journey, type JourneyPo, type TickField, type StepId } from '@/lib/dealJourney';
 import { JourneyBar, JourneyStepper } from './DealJourney';
@@ -986,6 +986,9 @@ export default function DealLookupTab({
   // (owner, 2026-10-24): each supplier's deals together, newest first, and the
   // vendor with the newest deal on top. A stage chip narrows the deals inside.
   const vendorSections = useMemo(() => groupByVendor(filtered), [filtered]);
+  /** On the way: the moving shipments of the deals the filters leave (search, supplier, step…). */
+  const movingShipments = useMemo(() => (shipping ? filtered.flatMap(shipmentsOf).filter(isMoving) : []),
+    [shipping, filtered, shipmentsOf, isMoving]);
 
   // The three figures that used to be big cards on the By Vendor page. They
   // read off `filtered`, so they describe exactly the rows on screen — pick a
@@ -3023,18 +3026,6 @@ export default function DealLookupTab({
           })()}
         </div>
 
-        {/* On the way: each moving shipment's tracker, right under its deal —
-            the old Shipments tab, read off the deals. The opened deal shows
-            every shipment, so the trackers move there instead of doubling. */}
-        {shipping && !expanded && (() => {
-          const moving = shipmentsOf(g).filter(isMoving);
-          return moving.length > 0 && (
-            <div className="px-3 pb-3 space-y-2">
-              {moving.map((s) => <ShipmentTracker key={s.shipment_id} s={s} kit={shipKit} showPo={g.pos.length > 1} />)}
-            </div>
-          );
-        })()}
-
         {/* Expanded detail */}
         {expanded && (
           <div className="px-3 pb-3">
@@ -3449,6 +3440,12 @@ export default function DealLookupTab({
           {/* ── Deal list or table, one section per vendor ── */}
           {filtered.length === 0 ? (
             <p className="text-xs text-slate-600 italic py-6 text-center">{shipping ? t('Nothing on the way.') : t('No deals found')}</p>
+          ) : shipping ? (
+            /* On the way (owner, 2026-12-08): one row per vessel / BL /
+               container with the POs that travel in it, by supplier → loaded
+               → ETD → ETA. A PO chip opens its deal. */
+            <ShipmentBoard shipments={movingShipments} kit={shipKit}
+              onOpenDeal={(poNumber) => { setShipping(false); openDealFromInbox(poNumber); }} />
           ) : (
             <div className="space-y-2.5">
               <div className="flex items-center gap-3 text-[11px] text-slate-500">

@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T07:40:00Z",
+    title: "On the way: satu baris per kapal, dengan PO yang ikut di dalamnya",
+    details: [
+      "Tombol 🚢 On the way kini menampilkan tabel: satu baris per kiriman bersama — BL sama, kontainer sama, atau kapal + voyage sama — dengan semua PO yang ikut di dalamnya.",
+      "Kolom: Supplier · Kapal · BL · PO · Dimuat · ETD · ETA · Tahap. Urutan awal: supplier, lalu tanggal dimuat, ETD, ETA; klik judul kolom untuk mengurutkan menurut tanggal itu.",
+      "PO yang belum punya kapal/BL tetapi dimuat di hari yang sama dari supplier yang sama digabung dengan tanda \"belum pasti\".",
+      "Tanggal miring = rencana; tanda * = tanggal antar-PO berbeda (yang paling awal ditampilkan). Klik baris untuk membuka tracker tiap PO; klik nomor PO untuk membuka deal-nya.",
+    ],
+  },
+  {
     at: "2026-12-08T07:10:00Z",
     title: "Tab Progress dipensiunkan — semuanya kini di Deal Lookup",
     details: [
