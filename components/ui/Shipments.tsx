@@ -389,11 +389,13 @@ export function ShipmentTracker({ s, kit, showPo = false, inBoard = false, group
 
       {/* What is in this PO — the goods on the water, by PO (owner, 2026-12-08). */}
       {inBoard && items && items.length > 0 && (
-        <ul className="text-[12px] border-t border-slate-700/40 pt-1.5">
+        <ul className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-2 text-[12px] border-t border-slate-700/40 pt-1.5">
+          {/* Two columns sized by the longest quantity, so "10.800 ×" never
+              wraps and every name starts on one edge (owner, 2026-12-08). */}
           {items.map((l, i) => (
-            <li key={i} className="flex items-baseline gap-2 min-w-0 py-[2px]">
-              <span className="tabular-nums text-slate-400 w-12 flex-shrink-0 text-right">{l.qty ? `${l.qty.toLocaleString('id-ID')} ×` : ''}</span>
-              <span className="text-slate-200 min-w-0 break-words">{l.name}</span>
+            <li key={i} className="contents">
+              <span className="py-[2px] pl-3 tabular-nums text-slate-400 text-right whitespace-nowrap">{l.qty ? `${l.qty.toLocaleString('id-ID')} ×` : ''}</span>
+              <span className="py-[2px] text-slate-200 min-w-0 break-words">{l.name}</span>
             </li>
           ))}
         </ul>
@@ -813,7 +815,7 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
     r.containers.length === 1 ? r.containers[0] : r.containers.length > 1 ? tf('{n} container(s)', { n: r.containers.length }) : null,
   ].filter(Boolean).join(' · ');
   return (
-    <div className={`border-l-2 ${open ? 'border-sky-400/70 bg-slate-800/25' : 'border-transparent'}`}>
+    <div className={`border-l-2 ${open ? '!border-l-sky-400/70 bg-slate-800/25' : '!border-l-transparent'}`}>
       <div role="button" tabIndex={0} aria-expanded={open}
         onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onToggle(); }}
         onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onToggle(); } }}

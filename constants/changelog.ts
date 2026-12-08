@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T10:45:00Z",
+    title: "Perbaikan: jumlah barang di On the way tidak lagi terpotong",
+    details: [
+      "Jumlah yang panjang (mis. \"10.800 ×\") kini tetap satu baris; nama barang selalu mulai di garis yang sama.",
+      "Garis biru di kiri kini muncul di setiap pengiriman yang dibuka, bukan hanya yang pertama.",
+    ],
+  },
+  {
     at: "2026-12-08T10:30:00Z",
     title: "On the way: tampilan baris yang dibuka lebih rapi",
     details: [
