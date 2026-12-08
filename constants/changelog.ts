@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T10:30:00Z",
+    title: "On the way: tampilan baris yang dibuka lebih rapi",
+    details: [
+      "Baris yang dibuka kini satu panel utuh dengan garis biru di kiri — tidak ada lagi sorotan terang yang hanya menutupi separuh baris saat kursor lewat.",
+      "Kotak PO tanpa garis tepi tebal; nomor PO dan tombol di atas, garis tipis, lalu daftar barang. Jarak antar bagian dirapikan.",
+      "Pengiriman dengan satu PO menaruh tombol langkah berikut (mis. \"Dimuat hari ini\") di kotak PO itu, di samping Ubah dan Riwayat.",
+    ],
+  },
+  {
     at: "2026-12-08T10:00:00Z",
     title: "On the way: tombol lebih kecil di HP, layar desktop terisi",
     details: [

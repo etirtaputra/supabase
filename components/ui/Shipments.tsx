@@ -311,7 +311,7 @@ export function ShipmentTracker({ s, kit, showPo = false, inBoard = false, group
   // three tight blocks on a phone. It was five stacked rows with a 20px
   // headline; each tracker under a deal in "On the way" took ~230px.
   return (
-    <article className={`rounded-lg border px-3 space-y-1.5 ${inBoard ? 'h-full' : ''} ${inBoard ? 'py-1.5' : 'py-2'} ${worst === 'bad' && !inBoard ? 'border-red-500/40 bg-red-500/[0.04]' : inBoard ? 'border-slate-800 bg-slate-900/30' : 'border-slate-700/60 bg-slate-900/40'}`}>
+    <article className={`rounded-lg border space-y-1.5 ${inBoard ? 'h-full px-3 pt-2 pb-2.5' : 'px-3 py-2'} ${worst === 'bad' && !inBoard ? 'border-red-500/40 bg-red-500/[0.04]' : inBoard ? 'border-transparent bg-slate-800/45' : 'border-slate-700/60 bg-slate-900/40'}`}>
       <div className={`${inBoard ? 'flex flex-row flex-wrap items-center gap-x-3' : 'flex flex-col lg:flex-row lg:items-center gap-x-5'} gap-y-2`}>
         {inBoard && (
           <p className="flex items-center gap-2 min-w-0">
@@ -389,9 +389,9 @@ export function ShipmentTracker({ s, kit, showPo = false, inBoard = false, group
 
       {/* What is in this PO — the goods on the water, by PO (owner, 2026-12-08). */}
       {inBoard && items && items.length > 0 && (
-        <ul className="text-[11.5px] pb-0.5">
+        <ul className="text-[12px] border-t border-slate-700/40 pt-1.5">
           {items.map((l, i) => (
-            <li key={i} className="flex items-baseline gap-2 min-w-0 py-px">
+            <li key={i} className="flex items-baseline gap-2 min-w-0 py-[2px]">
               <span className="tabular-nums text-slate-400 w-12 flex-shrink-0 text-right">{l.qty ? `${l.qty.toLocaleString('id-ID')} ×` : ''}</span>
               <span className="text-slate-200 min-w-0 break-words">{l.name}</span>
             </li>
@@ -793,7 +793,8 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
   // One container, one move: when every PO in it waits for the same step
   // ("Departed today"), one button records it on all of them.
   const nexts = kit.canEdit ? r.items.map((it) => nextStep(it.s, kit.today, it.receivedOn ?? null)) : [];
-  const shared = nexts.length > 0 && nexts.every((n) => n && !n.receive && n.setToday && n.setToday === nexts[0]!.setToday) ? nexts[0] : null;
+  // A row of ONE PO keeps the button in its own panel, beside Edit / History.
+  const shared = nexts.length > 1 && nexts.every((n) => n && !n.receive && n.setToday && n.setToday === nexts[0]!.setToday) ? nexts[0] : null;
   // Warnings every PO in the row carries are said once, above the PO lines.
   const perPo = r.items.map((it) => alerts(it.s, { today: kit.today, events: kit.eventsOf(it.s.shipment_id), poReceivedOn: it.receivedOn ?? null, pibPaid: kit.pibPaid.has(it.s.po_id) }));
   const sharedKeys = new Set(perPo[0]?.map(alertKey).filter((k) => perPo.every((l) => l.some((a) => alertKey(a) === k))) ?? []);
@@ -812,13 +813,13 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
     r.containers.length === 1 ? r.containers[0] : r.containers.length > 1 ? tf('{n} container(s)', { n: r.containers.length }) : null,
   ].filter(Boolean).join(' · ');
   return (
-    <div className={open ? 'bg-white/[0.02]' : ''}>
+    <div className={`border-l-2 ${open ? 'border-sky-400/70 bg-slate-800/25' : 'border-transparent'}`}>
       <div role="button" tabIndex={0} aria-expanded={open}
         onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onToggle(); }}
         onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onToggle(); } }}
-        className="flex flex-col lg:flex-row lg:items-center gap-x-6 gap-y-2.5 px-3 py-3 cursor-pointer hover:bg-white/[0.03] transition-colors">
+        className={`flex flex-col lg:flex-row lg:items-center gap-x-6 gap-y-2.5 pl-2.5 pr-3 py-3 cursor-pointer transition-colors group/row ${open ? '' : 'hover:bg-slate-800/25'}`}>
         <div className="min-w-0 lg:w-[400px] xl:w-[460px] 2xl:w-[500px] lg:flex-shrink-0 flex gap-2">
-          <svg className={`mt-1 w-3 h-3 text-slate-500 flex-shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+          <svg className={`mt-1 w-3 h-3 flex-shrink-0 transition-transform ${open ? 'rotate-90 text-sky-300' : 'text-slate-500 group-hover/row:text-slate-300'}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
           <div className="min-w-0 space-y-1">
             {/* WHICH POs — the key the team reads the board by ("PIO-2026016 +
                 PIO-2026019"), each opening its deal in a new tab. */}
@@ -858,9 +859,9 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
         </div>
       </div>
       {open && (
-        <div className="px-3 pb-3 sm:pl-8 space-y-1.5 lg:max-w-[1064px] xl:max-w-[1284px] 2xl:max-w-[1484px]">
+        <div className="pl-2.5 pr-3 pb-3.5 sm:pl-[30px] space-y-2 lg:max-w-[1064px] xl:max-w-[1284px] 2xl:max-w-[1484px]">
           {sharedList.length > 0 && (
-            <ul className="space-y-0.5 text-[11.5px] px-1 py-0.5">
+            <ul className="space-y-0.5 text-[11.5px] -mt-1">
               {sharedList.map((a, i) => (
                 <li key={i} className={a.level === 'bad' ? 'text-red-300' : a.level === 'warn' ? 'text-amber-300/90' : 'text-sky-300/90'}>
                   {a.level === 'info' ? 'ℹ' : '⚠'} {kit.say(a)}
@@ -872,19 +873,19 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
               too empty"), one under the other on a phone; each lists its goods
               downwards. The one move for the whole container closes the row at
               the bottom right — beside the last PO when there is room. */}
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5 items-stretch">
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-2 items-stretch">
             {r.items.map((it) => (
               <ShipmentTracker key={it.s.shipment_id} s={it.s} kit={kit} inBoard groupNext={!!shared} sharedAlerts={sharedKeys} groupStage={r.stage} items={itemsOf?.(it.s.po_id)} />
             ))}
-            {shared && (
-              <div className={`flex justify-end items-end pt-0.5 ${r.items.length % 2 === 0 ? 'lg:col-span-2' : ''}`}>
-                <button type="button" disabled={busy} onClick={() => void moveAll()}
-                  className={`${BAR_BTN} px-3 ${BAR_BTN_ON} disabled:opacity-50`}>
-                  ✓ {r.items.length > 1 ? tf('{label} · {n} POs', { label: t(shared.label), n: r.items.length }) : t(shared.label)}
-                </button>
-              </div>
-            )}
           </div>
+          {shared && (
+            <div className="flex justify-end">
+              <button type="button" disabled={busy} onClick={() => void moveAll()}
+                className={`${BAR_BTN} px-3 ${BAR_BTN_ON} disabled:opacity-50`}>
+                ✓ {r.items.length > 1 ? tf('{label} · {n} POs', { label: t(shared.label), n: r.items.length }) : t(shared.label)}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
