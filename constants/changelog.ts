@@ -20,6 +20,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T07:50:00Z",
+    title: "Perbaikan: Deal Lookup tidak bisa dibuka (Application error)",
+    details: [
+      "Filter \"Menunggu …\" yang baru salah membaca PO yang semua langkahnya sudah selesai, sehingga halaman Deal Lookup gagal dimuat. Sudah diperbaiki dan diuji dengan data asli.",
+    ],
+  },
+  {
     at: "2026-12-08T07:40:00Z",
     title: "On the way: satu baris per kapal, dengan PO yang ikut di dalamnya",
     details: [

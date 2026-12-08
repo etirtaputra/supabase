@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
-import { journeyOf, quoteJourney, progressOf, laggard, type JourneyPo } from './dealJourney.ts';
+import { journeyOf, quoteJourney, progressOf, laggard, nextStepId, type JourneyPo } from './dealJourney.ts';
 import type { Shipment } from './shipments.ts';
 import type { POCost } from '../types/database.ts';
 
@@ -95,6 +95,10 @@ test('received settles the papers — never the customs money (the Progress boar
   const paidPib = journeyOf(p, [pay('balance_payment', 100_000), pay('local_import_duty', 5_000)], [], TODAY);
   assert.equal(st(paidPib, 'pib').state, 'done');
   assert.equal(paidPib.current, -1, 'nothing left to do');
+  // A finished journey waits for nothing — and must not be read as steps[-1].
+  assert.equal(nextStepId(paidPib), null);
+  assert.equal(nextStepId(j), 'pib');
+  assert.equal(nextStepId(null), null);
 });
 
 test('the next step is the one past the furthest reached — a missing PI number does not hold a paid order back', () => {

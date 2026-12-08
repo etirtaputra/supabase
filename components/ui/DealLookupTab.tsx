@@ -43,7 +43,7 @@ import { groupByVendor, NO_VENDOR } from '@/lib/dealVendors';
 import { inGroup, menuFor, stateIds, type LifecycleId } from '@/lib/lifecycles';
 import { useShipmentKit, leadShipment, ShipmentLine, ShipmentBoard, PoShipments, BlShipmentForm, MOVING } from './Shipments';
 import { stageOf, poReceivedOn, type Shipment } from '@/lib/shipments';
-import { journeyOf, quoteJourney, laggard, STEP_LABEL, type Journey, type JourneyPo, type TickField, type StepId } from '@/lib/dealJourney';
+import { journeyOf, quoteJourney, laggard, nextStepId, STEP_LABEL, type Journey, type JourneyPo, type TickField, type StepId } from '@/lib/dealJourney';
 import { JourneyBar, JourneyStepper } from './DealJourney';
 import { milestonesReached, nextAction } from '@/lib/poProgress';
 
@@ -971,8 +971,7 @@ export default function DealLookupTab({
   // the PIB". The same question, asked of the journey strip: the step each
   // deal is waiting for is its journey's `current` (the slowest live PO's).
   const nextStepOf = useCallback((g: DealGroup): StepId | null => {
-    const j = journeyOfDeal(g);
-    return j && j.current < j.steps.length ? j.steps[j.current].id : null;
+    return nextStepId(journeyOfDeal(g));
   }, [journeyOfDeal]);
   const stepCounts = useMemo(() => {
     const m = new Map<StepId, number>();

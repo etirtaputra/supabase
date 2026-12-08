@@ -86,6 +86,17 @@ export interface Journey {
   kind: 'import' | 'domestic' | 'quote';
 }
 
+/**
+ * The step a journey is waiting for, or null when nothing is left. `current`
+ * is −1 once every step is behind us — read it through here, never as
+ * `steps[current]` (2026-12-08: the "Waiting for …" filter did, and every
+ * finished PO took Deal Lookup down in production).
+ */
+export function nextStepId(j: Journey | null | undefined): StepId | null {
+  if (!j || j.current < 0) return null;
+  return j.steps[j.current]?.id ?? null;
+}
+
 export const STEP_LABEL: Record<StepId, string> = {
   pi: 'PI received', po: 'PO sent', dp: 'DP paid', loaded: 'Loaded', balance: 'Balance paid',
   docs: 'Documents', hard_copy: 'Hard copy', departed: 'Departed',
