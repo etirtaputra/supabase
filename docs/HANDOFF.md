@@ -157,7 +157,7 @@ page, and it is how the team learns anything changed.)
   amber icon's tooltip.
 - **Rig:** normal; `writeText` forced to reject (every button still copies,
   via the textarea); both refused (amber + the prompt with the number).
-  **Unverified on a real iPhone** — the owner's re-test is the check.
+  **Confirmed on the owner's iPhone (Brave), 2026-12-08: "Ok now works".**
 
 ### 2026-12-08 (later still) — Deal Lookup: card-view copy buttons
 
