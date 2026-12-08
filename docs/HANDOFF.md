@@ -187,6 +187,10 @@ page, and it is how the team learns anything changed.)
   `lib/progressExport`, `GET /api/agent/purchasing/progress` — MIRA's daily
   check and the Basecamp sync read them, not the screen. Schema pack v17
   (screen wording only).
+- **Shipped:** `bc93408`. Drive (ICAPROC AI AGENTS): schema v17
+  `1nOch384-eO2pSz75vseQlhSAU-uCHXZJ` (10-PACKS), INDEX
+  `1xqegQ6uD55BigTQX_l_UMmrkiIgKBp5J` (00-READ-FIRST); schema v16 and the old
+  INDEX trashed. MIRA + MANDA briefs written in the thread.
 
 ### 2026-12-08 (evening) — The shipment tracker, compact
 
