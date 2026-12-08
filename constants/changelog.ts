@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T09:20:00Z",
+    title: "On the way: nomor PO jadi judul, siap di-screenshot",
+    details: [
+      "Setiap baris kini dibuka dengan nomor PO/PI yang ikut di dalamnya (mis. \"PIO-2026016 + PIO-2026019\"), besar dan tebal; kapan tiba ditulis lebih kecil di bawahnya.",
+      "Garis waktu memakai istilah forwarder: Dimuat · ETD · ETA · Rilis (menjadi Berangkat / Tiba setelah terjadi).",
+      "Nilai PO (Dipesan / Lunas / Sisa) tidak ditampilkan lagi di On the way.",
+      "Tombol langkah berikut (mis. \"Berangkat hari ini · 2 PO\") pindah ke pojok kanan bawah, setelah daftar barang.",
+    ],
+  },
+  {
     at: "2026-12-08T08:50:00Z",
     title: "On the way: buka baris untuk melihat barang di tiap PO",
     details: [

@@ -3414,7 +3414,9 @@ export default function DealLookupTab({
                 the rows ON SCREEN, so they re-read themselves as you filter —
                 which is what made the separate page unnecessary. Not buttons:
                 nothing to click, so nothing that looks clickable. */}
-            {money.ordered > 0 && (
+            {/* On the way is about WHEN, not money (owner, 2026-12-08: "no need to show
+                value of PO in shipment tracker"). */}
+            {money.ordered > 0 && !shipping && (
               <div className={`${BAR_BTN} w-full sm:w-auto sm:ml-auto gap-3 px-3 max-w-full overflow-x-auto bg-slate-800/60 border-slate-700/60 cursor-default whitespace-nowrap`}
                 title="Across the deals currently shown. Paid is ordered minus outstanding.">
                 <span className="text-slate-500">{t('Ordered')} <span className="text-slate-200 font-semibold tabular-nums">{fmtIdr(money.ordered)}</span></span>

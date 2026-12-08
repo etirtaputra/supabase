@@ -739,7 +739,15 @@ export function ShipmentBoard({ shipments, kit, itemsOf }: { shipments: Shipment
   );
 }
 
-/** Loaded ● ── Departed ○ ── Arrived ○ ── Released ○ — filled = happened, hollow = planned. */
+/**
+ * A step not reached yet is named the way the forwarder's update names it —
+ * ETD, ETA — and becomes Departed / Arrived once it happened (owner's summary
+ * on WhatsApp, 2026-12-08: "Loaded · ETD · ETA").
+ */
+const boardStepLabel = (id: StageId, reached: boolean): string =>
+  !reached && id === 'departed' ? 'ETD' : !reached && id === 'arrived' ? 'ETA' : STEP_LABEL[id];
+
+/** Loaded ● ── ETD ○ ── ETA ○ ── Released ○ — filled = happened, hollow = planned. */
 function BoardTimeline({ r, today }: { r: Consolidation; today: string }) {
   const { t } = useT();
   const steps = boardSteps(r);
@@ -763,7 +771,7 @@ function BoardTimeline({ r, today }: { r: Consolidation; today: string }) {
                 </span>
               )}
             </div>
-            <span className={`mt-1 text-[10px] sm:text-[10.5px] leading-tight pr-1 ${st.reached ? 'text-slate-200' : 'text-slate-500'}`}>{t(STEP_LABEL[st.id])}</span>
+            <span className={`mt-1 text-[10px] sm:text-[10.5px] leading-tight pr-1 ${st.reached ? 'text-slate-200' : 'text-slate-500'}`}>{t(boardStepLabel(st.id, st.reached))}</span>
             <span className={`text-[10px] sm:text-[10.5px] leading-tight tabular-nums pr-1 ${st.date?.actual ? 'text-slate-300' : 'text-slate-500 italic'}`}
               title={st.date ? `${st.date.actual ? t('Happened') : t('Planned')}${st.date.mixed ? ` · ${t('POs differ — earliest shown')}` : ''}` : undefined}>
               {st.date ? <>{fmtDate(st.date.date)}{st.date.mixed && <span className="not-italic text-amber-300/80"> *</span>}</> : '—'}
@@ -811,29 +819,35 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
         <div className="min-w-0 lg:w-[52%] lg:flex-shrink-0 flex gap-2">
           <svg className={`mt-1 w-3 h-3 text-slate-500 flex-shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
           <div className="min-w-0 space-y-1">
-            {/* When it arrives — the question the board is opened with */}
-            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
-              <span className={`text-[14px] font-semibold leading-snug ${TONE_TEXT[head.tone]}`}>{kit.say(head.main)}</span>
-              {head.sub && <span className={`text-[11.5px] ${TONE_SUB[head.tone]}`}>{kit.say(head.sub)}</span>}
+            {/* WHICH POs — the key the team reads the board by ("PIO-2026016 +
+                PIO-2026019"), each opening its deal in a new tab. */}
+            <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
+              {r.items.map((it, i) => (
+                <span key={it.s.shipment_id} className="inline-flex items-baseline gap-1.5">
+                  {i > 0 && <span className="text-slate-500 text-[13px]" aria-hidden>+</span>}
+                  <a href={dealHref(it.s.po_id, it.poNumber)} target="_blank" rel="noopener"
+                    title={`${t('Open the deal in a new tab')} — ${it.poNumber}`}
+                    className="text-[15px] font-bold font-mono tracking-tight text-white hover:text-sky-200 hover:underline underline-offset-2">
+                    {it.poNumber}<span className="ml-0.5 text-[11px] font-sans text-slate-500" aria-hidden>↗</span>
+                  </a>
+                </span>
+              ))}
+              {r.why !== 'single' && <span className={`ml-1 text-[10.5px] ${r.why === 'loaded' ? 'text-amber-300/80' : 'text-slate-500'}`}>{t(WHY_LABEL[r.why])}</span>}
               {worst && <span className="text-red-300 text-[11px]" title={t('Needs attention — open the deal')}>⚠</span>}
             </p>
-            {/* What it travels on, and what travels in it */}
-            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] min-w-0">
+            {/* When it arrives, and where it is now — smaller, under the POs */}
+            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5 text-[12px]">
+              <span className={`font-medium ${TONE_TEXT[head.tone]}`}>{kit.say(head.main)}</span>
+              {head.sub && <span className={`text-[11.5px] ${TONE_SUB[head.tone]}`}>{kit.say(head.sub)}</span>}
+            </p>
+            {/* What it travels on */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] min-w-0">
               <span aria-hidden>{MODE_ICON[r.mode]}</span>
               {r.vessel
-                ? <span className="text-slate-300">{r.vessel}{r.voyage && <span className="text-slate-500"> · {r.voyage}</span>}</span>
+                ? <span className="text-slate-400">{r.vessel}{r.voyage && <span className="text-slate-500"> · {r.voyage}</span>}</span>
                 : <span className="text-slate-500 italic">{t('No vessel yet')}</span>}
               {vf && <a href={vf} target="_blank" rel="noopener" className="text-sky-300 hover:text-sky-200" title={t('Track on VesselFinder')}>↗</a>}
               {where && <span className="text-slate-500 text-[10.5px]" title={r.containers.join(', ')}>{where}</span>}
-              <span className="text-slate-600" aria-hidden>·</span>
-              {r.items.map((it) => (
-                <a key={it.s.shipment_id} href={dealHref(it.s.po_id, it.poNumber)} target="_blank" rel="noopener"
-                  title={`${t('Open the deal in a new tab')} — ${it.poNumber}`}
-                  className="px-1.5 py-0.5 rounded border border-slate-700 bg-slate-800/70 text-[11px] font-mono text-slate-200 hover:border-sky-500/50 hover:text-sky-200 transition-colors">
-                  {it.poNumber} <span className="text-slate-500" aria-hidden>↗</span>
-                </a>
-              ))}
-              {r.why !== 'single' && <span className={`text-[10.5px] ${r.why === 'loaded' ? 'text-amber-300/80' : 'text-slate-500'}`}>{t(WHY_LABEL[r.why])}</span>}
             </div>
           </div>
         </div>
@@ -843,28 +857,28 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
       </div>
       {open && (
         <div className="px-3 pb-3 sm:pl-8 space-y-1.5">
-          {(sharedList.length > 0 || shared) && (
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 py-1">
-              {sharedList.length > 0 && (
-                <ul className="space-y-0.5 text-[11.5px] min-w-0 flex-1">
-                  {sharedList.map((a, i) => (
-                    <li key={i} className={a.level === 'bad' ? 'text-red-300' : a.level === 'warn' ? 'text-amber-300/90' : 'text-sky-300/90'}>
-                      {a.level === 'info' ? 'ℹ' : '⚠'} {kit.say(a)}
-                    </li>
-                  ))}
-                </ul>
-              )}
-              {shared && (
-                <button type="button" disabled={busy} onClick={() => void moveAll()}
-                  className={`${BAR_BTN} px-3 ${BAR_BTN_ON} ml-auto disabled:opacity-50`}>
-                  ✓ {r.items.length > 1 ? tf('{label} · {n} POs', { label: t(shared.label), n: r.items.length }) : t(shared.label)}
-                </button>
-              )}
-            </div>
+          {sharedList.length > 0 && (
+            <ul className="space-y-0.5 text-[11.5px] px-1 py-0.5">
+              {sharedList.map((a, i) => (
+                <li key={i} className={a.level === 'bad' ? 'text-red-300' : a.level === 'warn' ? 'text-amber-300/90' : 'text-sky-300/90'}>
+                  {a.level === 'info' ? 'ℹ' : '⚠'} {kit.say(a)}
+                </li>
+              ))}
+            </ul>
           )}
           {r.items.map((it) => (
             <ShipmentTracker key={it.s.shipment_id} s={it.s} kit={kit} inBoard groupNext={!!shared} sharedAlerts={sharedKeys} groupStage={r.stage} items={itemsOf?.(it.s.po_id)} />
           ))}
+          {/* The one move for the whole container closes the row, bottom right
+              (owner: it sat between the shipment and its POs). */}
+          {shared && (
+            <div className="flex justify-end pt-0.5">
+              <button type="button" disabled={busy} onClick={() => void moveAll()}
+                className={`${BAR_BTN} px-3 ${BAR_BTN_ON} disabled:opacity-50`}>
+                ✓ {r.items.length > 1 ? tf('{label} · {n} POs', { label: t(shared.label), n: r.items.length }) : t(shared.label)}
+              </button>
+            </div>
+          )}
         </div>
       )}
     </div>
