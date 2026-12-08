@@ -20,8 +20,8 @@
  * 016 → all three), so it is a union-find, not a pairwise match.
  */
 import {
-  STAGE_ORDER, departed, stageOf,
-  type Shipment, type ShipMode, type StageId,
+  STAGE_ORDER, departed, stageOf, daysBetween,
+  type Say, type Shipment, type ShipMode, type StageId,
 } from './shipments.ts';
 
 export interface BoardItem {
@@ -50,6 +50,8 @@ export interface Consolidation {
   loaded: BoardDate | null;
   etd: BoardDate | null;
   eta: BoardDate | null;
+  /** Released by customs (SPPB) — sea and air only; actual dates, never planned. */
+  cleared: BoardDate | null;
   /** The least advanced member's stage — the group is only as far as its slowest PO. */
   stage: StageId;
   why: Why;
@@ -132,6 +134,7 @@ export function consolidate(items: BoardItem[]): Consolidation[] {
         return d ? { date: d.date, actual: true } : it.s.etd ? { date: it.s.etd, actual: false } : null;
       })),
       eta: pick(members.map((it) => (it.s.ata ? { date: it.s.ata, actual: true } : it.s.eta ? { date: it.s.eta, actual: false } : null))),
+      cleared: pick(members.map((it) => (it.s.sppb_at ? { date: it.s.sppb_at, actual: true } : null))),
       stage,
       why: members.length > 1 ? why[root] : 'single',
     });
@@ -157,4 +160,98 @@ export function sortBoard(list: Consolidation[], by: BoardSort): Consolidation[]
     for (const k of order) { const x = k(a).localeCompare(k(b), undefined, { numeric: true }); if (x) return x; }
     return 0;
   });
+}
+
+export interface SupplierSection {
+  key: string;
+  name: string;
+  rows: Consolidation[];
+  pos: number;
+}
+
+/**
+ * The board's sections — one per supplier, its name said once (owner,
+ * 2026-12-08: "the layout is less intuitive" — the same truncated name on
+ * every row). Sections go by name; the rows inside keep the order they came
+ * in, so the chosen sort (soonest arrival by default) decides within a
+ * supplier. A consolidation of two suppliers is its own section.
+ */
+export function bySupplier(rows: Consolidation[]): SupplierSection[] {
+  const m = new Map<string, SupplierSection>();
+  for (const r of rows) {
+    const name = r.suppliers.join(' + ');
+    const key = name.toLowerCase() || '~';
+    const sec = m.get(key) ?? { key, name, rows: [], pos: 0 };
+    sec.rows.push(r);
+    sec.pos += r.items.length;
+    m.set(key, sec);
+  }
+  return [...m.values()].sort((a, b) => (a.key === '~' ? 1 : b.key === '~' ? -1 : a.key.localeCompare(b.key)));
+}
+
+// ── How a row reads: arrival first ───────────────────────────────────────────
+export type Tone = 'ok' | 'warn' | 'bad';
+
+const NO_CUSTOMS: ReadonlySet<ShipMode> = new Set(['courier', 'land']);
+
+/**
+ * The row's two lines (owner, 2026-12-08: make it more intuitive) — the line
+ * answers the question people open the board with, WHEN DOES IT ARRIVE, and
+ * the line under it says where it is now. Dates are the group's (earliest
+ * member's; the stage is the slowest member's).
+ */
+export function boardHeadline(c: Consolidation, today: string): { main: Say; sub: Say | null; tone: Tone } {
+  if (c.stage === 'cleared' && c.cleared) {
+    return { main: { text: 'Released by customs {date}', vars: { date: c.cleared.date } }, sub: { text: 'Waiting for delivery to the warehouse' }, tone: 'ok' };
+  }
+  if (c.stage === 'arrived' && c.eta) {
+    return {
+      main: { text: 'Arrived {date}', vars: { date: c.eta.date } },
+      sub: NO_CUSTOMS.has(c.mode) ? { text: 'Waiting for delivery to the warehouse' } : { text: 'At the port — customs clearance next' },
+      tone: 'ok',
+    };
+  }
+  let main: Say = { text: 'No ETA yet' };
+  let tone: Tone = 'ok';
+  if (c.eta) {
+    const d = daysBetween(c.eta.date, today);
+    if (d > 1) main = { text: 'Arrives {date} · in {n} days', vars: { date: c.eta.date, n: d } };
+    else if (d === 1) main = { text: 'Arrives {date} · tomorrow', vars: { date: c.eta.date } };
+    else if (d === 0) main = { text: 'Arrives {date} · today', vars: { date: c.eta.date } };
+    else { main = { text: 'Due {date} · {n} days late', vars: { date: c.eta.date, n: -d } }; tone = 'bad'; }
+  }
+  let sub: Say | null;
+  if (c.stage === 'departed' && c.etd) sub = { text: 'Departed {date}', vars: { date: c.etd.date } };
+  else if (c.etd && daysBetween(c.etd.date, today) < 0) {
+    sub = { text: 'Was to depart {date} — no departure recorded', vars: { date: c.etd.date } };
+    if (tone === 'ok') tone = 'warn';
+  } else if (c.etd) sub = { text: 'Departs {date}', vars: { date: c.etd.date } };
+  else sub = { text: 'No ETD yet' };
+  return { main, sub, tone };
+}
+
+export interface BoardStep { id: StageId; date: BoardDate | null; reached: boolean }
+
+/**
+ * The dots of the row's little timeline — loaded, departed, arrived and (sea,
+ * air) released. Booked and delivered are the ends of the board, not steps on
+ * it: a row is on the board BECAUSE it is past booked and short of delivered.
+ */
+export function boardSteps(c: Consolidation): BoardStep[] {
+  const ids: StageId[] = [
+    ...(c.mode === 'sea' || c.mode === 'air' ? (['loaded'] as StageId[]) : []),
+    'departed', 'arrived',
+    ...(NO_CUSTOMS.has(c.mode) ? [] : (['cleared'] as StageId[])),
+  ];
+  const at = STAGE_ORDER.indexOf(c.stage);
+  const dateOf: Record<string, BoardDate | null> = { loaded: c.loaded, departed: c.etd, arrived: c.eta, cleared: c.cleared };
+  return ids.map((id) => ({ id, date: dateOf[id] ?? null, reached: STAGE_ORDER.indexOf(id) <= at }));
+}
+
+/** How far between departure and arrival, for the line between those two dots (never 100 % before an arrival). */
+export function boardTransit(c: Consolidation, today: string): number {
+  if (c.stage !== 'departed' || !c.etd || !c.eta) return 0;
+  const span = daysBetween(c.eta.date, c.etd.date);
+  if (span <= 0) return 0.95;
+  return Math.max(0, Math.min(0.95, daysBetween(today, c.etd.date) / span));
 }

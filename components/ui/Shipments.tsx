@@ -37,7 +37,7 @@ import {
   type Shipment, type ShipmentDraft, type ShipmentEvent, type ShipmentField, type StageId, type Say, type ShipMode, type BlType, type Lane,
 } from '@/lib/shipments';
 import { SHIPMENT_AIS_TABLE, verdict, feedable, type AisReading } from '@/lib/vesselFeed';
-import { consolidate, sortBoard, type BoardDate, type BoardSort, type Consolidation, type Why } from '@/lib/shipmentBoard';
+import { consolidate, sortBoard, bySupplier, boardHeadline, boardSteps, boardTransit, type BoardSort, type Consolidation, type Tone, type Why } from '@/lib/shipmentBoard';
 
 const STAGE = badgeMap('shipment');
 export const MOVING = groupSet('shipment', 'moving');
@@ -632,35 +632,26 @@ export function ShipmentForm({ draft, poChoices, suggested, supplierName, onSave
 // ── On the way: one row per consolidation ────────────────────────────────────
 /**
  * The board (owner, 2026-12-08: "shows the vessel and the PO it is grouped
- * together with? and arranged by supplier, Loaded, ETD, ETA"). Which shipments
- * travel together is decided in lib/shipmentBoard.ts; a row opens to the
- * trackers of its POs, and a PO chip opens that PO's deal.
+ * together with? and arranged by supplier, Loaded, ETD, ETA" — then: "the
+ * layout is less intuitive"). Each supplier once, as a heading; under it one
+ * row per container / BL / vessel, which reads top to bottom: WHEN IT ARRIVES
+ * (bold), where it is now, what travels in it — and a small timeline
+ * (loaded · departed · arrived · released) where three loose date columns and
+ * a stage chip used to be. Which shipments travel together, the sentences and
+ * the dots are decided in lib/shipmentBoard.ts. A row opens the trackers of
+ * its POs; a PO chip opens that PO's deal.
  */
 const WHY_LABEL: Record<Why, string> = {
   bl: 'Same BL', container: 'Same container', vessel: 'Same vessel', loaded: 'Loaded the same day — not confirmed', single: '',
 };
-const BOARD_COLS = 'lg:grid lg:grid-cols-[minmax(0,1fr)_minmax(0,1.45fr)_minmax(0,1.35fr)_5.25rem_5.25rem_5.25rem_5.75rem] lg:gap-x-3 lg:items-center';
-
-function BoardDay({ d, label }: { d: BoardDate | null; label: string }) {
-  const { t } = useT();
-  return (
-    <span className="flex flex-col lg:block min-w-0">
-      <span className="lg:hidden text-[9.5px] uppercase tracking-wider text-slate-500">{t(label)}</span>
-      {d ? (
-        <span className={`text-[11.5px] tabular-nums whitespace-nowrap ${d.actual ? 'text-slate-200' : 'text-slate-400 italic'}`}
-          title={`${d.actual ? t('Happened') : t('Planned')}${d.mixed ? ` · ${t('POs differ — earliest shown')}` : ''}`}>
-          {fmtDate(d.date)}{d.mixed && <span className="not-italic text-amber-300/80"> *</span>}
-        </span>
-      ) : <span className="text-[11.5px] text-slate-600">—</span>}
-    </span>
-  );
-}
+const TONE_TEXT: Record<Tone, string> = { ok: 'text-slate-100', warn: 'text-slate-100', bad: 'text-red-300' };
+const TONE_SUB: Record<Tone, string> = { ok: 'text-slate-400', warn: 'text-amber-300', bad: 'text-slate-400' };
 
 export function ShipmentBoard({ shipments, kit, onOpenDeal }: { shipments: Shipment[]; kit: ShipmentKit; onOpenDeal?: (poNumber: string) => void }) {
   const { t, tf } = useT();
-  const [sort, setSort] = useState<BoardSort>('supplier');
+  const [sort, setSort] = useState<BoardSort>('eta');
   const [open, setOpen] = useState<Set<string>>(new Set());
-  const rows = useMemo(() => sortBoard(consolidate(shipments.map((s) => {
+  const sections = useMemo(() => bySupplier(sortBoard(consolidate(shipments.map((s) => {
     const po = kit.poById.get(s.po_id);
     const supplierId = po?.supplier_id != null ? String(po.supplier_id) : null;
     return {
@@ -668,87 +659,119 @@ export function ShipmentBoard({ shipments, kit, onOpenDeal }: { shipments: Shipm
       supplierName: (supplierId && kit.supplierName.get(supplierId)) || '',
       receivedOn: receivedOn(s, po),
     };
-  })), sort), [shipments, kit.poById, kit.supplierName, sort]);
+  })), sort)), [shipments, kit.poById, kit.supplierName, sort]);
   const toggle = (k: string) => setOpen((p) => { const n = new Set(p); if (n.has(k)) n.delete(k); else n.add(k); return n; });
-  const pos = rows.reduce((n, r) => n + r.items.length, 0);
-  const SORTS: Array<[BoardSort, string]> = [['supplier', 'Supplier'], ['loaded', 'Loaded'], ['etd', 'ETD'], ['eta', 'ETA']];
-  const head = (by: BoardSort | null, label: string, cls = '') => by ? (
-    <button type="button" onClick={() => setSort(by)} aria-pressed={sort === by}
-      className={`text-left ${cls} ${sort === by ? 'text-sky-300' : 'hover:text-slate-300'}`}>{t(label)}{sort === by ? ' ↓' : ''}</button>
-  ) : <span className={cls}>{t(label)}</span>;
+  const SORTS: Array<[BoardSort, string]> = [['eta', 'Arrival'], ['etd', 'Departure'], ['loaded', 'Loaded']];
 
   return (
-    <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2 text-[11px] text-slate-500">
-        <span>{tf('{n} shipment(s) · {m} PO(s)', { n: rows.length, m: pos })}</span>
-        <span className="lg:hidden ml-auto flex items-center gap-1.5">
-          {SORTS.map(([k, l]) => (
-            <button key={k} type="button" onClick={() => setSort(k)} aria-pressed={sort === k}
-              className={`${BAR_BTN} px-2.5 ${sort === k ? BAR_BTN_ON : BAR_BTN_OFF}`}>{t(l)}</button>
-          ))}
-        </span>
+    <div className="space-y-3">
+      <div className="flex flex-wrap items-center gap-2">
+        <span className="text-[11px] text-slate-500">{t('Soonest first')}</span>
+        {SORTS.map(([k, l]) => (
+          <button key={k} type="button" onClick={() => setSort(k)} aria-pressed={sort === k}
+            className={`${BAR_BTN} px-3 ${sort === k ? BAR_BTN_ON : BAR_BTN_OFF}`}>{t(l)}</button>
+        ))}
       </div>
-      <div className="rounded-xl border border-slate-800/80 bg-slate-900/30 divide-y divide-slate-800/80">
-        <div className={`hidden ${BOARD_COLS} px-3 py-2 text-[11px] font-semibold text-slate-500`}>
-          {head('supplier', 'Supplier')}
-          {head(null, 'Vessel · BL')}
-          {head(null, 'POs')}
-          {head('loaded', 'Loaded')}
-          {head('etd', 'ETD')}
-          {head('eta', 'ETA')}
-          {head(null, 'Stage')}
-        </div>
-        {rows.map((r) => <BoardRow key={r.key} r={r} kit={kit} open={open.has(r.key)} onToggle={() => toggle(r.key)} onOpenDeal={onOpenDeal} />)}
-      </div>
+      {sections.map((sec) => (
+        <section key={sec.key} className="rounded-xl border border-slate-800/80 bg-slate-900/30">
+          <header className="flex flex-wrap items-baseline gap-x-3 gap-y-0.5 px-3 py-2.5 border-b border-slate-800/80">
+            <h3 className="text-[13px] font-bold text-white">{sec.name || t('No vendor')}</h3>
+            <span className="text-[11px] text-slate-500 tabular-nums">
+              {tf('{n} shipment(s) · {m} PO(s)', { n: sec.rows.length, m: sec.pos })}
+            </span>
+          </header>
+          <div className="divide-y divide-slate-800/80">
+            {sec.rows.map((r) => <BoardRow key={r.key} r={r} kit={kit} open={open.has(r.key)} onToggle={() => toggle(r.key)} onOpenDeal={onOpenDeal} />)}
+          </div>
+        </section>
+      ))}
     </div>
+  );
+}
+
+/** Loaded ● ── Departed ○ ── Arrived ○ ── Released ○ — filled = happened, hollow = planned. */
+function BoardTimeline({ r, today }: { r: Consolidation; today: string }) {
+  const { t } = useT();
+  const steps = boardSteps(r);
+  const transit = boardTransit(r, today);
+  const lastReached = steps.reduce((n, s, i) => (s.reached ? i : n), -1);
+  return (
+    <ol className="flex items-start w-full" aria-label={t('Shipment progress')}>
+      {steps.map((st, i) => {
+        const last = i === steps.length - 1;
+        const fill = i < lastReached ? 1 : i === lastReached && st.id === 'departed' ? transit : 0;
+        const here = i === lastReached && !last;
+        return (
+          <li key={st.id} className={`flex flex-col min-w-0 ${last ? '' : 'flex-1'}`}>
+            <div className="flex items-center">
+              <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 border-2 ${st.reached
+                ? (here ? 'bg-sky-400 border-sky-400 ring-[3px] ring-sky-400/20' : 'bg-emerald-400 border-emerald-400')
+                : 'bg-transparent border-slate-600'}`} />
+              {!last && (
+                <span className="flex-1 h-0.5 mx-1 rounded-full bg-slate-700 overflow-hidden">
+                  <span className={`block h-full rounded-full ${fill >= 1 ? 'bg-emerald-400' : 'bg-sky-400'}`} style={{ width: `${Math.round(fill * 100)}%` }} />
+                </span>
+              )}
+            </div>
+            <span className={`mt-1 text-[10px] sm:text-[10.5px] leading-tight pr-1 ${st.reached ? 'text-slate-200' : 'text-slate-500'}`}>{t(STEP_LABEL[st.id])}</span>
+            <span className={`text-[10px] sm:text-[10.5px] leading-tight tabular-nums pr-1 ${st.date?.actual ? 'text-slate-300' : 'text-slate-500 italic'}`}
+              title={st.date ? `${st.date.actual ? t('Happened') : t('Planned')}${st.date.mixed ? ` · ${t('POs differ — earliest shown')}` : ''}` : undefined}>
+              {st.date ? <>{fmtDate(st.date.date)}{st.date.mixed && <span className="not-italic text-amber-300/80"> *</span>}</> : '—'}
+            </span>
+          </li>
+        );
+      })}
+    </ol>
   );
 }
 
 function BoardRow({ r, kit, open, onToggle, onOpenDeal }: { r: Consolidation; kit: ShipmentKit; open: boolean; onToggle: () => void; onOpenDeal?: (poNumber: string) => void }) {
   const { t, tf } = useT();
+  const head = boardHeadline(r, kit.today);
   const worst = r.items.some((it) => alerts(it.s, { today: kit.today, events: kit.eventsOf(it.s.shipment_id), poReceivedOn: it.receivedOn ?? null, pibPaid: kit.pibPaid.has(it.s.po_id) })[0]?.level === 'bad');
   const vf = r.items.map((it) => vesselFinderUrl(it.s)).find(Boolean);
+  const where = [
+    r.docNumber && `${docName(r.mode)} ${r.docNumber}`,
+    r.containers.length === 1 ? r.containers[0] : r.containers.length > 1 ? tf('{n} container(s)', { n: r.containers.length }) : null,
+  ].filter(Boolean).join(' · ');
   return (
     <div className={open ? 'bg-white/[0.02]' : ''}>
       <div role="button" tabIndex={0} aria-expanded={open}
         onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onToggle(); }}
         onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onToggle(); } }}
-        className={`${BOARD_COLS} grid grid-cols-3 gap-x-3 gap-y-1.5 px-3 py-2.5 cursor-pointer hover:bg-white/[0.03] transition-colors`}>
-        {/* Supplier */}
-        <div className="col-span-3 lg:col-span-1 min-w-0 flex items-center gap-1.5">
-          <svg className={`w-3 h-3 text-slate-500 flex-shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
-          <span className="text-[12.5px] font-semibold text-slate-100 truncate" title={r.suppliers.join(', ')}>{r.suppliers.join(' + ') || t('No vendor')}</span>
-          {worst && <span className="text-red-300 text-[11px]" title={t('Needs attention — open the deal')}>⚠</span>}
-          <span className={`lg:hidden ml-auto px-1.5 py-0.5 rounded text-[9.5px] font-semibold uppercase tracking-wider leading-none flex-shrink-0 ${STAGE[r.stage]?.cls ?? ''}`}>{t(STAGE[r.stage]?.label ?? r.stage)}</span>
+        className="flex flex-col lg:flex-row lg:items-center gap-x-6 gap-y-2.5 px-3 py-3 cursor-pointer hover:bg-white/[0.03] transition-colors">
+        <div className="min-w-0 lg:w-[52%] lg:flex-shrink-0 flex gap-2">
+          <svg className={`mt-1 w-3 h-3 text-slate-500 flex-shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
+          <div className="min-w-0 space-y-1">
+            {/* When it arrives — the question the board is opened with */}
+            <p className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
+              <span className={`text-[14px] font-semibold leading-snug ${TONE_TEXT[head.tone]}`}>{kit.say(head.main)}</span>
+              {head.sub && <span className={`text-[11.5px] ${TONE_SUB[head.tone]}`}>{kit.say(head.sub)}</span>}
+              {worst && <span className="text-red-300 text-[11px]" title={t('Needs attention — open the deal')}>⚠</span>}
+            </p>
+            {/* What it travels on, and what travels in it */}
+            <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11.5px] min-w-0">
+              <span aria-hidden>{MODE_ICON[r.mode]}</span>
+              {r.vessel
+                ? <span className="text-slate-300">{r.vessel}{r.voyage && <span className="text-slate-500"> · {r.voyage}</span>}</span>
+                : <span className="text-slate-500 italic">{t('No vessel yet')}</span>}
+              {vf && <a href={vf} target="_blank" rel="noopener" className="text-sky-300 hover:text-sky-200" title={t('Track on VesselFinder')}>↗</a>}
+              {where && <span className="text-slate-500 text-[10.5px]" title={r.containers.join(', ')}>{where}</span>}
+              <span className="text-slate-600" aria-hidden>·</span>
+              {r.items.map((it) => (
+                <button key={it.s.shipment_id} type="button" onClick={() => onOpenDeal?.(it.poNumber)} disabled={!onOpenDeal}
+                  title={onOpenDeal ? `${t('Open deal')} — ${it.poNumber}` : it.poNumber}
+                  className="px-1.5 py-0.5 rounded border border-slate-700 bg-slate-800/70 text-[11px] font-mono text-slate-200 hover:border-sky-500/50 hover:text-sky-200 transition-colors">
+                  {it.poNumber}
+                </button>
+              ))}
+              {r.why !== 'single' && <span className={`text-[10.5px] ${r.why === 'loaded' ? 'text-amber-300/80' : 'text-slate-500'}`}>{t(WHY_LABEL[r.why])}</span>}
+            </div>
+          </div>
         </div>
-        {/* Vessel · BL */}
-        <div className="col-span-3 lg:col-span-1 min-w-0 text-[11.5px] leading-snug">
-          <p className="flex items-center gap-1.5 min-w-0">
-            <span aria-hidden className="flex-shrink-0">{MODE_ICON[r.mode]}</span>
-            {r.vessel
-              ? <span className="text-slate-200 truncate" title={[r.vessel, r.voyage].filter(Boolean).join(' · ')}>{r.vessel}{r.voyage && <span className="text-slate-500"> · {r.voyage}</span>}</span>
-              : <span className="text-slate-500 italic">{t('No vessel yet')}</span>}
-            {vf && <a href={vf} target="_blank" rel="noopener" className="text-sky-300 hover:text-sky-200 flex-shrink-0" title={t('Track on VesselFinder')}>↗</a>}
-          </p>
-          <p className="text-[10.5px] text-slate-500 truncate" title={r.containers.join(', ')}>
-            {[r.docNumber && `${docName(r.mode)} ${r.docNumber}`, r.containers.length === 1 ? r.containers[0] : r.containers.length > 1 ? tf('{n} container(s)', { n: r.containers.length }) : null,
-              r.why !== 'single' ? t(WHY_LABEL[r.why]) : null].filter(Boolean).join(' · ') || ' '}
-          </p>
+        <div className="flex-1 min-w-0 pl-5 lg:pl-0">
+          <BoardTimeline r={r} today={kit.today} />
         </div>
-        {/* POs travelling together */}
-        <div className="col-span-3 lg:col-span-1 min-w-0 flex flex-wrap gap-1">
-          {r.items.map((it) => (
-            <button key={it.s.shipment_id} type="button" onClick={() => onOpenDeal?.(it.poNumber)} disabled={!onOpenDeal}
-              title={onOpenDeal ? `${t('Open deal')} — ${it.poNumber}` : it.poNumber}
-              className="px-1.5 py-0.5 rounded border border-slate-700 bg-slate-800/70 text-[11px] font-mono text-slate-200 hover:border-sky-500/50 hover:text-sky-200 transition-colors">
-              {it.poNumber}
-            </button>
-          ))}
-        </div>
-        <BoardDay d={r.loaded} label="Loaded" />
-        <BoardDay d={r.etd} label="ETD" />
-        <BoardDay d={r.eta} label="ETA" />
-        <span className={`hidden lg:inline-block justify-self-start px-1.5 py-0.5 rounded text-[9.5px] font-semibold uppercase tracking-wider leading-none ${STAGE[r.stage]?.cls ?? ''}`}>{t(STAGE[r.stage]?.label ?? r.stage)}</span>
       </div>
       {open && (
         <div className="px-3 pb-3 space-y-2">

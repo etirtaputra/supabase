@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T08:20:00Z",
+    title: "On the way lebih mudah dibaca: kapan tiba dulu, lalu posisinya",
+    details: [
+      "Nama supplier ditulis sekali sebagai judul, dengan pengiriman-pengirimannya di bawahnya.",
+      "Setiap baris dimulai dengan kapan barang tiba (\"Tiba 16 Dec · 8 hari lagi\"; merah bila terlambat), lalu posisinya sekarang (berangkat kapan, atau seharusnya sudah berangkat).",
+      "Tiga kolom tanggal dan label tahap diganti satu garis waktu kecil: Dimuat · Berangkat · Tiba · Rilis — titik penuh = sudah terjadi, titik kosong = rencana.",
+      "Kapal, BL dan nomor PO yang ikut di dalamnya ada di satu baris. Urutan dalam tiap supplier: yang paling cepat tiba dulu (bisa diganti ke Keberangkatan atau Dimuat).",
+    ],
+  },
+  {
     at: "2026-12-08T07:50:00Z",
     title: "Perbaikan: Deal Lookup tidak bisa dibuka (Application error)",
     details: [
