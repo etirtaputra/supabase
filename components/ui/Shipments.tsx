@@ -388,9 +388,9 @@ export function ShipmentTracker({ s, kit, showPo = false, inBoard = false, group
 
       {/* What is in this PO — the goods on the water, by PO (owner, 2026-12-08). */}
       {inBoard && items && items.length > 0 && (
-        <ul className="lg:columns-2 gap-x-6 text-[11.5px] pb-0.5">
+        <ul className="text-[11.5px] pb-0.5">
           {items.map((l, i) => (
-            <li key={i} className="flex items-baseline gap-2 min-w-0 break-inside-avoid py-px">
+            <li key={i} className="flex items-baseline gap-2 min-w-0 py-px">
               <span className="tabular-nums text-slate-400 w-12 flex-shrink-0 text-right">{l.qty ? `${l.qty.toLocaleString('id-ID')} ×` : ''}</span>
               <span className="text-slate-200 min-w-0 break-words">{l.name}</span>
             </li>
@@ -816,7 +816,7 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
         onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onToggle(); }}
         onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onToggle(); } }}
         className="flex flex-col lg:flex-row lg:items-center gap-x-6 gap-y-2.5 px-3 py-3 cursor-pointer hover:bg-white/[0.03] transition-colors">
-        <div className="min-w-0 lg:w-[52%] lg:flex-shrink-0 flex gap-2">
+        <div className="min-w-0 lg:w-[400px] lg:flex-shrink-0 flex gap-2">
           <svg className={`mt-1 w-3 h-3 text-slate-500 flex-shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
           <div className="min-w-0 space-y-1">
             {/* WHICH POs — the key the team reads the board by ("PIO-2026016 +
@@ -851,12 +851,13 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
             </div>
           </div>
         </div>
-        <div className="flex-1 min-w-0 pl-5 lg:pl-0">
+        {/* Kept compact so the dots sit close together (owner, 2026-12-08). */}
+        <div className="flex-1 min-w-0 pl-5 lg:pl-0 lg:max-w-[440px]">
           <BoardTimeline r={r} today={kit.today} />
         </div>
       </div>
       {open && (
-        <div className="px-3 pb-3 sm:pl-8 space-y-1.5">
+        <div className="px-3 pb-3 sm:pl-8 space-y-1.5 lg:max-w-[904px]">
           {sharedList.length > 0 && (
             <ul className="space-y-0.5 text-[11.5px] px-1 py-0.5">
               {sharedList.map((a, i) => (

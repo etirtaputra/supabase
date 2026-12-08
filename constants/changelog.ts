@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T09:40:00Z",
+    title: "On the way: barang di tiap PO ditulis ke bawah",
+    details: [
+      "Barang dalam satu PO kini satu kolom, dari atas ke bawah — tidak lagi dibagi dua kolom.",
+      "Garis waktu (Dimuat · ETD · ETA · Rilis) diletakkan dekat nomor PO dan lebih ringkas, sehingga satu pengiriman muat rapi dalam satu screenshot.",
+    ],
+  },
+  {
     at: "2026-12-08T09:20:00Z",
     title: "On the way: nomor PO jadi judul, siap di-screenshot",
     details: [
