@@ -985,6 +985,11 @@ export default function DealLookupTab({
   // (owner, 2026-10-24): each supplier's deals together, newest first, and the
   // vendor with the newest deal on top. A stage chip narrows the deals inside.
   const vendorSections = useMemo(() => groupByVendor(filtered), [filtered]);
+  /** On the way, an opened row: each PO's goods, in the PO's own line order. */
+  const boardItemsOf = useCallback((poId: string) => [...(linesByPo.get(poId) ?? [])]
+    .sort((a, b) => (Number(a.sort_order ?? 1e9) - Number(b.sort_order ?? 1e9)))
+    .map((l) => ({ name: compNameById.get(String(l.component_id)) || l.supplier_description || '—', qty: Number(l.quantity) || 0 })),
+  [linesByPo, compNameById]);
   /** On the way: the moving shipments of the deals the filters leave (search, supplier, step…). */
   const movingShipments = useMemo(() => (shipping ? filtered.flatMap(shipmentsOf).filter(isMoving) : []),
     [shipping, filtered, shipmentsOf, isMoving]);
@@ -3443,8 +3448,7 @@ export default function DealLookupTab({
             /* On the way (owner, 2026-12-08): one row per vessel / BL /
                container with the POs that travel in it, by supplier → loaded
                → ETD → ETA. A PO chip opens its deal. */
-            <ShipmentBoard shipments={movingShipments} kit={shipKit}
-              onOpenDeal={(poNumber) => { setShipping(false); openDealFromInbox(poNumber); }} />
+            <ShipmentBoard shipments={movingShipments} kit={shipKit} itemsOf={boardItemsOf} />
           ) : (
             <div className="space-y-2.5">
               <div className="flex items-center gap-3 text-[11px] text-slate-500">

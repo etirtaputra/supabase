@@ -189,7 +189,33 @@ export function ShipmentLine({ s, stage, received, kit, more = 0 }: { s: Shipmen
 }
 
 // ── One shipment, as a courier page shows it ─────────────────────────────────
-export function ShipmentTracker({ s, kit, showPo = false }: { s: Shipment; kit: ShipmentKit; showPo?: boolean }) {
+/** A PO's goods, as the opened On the way row lists them under the PO. */
+export interface BoardLine { name: string; qty: number }
+
+/**
+ * The deal of one PO, in a NEW TAB (owner, 2026-12-08: "clicking on the PO
+ * will open to a new tab") — the board stays where it was. `q` narrows the list
+ * to the PO at once, `po` opens it (app/purchasing ?po=).
+ */
+export const dealHref = (poId: string, poNumber?: string | null): string =>
+  `/purchasing?tab=lookup&q=${encodeURIComponent(poNumber ?? '')}&po=${encodeURIComponent(poId)}`;
+
+/** Two warnings are the same when they say the same thing — what the board says once for a whole container. */
+const alertKey = (a: Say): string => JSON.stringify([a.text, a.vars ?? null]);
+
+/**
+ * `inBoard`: one PO's line inside an opened On the way row — the row above it
+ * already shows the ship, the dates and the timeline for the whole container,
+ * so the line keeps only the PO and its own buttons (owner, 2026-12-08: an
+ * opened row repeated all of it per PO). `groupNext`: the row's one button
+ * moves every PO on, so the line drops its own. `sharedAlerts`: warnings the
+ * row already said once.
+ */
+export function ShipmentTracker({ s, kit, showPo = false, inBoard = false, groupNext = false, sharedAlerts, groupStage, items }: {
+  s: Shipment; kit: ShipmentKit; showPo?: boolean; inBoard?: boolean; groupNext?: boolean; sharedAlerts?: Set<string>; groupStage?: StageId;
+  /** inBoard: the PO's goods, listed under its line. */
+  items?: BoardLine[];
+}) {
   const { t, tf } = useT();
   const [mode, setMode] = useState<'history' | 'edit' | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null);
@@ -207,6 +233,7 @@ export function ShipmentTracker({ s, kit, showPo = false }: { s: Shipment; kit: 
   const frac = transitFraction(s, today);
   const vf = vesselFinderUrl(s);
   const dep = departed(s);
+  const shownAl = sharedAlerts ? al.filter((a) => !sharedAlerts.has(alertKey(a))) : al;
   const worst = al[0]?.level;
   const supabase = createSupabaseClient();
 
@@ -283,8 +310,19 @@ export function ShipmentTracker({ s, kit, showPo = false }: { s: Shipment; kit: 
   // three tight blocks on a phone. It was five stacked rows with a 20px
   // headline; each tracker under a deal in "On the way" took ~230px.
   return (
-    <article className={`rounded-lg border px-3 py-2 space-y-1.5 ${worst === 'bad' ? 'border-red-500/40 bg-red-500/[0.04]' : 'border-slate-700/60 bg-slate-900/40'}`}>
-      <div className="flex flex-col lg:flex-row lg:items-center gap-x-5 gap-y-2">
+    <article className={`rounded-lg border px-3 space-y-1.5 ${inBoard ? 'py-1.5' : 'py-2'} ${worst === 'bad' && !inBoard ? 'border-red-500/40 bg-red-500/[0.04]' : inBoard ? 'border-slate-800 bg-slate-900/30' : 'border-slate-700/60 bg-slate-900/40'}`}>
+      <div className={`${inBoard ? 'flex flex-row flex-wrap items-center' : 'flex flex-col lg:flex-row lg:items-center'} gap-x-5 gap-y-2`}>
+        {inBoard && (
+          <p className="flex items-center gap-2 min-w-0">
+            <a href={dealHref(s.po_id, po?.po_number)} target="_blank" rel="noopener" title={t('Open the deal in a new tab')}
+              className="font-mono text-[12px] font-semibold text-sky-200 hover:text-sky-100 hover:underline">{po?.po_number || po?.pi_number || '—'} ↗</a>
+            {items && items.length > 0 && <span className="text-[11px] text-slate-500">{tf('{n} item(s)', { n: items.length })}</span>}
+            {groupStage && stage !== groupStage && STAGE[stage] && (
+              <span className={`px-1.5 py-0.5 rounded text-[9.5px] font-semibold uppercase tracking-wider leading-none ${STAGE[stage].cls}`}>{t(STAGE[stage].label)}</span>
+            )}
+          </p>
+        )}
+        {!inBoard && <>
         {/* What and where */}
         <div className="min-w-0 lg:w-[34%] lg:flex-shrink-0">
           <p className="flex items-start lg:items-center gap-1.5 min-w-0">
@@ -322,13 +360,14 @@ export function ShipmentTracker({ s, kit, showPo = false }: { s: Shipment; kit: 
             );
           })}
         </ol>
+        </>}
 
         {/* The next step, one tap */}
-        <div className="flex flex-wrap items-center gap-1.5 lg:flex-shrink-0 lg:justify-end">
+        <div className={`flex flex-wrap items-center gap-1.5 lg:flex-shrink-0 lg:justify-end ${inBoard ? 'ml-auto' : ''}`}>
           {next?.receive && (
             <a href={`/stock/receive?po=${encodeURIComponent(s.po_id)}`} className={`${BAR_BTN} px-3 ${BAR_BTN_ON}`}>{t(next.label)} →</a>
           )}
-          {next && !next.receive && next.setToday && (
+          {next && !next.receive && next.setToday && !groupNext && (
             <button type="button" disabled={busy === next.setToday} onClick={() => void setDate(next.setToday!, today)}
               className={`${BAR_BTN} px-3 ${BAR_BTN_ON} disabled:opacity-50`}>✓ {t(next.label)}</button>
           )}
@@ -347,9 +386,20 @@ export function ShipmentTracker({ s, kit, showPo = false }: { s: Shipment; kit: 
         </div>
       </div>
 
-      {al.length > 0 && (
+      {/* What is in this PO — the goods on the water, by PO (owner, 2026-12-08). */}
+      {inBoard && items && items.length > 0 && (
+        <ul className="lg:columns-2 gap-x-6 text-[11.5px] pb-0.5">
+          {items.map((l, i) => (
+            <li key={i} className="flex items-baseline gap-2 min-w-0 break-inside-avoid py-px">
+              <span className="tabular-nums text-slate-400 w-12 flex-shrink-0 text-right">{l.qty ? `${l.qty.toLocaleString('id-ID')} ×` : ''}</span>
+              <span className="text-slate-200 min-w-0 break-words">{l.name}</span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {shownAl.length > 0 && (
         <ul className="space-y-0.5 text-[11.5px]">
-          {al.map((a, i) => (
+          {shownAl.map((a, i) => (
             <li key={i} className={a.level === 'bad' ? 'text-red-300' : a.level === 'warn' ? 'text-amber-300/90' : 'text-sky-300/90'}>
               {a.level === 'info' ? 'ℹ' : '⚠'} {say(a)}
             </li>
@@ -647,7 +697,7 @@ const WHY_LABEL: Record<Why, string> = {
 const TONE_TEXT: Record<Tone, string> = { ok: 'text-slate-100', warn: 'text-slate-100', bad: 'text-red-300' };
 const TONE_SUB: Record<Tone, string> = { ok: 'text-slate-400', warn: 'text-amber-300', bad: 'text-slate-400' };
 
-export function ShipmentBoard({ shipments, kit, onOpenDeal }: { shipments: Shipment[]; kit: ShipmentKit; onOpenDeal?: (poNumber: string) => void }) {
+export function ShipmentBoard({ shipments, kit, itemsOf }: { shipments: Shipment[]; kit: ShipmentKit; itemsOf?: (poId: string) => BoardLine[] }) {
   const { t, tf } = useT();
   const [sort, setSort] = useState<BoardSort>('eta');
   const [open, setOpen] = useState<Set<string>>(new Set());
@@ -681,7 +731,7 @@ export function ShipmentBoard({ shipments, kit, onOpenDeal }: { shipments: Shipm
             </span>
           </header>
           <div className="divide-y divide-slate-800/80">
-            {sec.rows.map((r) => <BoardRow key={r.key} r={r} kit={kit} open={open.has(r.key)} onToggle={() => toggle(r.key)} onOpenDeal={onOpenDeal} />)}
+            {sec.rows.map((r) => <BoardRow key={r.key} r={r} kit={kit} open={open.has(r.key)} onToggle={() => toggle(r.key)} itemsOf={itemsOf} />)}
           </div>
         </section>
       ))}
@@ -725,11 +775,29 @@ function BoardTimeline({ r, today }: { r: Consolidation; today: string }) {
   );
 }
 
-function BoardRow({ r, kit, open, onToggle, onOpenDeal }: { r: Consolidation; kit: ShipmentKit; open: boolean; onToggle: () => void; onOpenDeal?: (poNumber: string) => void }) {
+function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: ShipmentKit; open: boolean; onToggle: () => void; itemsOf?: (poId: string) => BoardLine[] }) {
   const { t, tf } = useT();
   const head = boardHeadline(r, kit.today);
   const worst = r.items.some((it) => alerts(it.s, { today: kit.today, events: kit.eventsOf(it.s.shipment_id), poReceivedOn: it.receivedOn ?? null, pibPaid: kit.pibPaid.has(it.s.po_id) })[0]?.level === 'bad');
   const vf = r.items.map((it) => vesselFinderUrl(it.s)).find(Boolean);
+  const [busy, setBusy] = useState(false);
+  // One container, one move: when every PO in it waits for the same step
+  // ("Departed today"), one button records it on all of them.
+  const nexts = kit.canEdit ? r.items.map((it) => nextStep(it.s, kit.today, it.receivedOn ?? null)) : [];
+  const shared = nexts.length > 0 && nexts.every((n) => n && !n.receive && n.setToday && n.setToday === nexts[0]!.setToday) ? nexts[0] : null;
+  // Warnings every PO in the row carries are said once, above the PO lines.
+  const perPo = r.items.map((it) => alerts(it.s, { today: kit.today, events: kit.eventsOf(it.s.shipment_id), poReceivedOn: it.receivedOn ?? null, pibPaid: kit.pibPaid.has(it.s.po_id) }));
+  const sharedKeys = new Set(perPo[0]?.map(alertKey).filter((k) => perPo.every((l) => l.some((a) => alertKey(a) === k))) ?? []);
+  const sharedList = (perPo[0] ?? []).filter((a) => sharedKeys.has(alertKey(a)));
+  async function moveAll() {
+    if (!shared?.setToday) return;
+    setBusy(true);
+    const { error } = await createSupabaseClient().from(SHIPMENTS_TABLE)
+      .update({ [shared.setToday]: kit.today }).in('shipment_id', r.items.map((it) => it.s.shipment_id));
+    setBusy(false);
+    if (error) kit.notify(tf('Not saved: {error}', { error: error.message }), 'error');
+    await kit.reload();
+  }
   const where = [
     r.docNumber && `${docName(r.mode)} ${r.docNumber}`,
     r.containers.length === 1 ? r.containers[0] : r.containers.length > 1 ? tf('{n} container(s)', { n: r.containers.length }) : null,
@@ -759,11 +827,11 @@ function BoardRow({ r, kit, open, onToggle, onOpenDeal }: { r: Consolidation; ki
               {where && <span className="text-slate-500 text-[10.5px]" title={r.containers.join(', ')}>{where}</span>}
               <span className="text-slate-600" aria-hidden>·</span>
               {r.items.map((it) => (
-                <button key={it.s.shipment_id} type="button" onClick={() => onOpenDeal?.(it.poNumber)} disabled={!onOpenDeal}
-                  title={onOpenDeal ? `${t('Open deal')} — ${it.poNumber}` : it.poNumber}
+                <a key={it.s.shipment_id} href={dealHref(it.s.po_id, it.poNumber)} target="_blank" rel="noopener"
+                  title={`${t('Open the deal in a new tab')} — ${it.poNumber}`}
                   className="px-1.5 py-0.5 rounded border border-slate-700 bg-slate-800/70 text-[11px] font-mono text-slate-200 hover:border-sky-500/50 hover:text-sky-200 transition-colors">
-                  {it.poNumber}
-                </button>
+                  {it.poNumber} <span className="text-slate-500" aria-hidden>↗</span>
+                </a>
               ))}
               {r.why !== 'single' && <span className={`text-[10.5px] ${r.why === 'loaded' ? 'text-amber-300/80' : 'text-slate-500'}`}>{t(WHY_LABEL[r.why])}</span>}
             </div>
@@ -774,8 +842,29 @@ function BoardRow({ r, kit, open, onToggle, onOpenDeal }: { r: Consolidation; ki
         </div>
       </div>
       {open && (
-        <div className="px-3 pb-3 space-y-2">
-          {r.items.map((it) => <ShipmentTracker key={it.s.shipment_id} s={it.s} kit={kit} showPo />)}
+        <div className="px-3 pb-3 sm:pl-8 space-y-1.5">
+          {(sharedList.length > 0 || shared) && (
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-2 px-1 py-1">
+              {sharedList.length > 0 && (
+                <ul className="space-y-0.5 text-[11.5px] min-w-0 flex-1">
+                  {sharedList.map((a, i) => (
+                    <li key={i} className={a.level === 'bad' ? 'text-red-300' : a.level === 'warn' ? 'text-amber-300/90' : 'text-sky-300/90'}>
+                      {a.level === 'info' ? 'ℹ' : '⚠'} {kit.say(a)}
+                    </li>
+                  ))}
+                </ul>
+              )}
+              {shared && (
+                <button type="button" disabled={busy} onClick={() => void moveAll()}
+                  className={`${BAR_BTN} px-3 ${BAR_BTN_ON} ml-auto disabled:opacity-50`}>
+                  ✓ {r.items.length > 1 ? tf('{label} · {n} POs', { label: t(shared.label), n: r.items.length }) : t(shared.label)}
+                </button>
+              )}
+            </div>
+          )}
+          {r.items.map((it) => (
+            <ShipmentTracker key={it.s.shipment_id} s={it.s} kit={kit} inBoard groupNext={!!shared} sharedAlerts={sharedKeys} groupStage={r.stage} items={itemsOf?.(it.s.po_id)} />
+          ))}
         </div>
       )}
     </div>

@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T08:50:00Z",
+    title: "On the way: buka baris untuk melihat barang di tiap PO",
+    details: [
+      "Saat baris pengiriman dibuka, setiap PO menampilkan daftar barangnya (jumlah × nama), dikelompokkan per PO.",
+      "Peringatan dan tombol langkah berikut yang sama untuk semua PO di satu kapal/BL kini ditampilkan sekali saja (mis. \"Berangkat hari ini · 2 PO\" mencatat semuanya sekaligus).",
+      "Klik nomor PO (di baris atau di dalamnya) membuka deal tersebut di tab baru, jadi daftar On the way tidak hilang.",
+    ],
+  },
+  {
     at: "2026-12-08T08:20:00Z",
     title: "On the way lebih mudah dibaca: kapan tiba dulu, lalu posisinya",
     details: [
