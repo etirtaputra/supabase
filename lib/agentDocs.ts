@@ -30,14 +30,14 @@ export const AGENT_DOCS: readonly AgentDoc[] = [
   {
     id: 'schema',
     title: 'ICAPROC schema map',
-    file: 'ICAPROC-SCHEMA_v15_2026-12-07.md',
+    file: 'ICAPROC-SCHEMA_v16_2026-12-08.md',
     audience: 'every agent, before its first query',
     first: true,
   },
   {
     id: 'purchasing-runbook',
     title: 'Purchasing runbook (buy side)',
-    file: 'PURCHASING-RUNBOOK_v16_2026-12-07.md',
+    file: 'PURCHASING-RUNBOOK_v17_2026-12-08.md',
     audience: 'buy-side agents: the Inbox (supplier documents in, duplicates checked), new suppliers, quotes, POs, payments, goods received, landed cost, shipments (BL, ETA, customs, delivery — §11; the ETA from the ship, §11.5)',
     first: false,
   },
@@ -79,7 +79,7 @@ export const AGENT_DOCS: readonly AgentDoc[] = [
   {
     id: 'mira-authority',
     title: 'MIRA authority table: alone, when asked, yes first, never',
-    file: 'MIRA-AUTHORITY_v7_2026-12-07.md',
+    file: 'MIRA-AUTHORITY_v8_2026-12-08.md',
     audience: 'MIRA and the owner: one page of who decides — a transcription of the purchasing runbook, the sync runbook and her boot prompt, which stay the authority',
     first: false,
   },

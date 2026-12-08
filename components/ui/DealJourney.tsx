@@ -9,8 +9,8 @@
  *                   balance segment filled as far as it is paid
  *
  * PHONES (owner: "remember that this also needs to be shown in mobile"): the
- * stepper wraps to rows of five instead of scrolling sideways, so every step
- * is on screen at once; the bar is a fixed width that fits beside the money on
+ * stepper wraps to two even rows (six and five for an import) instead of
+ * scrolling sideways, so every step is on screen at once; the bar is a fixed width that fits beside the money on
  * a 360 px screen. The ticks a person sets (CI, PL, docs checked, hard copy)
  * are one row of buttons dressed from constants/controls.ts — a 44 px target
  * on a phone, not a chip under a dot.
@@ -87,7 +87,12 @@ const TEXT: Record<StepState, string> = {
   alert: 'text-red-300', partial: 'text-amber-300', todo: 'text-slate-600',
 };
 
-function Step({ s, i, current }: { s: JourneyStep; i: number; current: number }) {
+/** Phone row width: at most five per row (six labels do not fit 390px), rows
+ *  as even as they go — 10 steps → 5 + 5, 11 → 4 + 4 + 3. */
+const PER_ROW: Record<number, string> = { 3: 'basis-1/3', 4: 'basis-1/4', 5: 'basis-1/5' };
+const perRow = (n: number): number => Math.max(3, n <= 5 ? n : Math.ceil(n / Math.ceil(n / 5)));
+
+function Step({ s, i, current, row }: { s: JourneyStep; i: number; current: number; row: number }) {
   const { t } = useT();
   const say = useSay();
   const here = i === current && s.state === 'todo';
@@ -96,11 +101,11 @@ function Step({ s, i, current }: { s: JourneyStep; i: number; current: number })
   const sub = say(s.sub);
   const prevBehind = i > 0;
   return (
-    // Phones: rows of five (basis-1/5), every step on screen. sm+: one row.
-    <div className="basis-1/5 sm:basis-0 sm:flex-1 min-w-0 px-0.5 pb-2 sm:pb-0 flex flex-col items-center relative">
+    // Phones: two even rows, every step on screen. sm+: one row.
+    <div className={`${PER_ROW[row]} sm:basis-0 sm:flex-1 min-w-0 px-0.5 pb-2 sm:pb-0 flex flex-col items-center relative`}>
       {prevBehind && (
-        // The line into this dot. Hidden where a phone row starts (5, 10…).
-        <div className={`absolute top-[9px] right-1/2 w-full h-0.5 ${i % 5 === 0 ? 'hidden sm:block' : ''} ${s.state === 'todo' && !here ? 'bg-slate-800' : 'bg-emerald-500/30'}`} />
+        // The line into this dot. Hidden where a phone row starts.
+        <div className={`absolute top-[9px] right-1/2 w-full h-0.5 ${i % row === 0 ? 'hidden sm:block' : ''} ${s.state === 'todo' && !here ? 'bg-slate-800' : 'bg-emerald-500/30'}`} />
       )}
       <div className={`relative z-10 w-[18px] h-[18px] rounded-full flex items-center justify-center text-[9px] font-bold border ${dot}`}>
         {MARK[s.state] || i + 1}
@@ -144,7 +149,7 @@ export function JourneyStepper({ j, title, ticks, onTick, busy }: {
     <div className="rounded-xl border border-slate-800/80 bg-slate-900/40 px-2 sm:px-3 pt-3 pb-2 sm:pb-3">
       {title && <p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">{title}</p>}
       <div className="flex flex-wrap items-start">
-        {j.steps.map((s, i) => <Step key={s.id} s={s} i={i} current={j.current} />)}
+        {j.steps.map((s, i) => <Step key={s.id} s={s} i={i} current={j.current} row={perRow(j.steps.length)} />)}
       </div>
       {onTick && shown.length > 0 && (
         <div className="mt-2 pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2">

@@ -3,6 +3,16 @@
 > Part of the ICAPROC agent packs — `docs/agents/INDEX.md` names the current
 > version of each. If this file is not the one the index names, it is stale.
 >
+> **v17, 2026-12-08** — a new milestone, **Loaded** (`loaded_at`): the
+> goods are in the container (sea) or with the forwarder (air) but have not
+> sailed — usually days before the BL exists. Owner, after a supplier wrote
+> *"The container loaded on Dec 5th, we will update to you about the ETD"*:
+> *"before BL received we need a milestone where the items already loaded on
+> container but not shipped yet."* §11 stage list and §11.1 table gain it.
+> Record it from the supplier's or forwarder's loading notice, or a person.
+> A departure implies it — never backfill `loaded_at` on a shipment that has
+> already sailed. Courier and land shipments have no Loaded step.
+>
 > **v16, 2026-12-07** — the morning feed is SWITCHED OFF. Owner: *"not
 > willing to pay for vesselfinder api key."* §11.5 stays written down but
 > nothing in it happens: no reading is made, `vessel_feed` is `null` on every
@@ -866,7 +876,8 @@ two), `5.6_shipment_events` (the history). Schema map §5.
 
 A shipment is a set of DATES and details. ICAPROC works out the rest from
 them, the same way on the screen and for you: the stage (lifecycle
-`shipment`: booked → departed → arrived → cleared → delivered), the courier
+`shipment`: booked → loaded (sea / air only, v17) → departed → arrived →
+cleared → delivered), the courier
 line ("Arrives 10 Dec 26 — in 5 days"), the alerts and the next step. Two
 things happen by themselves when you write:
 
@@ -888,6 +899,7 @@ date.
 | `etd`, `eta` | estimates — they move | the BL, the forwarder's or shipping line's notice, or a person's message. Each change is kept, and the screen says how far the ETA slipped |
 | `free_time_until` | the last day before demurrage | the shipping line's or forwarder's notice, or a person |
 | `bl_in_hand_at` | the day WE received the BL: the original at the office, or the shipping line's telex release confirmation | **a person only** ("BL asli sudah diterima hari ini"), or the release message itself. A BL file on Drive is NOT the BL in hand — it is usually a scan the supplier emailed |
+| `loaded_at` (v17) | loaded: in the container (sea) or with the forwarder (air), not sailed yet — usually before the BL. Sea and air only | a person, or the supplier's / forwarder's loading notice ("the container loaded on Dec 5th"). A loading date is not an ETD: record the ETD only when someone gives one |
 | `atd`, `ata` | departed, arrived (actual) | a person, or the forwarder's departure / arrival notice |
 | `do_at`, `pib_at`, `lane`, `sppb_at` | DO from the shipping line, PIB lodged, customs lane, released | a person, or the document itself (the PIB's date, the SPPB) |
 | `delivered_at` | at our warehouse | **a person only** |

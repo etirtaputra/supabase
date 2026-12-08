@@ -30,12 +30,12 @@ const st = (j: ReturnType<typeof journeyOf>, id: string) => j.steps.find((s) => 
 
 test('an import runs the whole strip; a rupiah supply skips papers, voyage and customs', () => {
   assert.deepEqual(ids(journeyOf(po(), [], [], TODAY)),
-    ['pi', 'po', 'dp', 'balance', 'docs', 'hard_copy', 'departed', 'arrived', 'pib', 'received']);
+    ['pi', 'po', 'dp', 'loaded', 'balance', 'docs', 'hard_copy', 'departed', 'arrived', 'pib', 'received']);
   assert.deepEqual(ids(journeyOf(po({ currency: 'IDR', total_value: 2_000_000 }), [], [], TODAY)),
     ['pi', 'po', 'dp', 'balance', 'received']);
   // A domestic delivery that IS tracked as a shipment shows its voyage.
   assert.deepEqual(ids(journeyOf(po({ currency: 'IDR' }), [], [ship({ mode: 'land' })], TODAY)),
-    ['pi', 'po', 'dp', 'balance', 'departed', 'arrived', 'received']);
+    ['pi', 'po', 'dp', 'balance', 'departed', 'arrived', 'received'], 'overland: no Loaded step');
 });
 
 test('the money: a DP, part of the balance, and a PO paid in one go (no DP → skipped, not stuck)', () => {
@@ -43,12 +43,12 @@ test('the money: a DP, part of the balance, and a PO paid in one go (no DP → s
   assert.equal(st(part, 'dp').state, 'done');
   assert.equal(st(part, 'balance').state, 'partial');
   assert.equal(st(part, 'balance').fill, 0.3);
-  assert.equal(part.current, 3, 'the balance is the next thing to do');
+  assert.equal(part.steps[part.current].id, 'loaded', 'DP paid → loading is next');
 
   const oneGo = journeyOf(po(), [pay('balance_payment', 100_000)], [], TODAY);
   assert.equal(st(oneGo, 'dp').state, 'skipped');
   assert.equal(st(oneGo, 'balance').state, 'done');
-  assert.equal(oneGo.current, 4, 'documents next');
+  assert.equal(oneGo.steps[oneGo.current].id, 'docs', 'paid in full → documents next');
 });
 
 test('documents: CI and PL are ticked here, the BL comes from the shipment, "checked" closes the step', () => {
@@ -60,6 +60,16 @@ test('documents: CI and PL are ticked here, the BL comes from the shipment, "che
   assert.equal(st(journeyOf(po({ docs_checked_at: '2026-12-06T00:00:00Z' }), [], [], TODAY), 'docs').state, 'done');
   // By air it is an AWB, not a BL.
   assert.equal(st(journeyOf(po(), [], [ship({ mode: 'air' })], TODAY), 'docs').docs![2].label, 'AWB');
+});
+
+test('loaded: the PIO-2026016 case — in the container 5 Dec, ETD 10 Dec, no BL yet', () => {
+  const j = journeyOf(po(), [pay('down_payment', 30_000)], [ship({ loaded_at: '2026-12-05', etd: '2026-12-10' })], TODAY);
+  assert.equal(st(j, 'loaded').state, 'done');
+  assert.deepEqual(st(j, 'loaded').sub, { text: '{date}', vars: { date: '2026-12-05' } });
+  assert.equal(st(j, 'departed').state, 'todo');
+  assert.equal(st(j, 'docs').docs![2].on, false, 'no BL yet');
+  // Sailing implies loading, typed or not.
+  assert.equal(st(journeyOf(po(), [], [ship({ atd: '2026-12-07' })], TODAY), 'loaded').state, 'done');
 });
 
 test('the voyage reads the shipment tracker: booked → at sea (partial, ETA) → arrived', () => {

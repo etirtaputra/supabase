@@ -19,12 +19,14 @@ const TODAY = '2026-12-10';
 
 test('the stages are the lifecycle’s, in its order', () => {
   assert.deepEqual(STAGE_ORDER, stateIds('shipment'));
-  assert.deepEqual(STAGE_ORDER, ['booked', 'departed', 'arrived', 'cleared', 'delivered']);
-  assert.deepEqual([...groupSet('shipment', 'moving')], ['booked', 'departed', 'arrived', 'cleared']);
+  // 'loaded' added 2026-12-08 (owner: in the container, not shipped, before the BL).
+  assert.deepEqual(STAGE_ORDER, ['booked', 'loaded', 'departed', 'arrived', 'cleared', 'delivered']);
+  assert.deepEqual([...groupSet('shipment', 'moving')], ['booked', 'loaded', 'departed', 'arrived', 'cleared']);
 });
 
 test('the trigger logs exactly the fields the form edits', () => {
-  const sql = readFileSync(join(process.cwd(), 'migrations/shipment_tracking.sql'), 'utf8');
+  // The function as last replaced — migrations/shipment_loaded.sql (2026-12-08).
+  const sql = readFileSync(join(process.cwd(), 'migrations/shipment_loaded.sql'), 'utf8');
   const arr = sql.match(/FOREACH f IN ARRAY ARRAY\[([\s\S]*?)\]/)![1];
   const logged = [...arr.matchAll(/'([a-z_]+)'/g)].map((m) => m[1]);
   assert.deepEqual(logged, [...SHIPMENT_FIELDS]);
@@ -40,6 +42,19 @@ test('the stage follows the dates — and a received PO is delivered whatever th
   assert.equal(stageOf(ship({ atd: '2026-12-02' }), '2026-12-15'), 'delivered');
 });
 
+test('loaded: in the container, not sailed — sea and air only, and departure overtakes it', () => {
+  assert.equal(stageOf(ship({ loaded_at: '2026-12-05', etd: '2026-12-10' })), 'loaded');
+  assert.equal(stageOf(ship({ loaded_at: '2026-12-05', atd: '2026-12-11' })), 'departed');
+  assert.equal(stageOf(ship({ mode: 'air', loaded_at: '2026-12-05' })), 'loaded');
+  assert.equal(stageOf(ship({ mode: 'courier', loaded_at: '2026-12-05' })), 'booked', 'a courier pick-up IS the departure');
+  const h = headline(ship({ loaded_at: '2026-12-05', etd: '2026-12-10' }), '2026-12-08');
+  assert.deepEqual(h.main, { text: 'Loaded in the container {date} — waiting to sail', vars: { date: '2026-12-05' } });
+  assert.deepEqual(h.sub, { text: 'ETD {date}', vars: { date: '2026-12-10' } });
+  // The ETD has gone by and nothing sailed: ask for the new date.
+  assert.ok(alerts(ship({ loaded_at: '2026-12-05', etd: '2026-12-10' }), { today: '2026-12-12' })
+    .some((a) => a.text.startsWith('The ETD was {date}')));
+});
+
 test('by sea an on-board BL date is the departure; by air it is not', () => {
   assert.deepEqual(departed(ship({ doc_date: '2026-12-03' })), { date: '2026-12-03', from: 'bl' });
   assert.deepEqual(departed(ship({ doc_date: '2026-12-03', atd: '2026-12-04' })), { date: '2026-12-04', from: 'atd' });
@@ -49,6 +64,7 @@ test('by sea an on-board BL date is the departure; by air it is not', () => {
 test('a courier or overland shipment has no customs step', () => {
   assert.deepEqual(stepsFor({ mode: 'sea' }), STAGE_ORDER);
   assert.deepEqual(stepsFor({ mode: 'courier' }), ['booked', 'departed', 'arrived', 'delivered']);
+  assert.deepEqual(stepsFor({ mode: 'land' }), ['booked', 'departed', 'arrived', 'delivered']);
   // An SPPB date typed on a courier shipment does not invent a customs stage.
   assert.equal(stageOf(ship({ mode: 'courier', atd: '2026-12-02', ata: '2026-12-04', sppb_at: '2026-12-05' })), 'arrived');
 });
@@ -118,7 +134,7 @@ test('the next step walks an Indonesian import in order, one tap each', () => {
     else if (n.focus === 'lane') s = { ...s, lane: 'green' };
     else if (n.focus === 'eta') s = { ...s, eta: '2026-12-20' };
   }
-  assert.deepEqual(steps, ['Departed today', 'Arrived today', 'BL in hand today', 'DO received today', 'PIB lodged today', 'Set the customs lane', 'Released today (SPPB)', 'Delivered today', 'Receive the goods']);
+  assert.deepEqual(steps, ['Loaded today', 'Departed today', 'Arrived today', 'BL in hand today', 'DO received today', 'PIB lodged today', 'Set the customs lane', 'Released today (SPPB)', 'Delivered today', 'Receive the goods']);
   assert.equal(nextStep(ship({ atd: '2026-12-01' }), TODAY, '2026-12-09'), null);
   // The BL becomes the thing to chase once the ship is a week out.
   assert.equal(nextStep(ship({ atd: '2026-12-01', eta: '2026-12-14' }), TODAY)!.label, 'BL in hand today');

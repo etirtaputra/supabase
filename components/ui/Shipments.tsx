@@ -43,7 +43,7 @@ const VOID_PO = groupSet('purchase_order', 'void');
 
 /** The short name under each dot of the stepper. */
 const STEP_LABEL: Record<StageId, string> = {
-  booked: 'Booked', departed: 'Departed', arrived: 'Arrived', cleared: 'Released', delivered: 'Delivered',
+  booked: 'Booked', loaded: 'Loaded', departed: 'Departed', arrived: 'Arrived', cleared: 'Released', delivered: 'Delivered',
 };
 
 type Notify = (msg: string, kind?: 'success' | 'error') => void;
@@ -592,7 +592,7 @@ export function ShipmentForm({ draft, poChoices, suggested, supplierName, onSave
       </>)}
 
       {group(t('Dates'), <>
-        {dt('etd')}{dt('atd')}{dt('eta')}{dt('ata')}
+        {dt('etd')}{dt('loaded_at')}{dt('atd')}{dt('eta')}{dt('ata')}
       </>)}
 
       {group(customs ? t('Customs and delivery') : t('Delivery'), <>

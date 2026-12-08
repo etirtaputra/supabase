@@ -50,6 +50,8 @@ export interface Shipment {
   port_loading: string | null;
   port_discharge: string | null;
   etd: string | null;
+  /** Loaded in the container (sea) / handed to the forwarder (air); not sailed yet. Before the BL (2026-12-08). */
+  loaded_at?: string | null;
   atd: string | null;
   eta: string | null;
   ata: string | null;
@@ -87,12 +89,12 @@ export interface ShipmentEvent {
 export const SHIPMENT_FIELDS = [
   'mode', 'carrier', 'forwarder', 'doc_number', 'doc_date', 'bl_type', 'bl_in_hand_at',
   'vessel', 'vessel_imo', 'voyage', 'containers', 'port_loading', 'port_discharge',
-  'etd', 'atd', 'eta', 'ata', 'do_at', 'pib_at', 'lane', 'sppb_at', 'free_time_until', 'delivered_at',
+  'etd', 'loaded_at', 'atd', 'eta', 'ata', 'do_at', 'pib_at', 'lane', 'sppb_at', 'free_time_until', 'delivered_at',
 ] as const;
 export type ShipmentField = (typeof SHIPMENT_FIELDS)[number];
 
 export const DATE_FIELDS = new Set<ShipmentField>([
-  'doc_date', 'bl_in_hand_at', 'etd', 'atd', 'eta', 'ata', 'do_at', 'pib_at', 'sppb_at', 'free_time_until', 'delivered_at',
+  'doc_date', 'bl_in_hand_at', 'etd', 'loaded_at', 'atd', 'eta', 'ata', 'do_at', 'pib_at', 'sppb_at', 'free_time_until', 'delivered_at',
 ]);
 
 /** Field names as the screen and the history say them (English; screens translate with t()). */
@@ -101,7 +103,7 @@ export const FIELD_LABEL: Record<ShipmentField, string> = {
   doc_number: 'BL / AWB number', doc_date: 'BL / AWB date', bl_type: 'BL type', bl_in_hand_at: 'BL in hand',
   vessel: 'Vessel / flight', vessel_imo: 'IMO number', voyage: 'Voyage', containers: 'Containers',
   port_loading: 'Port of loading', port_discharge: 'Port of discharge',
-  etd: 'ETD', atd: 'Departed (ATD)', eta: 'ETA', ata: 'Arrived (ATA)',
+  etd: 'ETD', loaded_at: 'Loaded (in the container)', atd: 'Departed (ATD)', eta: 'ETA', ata: 'Arrived (ATA)',
   do_at: 'DO from the shipping line', pib_at: 'PIB lodged', lane: 'Customs lane', sppb_at: 'Released (SPPB)',
   free_time_until: 'Free time until', delivered_at: 'Delivered',
 };
@@ -125,16 +127,23 @@ export const todayIso = (now: Date = new Date()): string => {
 };
 
 // ── Stage ────────────────────────────────────────────────────────────────────
-export type StageId = 'booked' | 'departed' | 'arrived' | 'cleared' | 'delivered';
+export type StageId = 'booked' | 'loaded' | 'departed' | 'arrived' | 'cleared' | 'delivered';
 /** The lifecycle's own order — one source (lib/lifecycles.ts `shipment`). */
 export const STAGE_ORDER = stateIds('shipment') as StageId[];
 
 /** Does this shipment clear Indonesian customs itself? By courier the courier does it; overland there is none. */
 export const clearsCustoms = (s: Pick<Shipment, 'mode'>): boolean => s.mode === 'sea' || s.mode === 'air';
 
+/**
+ * Is there a LOADED step before departure? By sea the container is stuffed and
+ * waits for a ship; by air the cargo waits at the forwarder for a flight. By
+ * courier or overland, the pick-up IS the departure (2026-12-08).
+ */
+export const loadsFirst = (s: Pick<Shipment, 'mode'>): boolean => s.mode === 'sea' || s.mode === 'air';
+
 /** The steps the tracker draws for this mode. */
 export const stepsFor = (s: Pick<Shipment, 'mode'>): StageId[] =>
-  STAGE_ORDER.filter((id) => id !== 'cleared' || clearsCustoms(s));
+  STAGE_ORDER.filter((id) => (id !== 'cleared' || clearsCustoms(s)) && (id !== 'loaded' || loadsFirst(s)));
 
 /**
  * When it left. ATD when typed; by sea the BL date stands in — an on-board BL
@@ -157,6 +166,7 @@ export function stageOf(s: Shipment, poReceivedOn?: string | null): StageId {
   if (s.sppb_at && clearsCustoms(s)) return 'cleared';
   if (s.ata) return 'arrived';
   if (departed(s)) return 'departed';
+  if (s.loaded_at && loadsFirst(s)) return 'loaded';
   return 'booked';
 }
 
@@ -164,6 +174,7 @@ export function stageOf(s: Shipment, poReceivedOn?: string | null): StageId {
 export function stepDates(s: Shipment, poReceivedOn?: string | null): Record<StageId, string | null> {
   return {
     booked: s.created_at.slice(0, 10),
+    loaded: loadsFirst(s) ? s.loaded_at ?? null : null,
     departed: departed(s)?.date ?? null,
     arrived: s.ata,
     cleared: clearsCustoms(s) ? s.sppb_at : null,
@@ -207,6 +218,12 @@ export function headline(s: Shipment, today: string, poReceivedOn?: string | nul
         : d === 1 ? { text: 'tomorrow' }
         : d === 0 ? { text: 'today' }
         : { text: '{n} days late — no arrival recorded', vars: { n: -d } },
+    };
+  }
+  if (st === 'loaded') {
+    return {
+      main: { text: s.mode === 'air' ? 'With the forwarder since {date} — waiting for a flight' : 'Loaded in the container {date} — waiting to sail', vars: { date: s.loaded_at! } },
+      sub: s.etd ? { text: 'ETD {date}', vars: { date: s.etd } } : { text: 'No ETD yet' },
     };
   }
   if (s.etd) return { main: { text: 'Departs {date}', vars: { date: s.etd } }, sub: s.eta ? { text: 'ETA {date}', vars: { date: s.eta } } : null };
@@ -260,6 +277,12 @@ export function alerts(s: Shipment, ctx: AlertContext): Alert[] {
     else if (left <= 3) out.push({ level: 'warn', text: 'Free time ends {date} — {n} days left before demurrage.', vars: { date: s.free_time_until, n: left } });
   }
 
+  // Past its ETD and still on the quay (or not yet loaded): the date the
+  // forwarder gave has gone, so ask for the next one (2026-12-08).
+  if (!dep && s.etd && daysBetween(ctx.today, s.etd) > 0) {
+    out.push({ level: 'warn', text: 'The ETD was {date} and no departure is recorded — ask the forwarder for the new date.', vars: { date: s.etd } });
+  }
+
   if (dep && !s.ata) {
     if (daysToEta == null) out.push({ level: 'warn', text: 'Departed with no ETA — ask the forwarder for one.' });
     else if (daysToEta < 0) out.push({ level: 'warn', text: 'The ETA was {date}, {n} days ago, and no arrival is recorded — ask the forwarder.', vars: { date: s.eta!, n: -daysToEta } });
@@ -307,6 +330,9 @@ export function nextStep(s: Shipment, today: string, poReceivedOn?: string | nul
   if (poReceivedOn) return null;
   if (s.delivered_at) return { label: 'Receive the goods', setToday: null, focus: 'delivered_at', receive: true };
   const dep = departed(s);
+  // Sea and air load first: the container is stuffed (or the cargo handed in)
+  // days before it sails, and that is the next thing worth recording.
+  if (!dep && loadsFirst(s) && !s.loaded_at) return { label: 'Loaded today', setToday: 'loaded_at', focus: 'loaded_at' };
   if (!dep) return { label: 'Departed today', setToday: 'atd', focus: 'atd' };
   if (!s.eta && !s.ata) return { label: 'Add the ETA', setToday: null, focus: 'eta' };
   const needsOriginal = s.mode === 'sea' && s.bl_type !== 'telex' && s.bl_type !== 'seaway' && !s.bl_in_hand_at;
@@ -341,7 +367,7 @@ export function vesselFinderUrl(s: Pick<Shipment, 'mode' | 'vessel' | 'vessel_im
 export interface HistoryLine { at: string; by: string | null; say: Say; note?: string | null; kind: 'created' | 'milestone' | 'eta' | 'detail' | 'note' }
 
 const MILESTONE_SAY: Partial<Record<ShipmentField, string>> = {
-  atd: 'Departed {date}', ata: 'Arrived {date}', bl_in_hand_at: 'BL in hand {date}', do_at: 'DO received {date}',
+  loaded_at: 'Loaded {date}', atd: 'Departed {date}', ata: 'Arrived {date}', bl_in_hand_at: 'BL in hand {date}', do_at: 'DO received {date}',
   pib_at: 'PIB lodged {date}', sppb_at: 'Released by customs (SPPB) {date}', delivered_at: 'Delivered {date}',
 };
 
@@ -524,7 +550,7 @@ export function shipmentView(s: Shipment, ctx: AlertContext & { poNumber?: strin
 // ── An agent's write: which shipment, which fields, what is refused ──────────
 /** Facts that HAPPENED — never in the future, and never silently replaced. */
 export const ACTUAL_DATE_FIELDS = new Set<ShipmentField>([
-  'doc_date', 'bl_in_hand_at', 'atd', 'ata', 'do_at', 'pib_at', 'sppb_at', 'delivered_at',
+  'doc_date', 'bl_in_hand_at', 'loaded_at', 'atd', 'ata', 'do_at', 'pib_at', 'sppb_at', 'delivered_at',
 ]);
 /** Estimates and deadlines — they move, and the history keeps every value. */
 export const PLAN_DATE_FIELDS = new Set<ShipmentField>(['etd', 'eta', 'free_time_until']);

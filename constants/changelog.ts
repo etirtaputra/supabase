@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T02:25:00Z",
+    title: "Kiriman: milestone baru \"Dimuat\" — barang sudah di kontainer, belum berlayar",
+    details: [
+      "Di form kiriman ada tanggal baru \"Dimuat (di kontainer)\", antara ETD dan ATD. Isi saat supplier atau forwarder mengabarkan kontainer sudah dimuat — biasanya beberapa hari sebelum BL ada.",
+      "Tracker menulis \"Dimuat di kontainer 5 Des — menunggu berlayar\" dan ETD-nya (atau \"Belum ada ETD\"). Jika ETD sudah lewat dan belum ada keberangkatan, muncul peringatan untuk menanyakan tanggal baru ke forwarder.",
+      "Garis milestone di Deal Lookup kini punya langkah \"Dimuat\" setelah DP. Hanya untuk kiriman laut dan udara; kurir dan darat tidak.",
+      "Di HP milestone tersusun dalam baris yang rata, paling banyak lima per baris (mis. 4 + 4 + 3).",
+    ],
+  },
+  {
     at: "2026-12-08T01:45:00Z",
     title: "Deal Lookup: perjalanan setiap order dalam satu garis milestone",
     details: [

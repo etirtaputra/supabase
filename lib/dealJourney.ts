@@ -18,7 +18,10 @@
  *                       only two facts nothing else held; a person ticks them
  *                       (migrations/po_documents.sql)
  *   BL / AWB          ← a shipment carrying its document number (5.5)
- *   Departed · Arrived← lib/shipments.ts stageOf (the shipment tracker)
+ *   Loaded · Departed · Arrived
+ *                     ← lib/shipments.ts stageOf (the shipment tracker); Loaded =
+ *                       in the container, not sailed, usually before the BL
+ *                       (owner, 2026-12-08) — sea and air only
  *   Received          ← lib/poProgress.ts goodsReceived (the stock ledger)
  *
  * The strip is a CHECKLIST, not a state machine — the Progress board learned
@@ -32,11 +35,11 @@
  */
 import { milestonesReached, goodsReceived, pibExpected, type ProgressPo } from './poProgress.ts';
 import { poBalance, type BalanceCost } from './dealBalance.ts';
-import { stageOf, poReceivedOn, transitFraction, departed, docName, type Shipment, type Say } from './shipments.ts';
+import { stageOf, poReceivedOn, transitFraction, departed, docName, loadsFirst, STAGE_ORDER, type Shipment, type StageId, type Say } from './shipments.ts';
 import type { POCost } from '../types/database.ts';
 
 export type StepId =
-  | 'pi' | 'po' | 'dp' | 'balance' | 'docs' | 'hard_copy'
+  | 'pi' | 'po' | 'dp' | 'loaded' | 'balance' | 'docs' | 'hard_copy'
   | 'departed' | 'arrived' | 'pib' | 'received';
 
 /**
@@ -84,7 +87,7 @@ export interface Journey {
 }
 
 export const STEP_LABEL: Record<StepId, string> = {
-  pi: 'PI received', po: 'PO sent', dp: 'DP paid', balance: 'Balance paid',
+  pi: 'PI received', po: 'PO sent', dp: 'DP paid', loaded: 'Loaded', balance: 'Balance paid',
   docs: 'Documents', hard_copy: 'Hard copy', departed: 'Departed',
   arrived: 'Arrived', pib: 'PIB & OPS paid', received: 'Received',
 };
@@ -124,6 +127,14 @@ export function journeyOf(po: JourneyPo, costs: POCost[], shipments: Shipment[],
   const shipped = isImport || ships.length > 0;
   const kind: Journey['kind'] = isImport ? 'import' : 'domestic';
 
+  // Where each shipment is, ranked on the tracker's own order.
+  const recvOn = (s: Shipment) => poReceivedOn(s, po as { actual_received_date?: string | null; status?: string | null });
+  const stages = ships.map((s) => ({ s, stage: stageOf(s, recvOn(s)) }));
+  const rank = (st: StageId) => STAGE_ORDER.indexOf(st);
+  const atLeast = (st: StageId) => stages.filter((x) => rank(x.stage) >= rank(st));
+  const all = (xs: unknown[]) => ships.length > 0 && xs.length === ships.length;
+  const loads = shipped && (ships.length ? ships.some(loadsFirst) : isImport);
+
   const steps: JourneyStep[] = [];
   const step = (id: StepId, state: StepState, sub: Say | null, extra: Partial<JourneyStep> = {}) =>
     steps.push({ id, label: STEP_LABEL[id], state, sub, ...extra });
@@ -141,6 +152,15 @@ export function journeyOf(po: JourneyPo, costs: POCost[], shipments: Shipment[],
   step('dp', r.dp_paid ? 'done' : settled || received ? 'skipped' : 'todo',
     r.dp_paid ? (dpRow?.payment_date ? say('{date}', { date: day(dpRow.payment_date)! }) : null)
       : settled ? say('No DP') : null);
+
+  // ── Loaded (sea / air): in the container, the ship not sailed ─────────────
+  if (loads) {
+    const inBox = atLeast('loaded');
+    const firstLoad = ships.map((s) => s.loaded_at).filter(Boolean).sort()[0] ?? null;
+    step('loaded',
+      all(inBox) ? 'done' : inBox.length ? 'partial' : received ? 'implied' : 'todo',
+      firstLoad ? say('{date}', { date: day(firstLoad)! }) : null);
+  }
 
   step('balance', settled ? 'done' : paidFrac > 0 ? 'partial' : 'todo',
     settled ? say('Paid in full') : paidFrac > 0 ? say('{pct}% paid', { pct: Math.round(paidFrac * 100) }) : null,
@@ -170,11 +190,8 @@ export function journeyOf(po: JourneyPo, costs: POCost[], shipments: Shipment[],
 
   // ── The voyage ────────────────────────────────────────────────────────────
   if (shipped) {
-    const recvOn = (s: Shipment) => poReceivedOn(s, po as { actual_received_date?: string | null; status?: string | null });
-    const stages = ships.map((s) => ({ s, stage: stageOf(s, recvOn(s)) }));
-    const gone = stages.filter((x) => x.stage !== 'booked');
-    const there = stages.filter((x) => x.stage !== 'booked' && x.stage !== 'departed');
-    const all = (xs: unknown[]) => ships.length > 0 && xs.length === ships.length;
+    const gone = atLeast('departed');
+    const there = atLeast('arrived');
 
     const firstDep = gone.map((x) => departed(x.s)?.date).filter(Boolean).sort()[0] ?? null;
     const etd = ships.map((s) => s.etd).filter(Boolean).sort()[0] ?? null;

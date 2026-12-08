@@ -6,6 +6,12 @@
 > 2026-10-09, 2026-10-11, 2026-10-23 and 2026-10-24, against `main` @ the commit that carries it. Row counts are from
 > those days and drift; the NAMES and the RULES are what matter.
 >
+> **v16 (2026-12-08) adds one column: `5.5_shipments.loaded_at`** (date) —
+> the goods are loaded in the container (sea) or with the forwarder (air) and
+> have not sailed; usually before the BL. It is a milestone like `atd`, kept
+> in the history by `log_shipment_change`, and gives the stage **Loaded**
+> between booked and departed (sea / air only).
+>
 > **v15 (2026-12-07) adds one table and one column: `5.7_shipment_ais`**
 > (the last VesselFinder reading per shipment — destination, LOCODE, the
 > ship's ETA, when it was seen, whether it moved the ETA; written only by the
@@ -324,7 +330,7 @@ this item replaces that one). A successor link is the reason an archived item
 still matters: it says what to quote instead.
 
 **Shipments — `5.5_shipments` → `5.6_shipment_events` (2026-12-05).** Where
-an import's goods are. Milestones are dates (`atd` departed, `ata` arrived,
+an import's goods are. Milestones are dates (`loaded_at` loaded in the container, `atd` departed, `ata` arrived,
 `sppb_at` released by customs, `delivered_at` at our warehouse); the stage is
 worked out from them — ask `GET /api/agent/purchasing/shipment`, which returns
 the stage, the courier headline, the alerts and the next step, rather than
