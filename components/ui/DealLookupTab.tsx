@@ -2798,9 +2798,23 @@ export default function DealLookupTab({
         {/* Two lines (2026-11-14): WHO + WHICH + STAGE + WHEN + HOW MUCH, then
             WHAT is in it and where the money stands. It was three lines with a
             full-width bar, and still never said what the deal held. */}
-        <button
-          className="w-full text-left px-3 py-2"
+        {/* A div with a button role, not a <button>: the PO and quote copy
+            buttons live inside this header, and a button inside a button is
+            not valid HTML — Safari and Firefox hand the tap to the outer one,
+            so the card toggled and nothing was copied (owner, 2026-12-08:
+            "the copy buttons in deal lookup not working"). Enter / Space on
+            the header itself still opens it; on a copy button they copy. */}
+        <div
+          role="button"
+          tabIndex={0}
+          aria-expanded={expanded}
+          className="w-full text-left px-3 py-2 cursor-pointer"
           onClick={() => setExpandedKey(expanded ? null : g.key)}
+          onKeyDown={(e) => {
+            if (e.target !== e.currentTarget || (e.key !== 'Enter' && e.key !== ' ')) return;
+            e.preventDefault();
+            setExpandedKey(expanded ? null : g.key);
+          }}
         >
           <div className="flex items-center gap-x-2 gap-y-1 flex-wrap">
             <svg
@@ -2975,7 +2989,7 @@ export default function DealLookupTab({
               </div>
             );
           })()}
-        </button>
+        </div>
 
         {/* On the way: each moving shipment's tracker, right under its deal —
             the old Shipments tab, read off the deals. The opened deal shows

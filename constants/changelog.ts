@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T03:10:00Z",
+    title: "Deal Lookup: tombol salin di kartu deal berfungsi lagi",
+    details: [
+      "Tombol salin nomor PO / PI di baris atas kartu deal (tampilan Card, juga di HP) kini benar-benar menyalin. Sebelumnya di Safari (iPhone/Mac) dan Firefox ketukan diteruskan ke kartu, jadi kartu terbuka/tertutup dan tidak ada yang tersalin.",
+      "Tombol × pada peringatan Mismatch dan \"+ Create PO\" di baris yang sama ikut diperbaiki.",
+    ],
+  },
+  {
     at: "2026-12-08T02:25:00Z",
     title: "Kiriman: milestone baru \"Dimuat\" — barang sudah di kontainer, belum berlayar",
     details: [
