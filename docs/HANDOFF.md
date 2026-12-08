@@ -166,6 +166,12 @@ page, and it is how the team learns anything changed.)
   MIRA authority v8 ("loaded" in two shipment rows; no row added).
 - **Left alone:** PIO-2026016 / 021 data — the owner decides whether to record
   loaded 5 Dec on them (their shipments may not exist yet).
+- **Shipped:** `7ff9bac`. Drive (ICAPROC AI AGENTS): runbook v17
+  `1B9WiZBQz3yNdOEvYygk8oSrCmAfsWTC1` (20-RUNBOOKS), schema v16
+  `1PSjsDwTe2g_T49eYoXP6gJostc0pHpPH` and authority v8
+  `1L0p5sg3j0-dkpmvafB-uJ9DAPAa0XttR` (10-PACKS), INDEX
+  `1HDVEkHAwfccxqUElhBGvMmotqTXZDEkw` (00-READ-FIRST); runbook v16, schema
+  v15, authority v7 and the old INDEX trashed.
 
 ### 2026-12-08 — Deal Lookup: the journey strip (PI → goods received)
 
