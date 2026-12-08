@@ -26,7 +26,7 @@ import type { PurchaseOrder, POCost, Supplier } from '@/types/database';
 import { createSupabaseClient } from '@/lib/supabase';
 import { useT } from '@/hooks/useT';
 import { fmtDate, fmtDayTime } from '@/lib/formatters';
-import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON, BAR_INPUT, BAR_SELECT } from '@/constants/controls';
+import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON, BAR_INPUT, BAR_SELECT, ROW_BTN } from '@/constants/controls';
 import { badgeMap, groupSet } from '@/lib/lifecycles';
 import { PIB_CATS } from '@/lib/poProgress';
 import type { ReadDocument } from '@/lib/inboxMatch';
@@ -216,6 +216,7 @@ export function ShipmentTracker({ s, kit, showPo = false, inBoard = false, group
   /** inBoard: the PO's goods, listed under its line. */
   items?: BoardLine[];
 }) {
+  const btn = inBoard ? `${ROW_BTN} px-2.5 sm:px-3` : `${BAR_BTN} px-3`;
   const { t, tf } = useT();
   const [mode, setMode] = useState<'history' | 'edit' | undefined>(undefined);
   const [busy, setBusy] = useState<string | null>(null);
@@ -310,8 +311,8 @@ export function ShipmentTracker({ s, kit, showPo = false, inBoard = false, group
   // three tight blocks on a phone. It was five stacked rows with a 20px
   // headline; each tracker under a deal in "On the way" took ~230px.
   return (
-    <article className={`rounded-lg border px-3 space-y-1.5 ${inBoard ? 'py-1.5' : 'py-2'} ${worst === 'bad' && !inBoard ? 'border-red-500/40 bg-red-500/[0.04]' : inBoard ? 'border-slate-800 bg-slate-900/30' : 'border-slate-700/60 bg-slate-900/40'}`}>
-      <div className={`${inBoard ? 'flex flex-row flex-wrap items-center' : 'flex flex-col lg:flex-row lg:items-center'} gap-x-5 gap-y-2`}>
+    <article className={`rounded-lg border px-3 space-y-1.5 ${inBoard ? 'h-full' : ''} ${inBoard ? 'py-1.5' : 'py-2'} ${worst === 'bad' && !inBoard ? 'border-red-500/40 bg-red-500/[0.04]' : inBoard ? 'border-slate-800 bg-slate-900/30' : 'border-slate-700/60 bg-slate-900/40'}`}>
+      <div className={`${inBoard ? 'flex flex-row flex-wrap items-center gap-x-3' : 'flex flex-col lg:flex-row lg:items-center gap-x-5'} gap-y-2`}>
         {inBoard && (
           <p className="flex items-center gap-2 min-w-0">
             <a href={dealHref(s.po_id, po?.po_number)} target="_blank" rel="noopener" title={t('Open the deal in a new tab')}
@@ -362,27 +363,27 @@ export function ShipmentTracker({ s, kit, showPo = false, inBoard = false, group
         </ol>
         </>}
 
-        {/* The next step, one tap */}
+        {/* The next step, one tap — smaller inside a board row (ROW_BTN) */}
         <div className={`flex flex-wrap items-center gap-1.5 lg:flex-shrink-0 lg:justify-end ${inBoard ? 'ml-auto' : ''}`}>
           {next?.receive && (
-            <a href={`/stock/receive?po=${encodeURIComponent(s.po_id)}`} className={`${BAR_BTN} px-3 ${BAR_BTN_ON}`}>{t(next.label)} →</a>
+            <a href={`/stock/receive?po=${encodeURIComponent(s.po_id)}`} className={`${btn} ${BAR_BTN_ON}`}>{t(next.label)} →</a>
           )}
           {next && !next.receive && next.setToday && !groupNext && (
             <button type="button" disabled={busy === next.setToday} onClick={() => void setDate(next.setToday!, today)}
-              className={`${BAR_BTN} px-3 ${BAR_BTN_ON} disabled:opacity-50`}>✓ {t(next.label)}</button>
+              className={`${btn} ${BAR_BTN_ON} disabled:opacity-50`}>✓ {t(next.label)}</button>
           )}
           {next && !next.receive && !next.setToday && (
-            <button type="button" onClick={() => setMode('edit')} className={`${BAR_BTN} px-3 ${BAR_BTN_ON}`}>{t(next.label)}</button>
+            <button type="button" onClick={() => setMode('edit')} className={`${btn} ${BAR_BTN_ON}`}>{t(next.label)}</button>
           )}
           {s.pib_at && !kit.pibPaid.has(s.po_id) && kit.onPayments && (
-            <button type="button" onClick={() => kit.onPayments!(s.po_id)} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Log PIB / OPS')} →</button>
+            <button type="button" onClick={() => kit.onPayments!(s.po_id)} className={`${btn} ${BAR_BTN_OFF}`}>{t('Log PIB / OPS')} →</button>
           )}
           {canEdit && (
             <button type="button" onClick={() => setMode(mode === 'edit' ? undefined : 'edit')}
-              className={`${BAR_BTN} px-3 ${mode === 'edit' ? BAR_BTN_ON : BAR_BTN_OFF}`}>{t('Edit')}</button>
+              className={`${btn} ${mode === 'edit' ? BAR_BTN_ON : BAR_BTN_OFF}`}>{t('Edit')}</button>
           )}
           <button type="button" onClick={() => setMode(mode === 'history' ? undefined : 'history')}
-            className={`${BAR_BTN} px-3 ${mode === 'history' ? BAR_BTN_ON : BAR_BTN_OFF}`}>{tf('History ({n})', { n: history(ev).length })}</button>
+            className={`${btn} ${mode === 'history' ? BAR_BTN_ON : BAR_BTN_OFF}`}>{tf('History ({n})', { n: history(ev).length })}</button>
         </div>
       </div>
 
@@ -816,7 +817,7 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
         onClick={(e) => { if (!(e.target as HTMLElement).closest('a,button')) onToggle(); }}
         onKeyDown={(e) => { if ((e.key === 'Enter' || e.key === ' ') && e.target === e.currentTarget) { e.preventDefault(); onToggle(); } }}
         className="flex flex-col lg:flex-row lg:items-center gap-x-6 gap-y-2.5 px-3 py-3 cursor-pointer hover:bg-white/[0.03] transition-colors">
-        <div className="min-w-0 lg:w-[400px] lg:flex-shrink-0 flex gap-2">
+        <div className="min-w-0 lg:w-[400px] xl:w-[460px] 2xl:w-[500px] lg:flex-shrink-0 flex gap-2">
           <svg className={`mt-1 w-3 h-3 text-slate-500 flex-shrink-0 transition-transform ${open ? 'rotate-90' : ''}`} fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2.5"><path strokeLinecap="round" strokeLinejoin="round" d="M9 5l7 7-7 7" /></svg>
           <div className="min-w-0 space-y-1">
             {/* WHICH POs — the key the team reads the board by ("PIO-2026016 +
@@ -852,12 +853,12 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
           </div>
         </div>
         {/* Kept compact so the dots sit close together (owner, 2026-12-08). */}
-        <div className="flex-1 min-w-0 pl-5 lg:pl-0 lg:max-w-[440px]">
+        <div className="flex-1 min-w-0 pl-5 lg:pl-0 lg:max-w-[600px] xl:max-w-[760px] 2xl:max-w-[920px]">
           <BoardTimeline r={r} today={kit.today} />
         </div>
       </div>
       {open && (
-        <div className="px-3 pb-3 sm:pl-8 space-y-1.5 lg:max-w-[904px]">
+        <div className="px-3 pb-3 sm:pl-8 space-y-1.5 lg:max-w-[1064px] xl:max-w-[1284px] 2xl:max-w-[1484px]">
           {sharedList.length > 0 && (
             <ul className="space-y-0.5 text-[11.5px] px-1 py-0.5">
               {sharedList.map((a, i) => (
@@ -867,19 +868,23 @@ function BoardRow({ r, kit, open, onToggle, itemsOf }: { r: Consolidation; kit: 
               ))}
             </ul>
           )}
-          {r.items.map((it) => (
-            <ShipmentTracker key={it.s.shipment_id} s={it.s} kit={kit} inBoard groupNext={!!shared} sharedAlerts={sharedKeys} groupStage={r.stage} items={itemsOf?.(it.s.po_id)} />
-          ))}
-          {/* The one move for the whole container closes the row, bottom right
-              (owner: it sat between the shipment and its POs). */}
-          {shared && (
-            <div className="flex justify-end pt-0.5">
-              <button type="button" disabled={busy} onClick={() => void moveAll()}
-                className={`${BAR_BTN} px-3 ${BAR_BTN_ON} disabled:opacity-50`}>
-                ✓ {r.items.length > 1 ? tf('{label} · {n} POs', { label: t(shared.label), n: r.items.length }) : t(shared.label)}
-              </button>
-            </div>
-          )}
+          {/* The POs side by side on a desktop (owner: one narrow column "looks
+              too empty"), one under the other on a phone; each lists its goods
+              downwards. The one move for the whole container closes the row at
+              the bottom right — beside the last PO when there is room. */}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-1.5 items-stretch">
+            {r.items.map((it) => (
+              <ShipmentTracker key={it.s.shipment_id} s={it.s} kit={kit} inBoard groupNext={!!shared} sharedAlerts={sharedKeys} groupStage={r.stage} items={itemsOf?.(it.s.po_id)} />
+            ))}
+            {shared && (
+              <div className={`flex justify-end items-end pt-0.5 ${r.items.length % 2 === 0 ? 'lg:col-span-2' : ''}`}>
+                <button type="button" disabled={busy} onClick={() => void moveAll()}
+                  className={`${BAR_BTN} px-3 ${BAR_BTN_ON} disabled:opacity-50`}>
+                  ✓ {r.items.length > 1 ? tf('{label} · {n} POs', { label: t(shared.label), n: r.items.length }) : t(shared.label)}
+                </button>
+              </div>
+            )}
+          </div>
         </div>
       )}
     </div>

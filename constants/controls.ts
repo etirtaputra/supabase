@@ -76,3 +76,13 @@ export const BAR_BTN = `${BAR_H} inline-flex items-center rounded-lg border text
 export const BAR_BTN_OFF = 'ctl bg-slate-800 border-slate-700 text-slate-300 hover:text-white hover:border-slate-600';
 export const BAR_BTN_ON = 'bg-emerald-500/15 border-emerald-500/40 text-emerald-300';
 export const BAR_BTN_ON_SKY = 'bg-sky-500/15 border-sky-500/40 text-sky-300';
+
+/**
+ * A button INSIDE a list row, not in a bar — Edit / History on one PO of an
+ * opened On the way row. Owner, 2026-12-08: "make the Edit and History buttons
+ * smaller on mobile": a row repeats them once per PO, and at 44px they took a
+ * line of their own on a phone. 32px there; on a pointer the same 36px as the
+ * bar, so a desktop row still lines up with everything else. Same radius,
+ * border and states (BAR_BTN_OFF / _ON) as the bar.
+ */
+export const ROW_BTN = 'h-8 sm:h-9 inline-flex items-center rounded-lg border text-[12px] sm:text-[12.5px] font-medium whitespace-nowrap transition-colors';

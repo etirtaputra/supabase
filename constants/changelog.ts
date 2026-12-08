@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T10:00:00Z",
+    title: "On the way: tombol lebih kecil di HP, layar desktop terisi",
+    details: [
+      "Di HP, tombol Ubah dan Riwayat lebih kecil dan kini sebaris dengan nomor PO.",
+      "Di desktop, PO dalam satu pengiriman ditampilkan berdampingan (dua kolom), barangnya tetap ditulis ke bawah; garis waktu dibuat lebih lebar.",
+    ],
+  },
+  {
     at: "2026-12-08T09:40:00Z",
     title: "On the way: barang di tiap PO ditulis ke bawah",
     details: [
