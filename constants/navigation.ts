@@ -96,7 +96,7 @@ export const DESTINATIONS: Destination[] = [
   // Deal Lookup leads: it is the purchasing hub.
   { href: '/purchasing?tab=lookup', label: 'Deal Lookup', group: 'Purchasing', section: 'buySide', inNav: true,
     hint: 'Every PI → PO → payment as one deal',
-    keywords: 'deals pi po payments history search catalog' },
+    keywords: 'deals pi po payments history search catalog progress board kanban stage milestone pipeline track waiting balance docs pib' },
   // The Inbox (2026-11-22, zero-entry ERP): drop a supplier's PI / quote and
   // the system reads it and proposes the deal. Search-only, like New Deal —
   // the menu stays the owner's four entries; it is a button on Deal Lookup,
@@ -116,12 +116,6 @@ export const DESTINATIONS: Destination[] = [
   { href: '/purchasing?tab=quoting', label: 'New Deal', group: 'Purchasing', section: 'buySide', inNav: false,
     hint: 'Record a supplier quote / PI — alone or straight to its PO',
     keywords: 'pi proforma quote entry new catalog supplier quotes po purchase order raise deal' },
-  // The board the team opens first thing: which PO is at which stage. It sits
-  // before Payments because that is the order the morning runs — look at the
-  // board, see what needs paying, go and pay it.
-  { href: '/purchasing?tab=progress', label: 'Progress', group: 'Purchasing', section: 'buySide', inNav: false,
-    hint: 'Which PO is at which stage — PI, PO, payments, docs, PIB',
-    keywords: 'kanban board progress stage milestone status pipeline basecamp impor import track' },
   // Where the goods are, courier-style: BL, vessel, ETA, customs, delivered.
   // Deal Lookup on "On the way" since the Shipments tab folded into it (2026-12-07).
   { href: '/purchasing?tab=lookup&ship=1', label: 'Shipments', group: 'Purchasing', section: 'buySide', inNav: false,

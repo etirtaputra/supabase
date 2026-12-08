@@ -130,8 +130,11 @@ function Step({ s, i, current, row }: { s: JourneyStep; i: number; current: numb
  * The full strip. `onTick` (when the person may edit) offers the four ticks
  * nothing else in ICAPROC can know; `busy` names the one being saved.
  */
-export function JourneyStepper({ j, title, ticks, onTick, busy }: {
+export function JourneyStepper({ j, title, ticks, onTick, busy, action }: {
   j: Journey;
+  /** The one money step to take next — "Log balance", "Log PIB / OPS" — opening
+   *  Payments with this PO in hand (the Progress board's button, 2026-12-08). */
+  action?: { label: string; onClick: () => void } | null;
   title?: string | null;
   /** Current value of each stored tick — on when set. */
   ticks?: Partial<Record<TickField, boolean>>;
@@ -151,10 +154,14 @@ export function JourneyStepper({ j, title, ticks, onTick, busy }: {
       <div className="flex flex-wrap items-start">
         {j.steps.map((s, i) => <Step key={s.id} s={s} i={i} current={j.current} row={perRow(j.steps.length)} />)}
       </div>
-      {onTick && shown.length > 0 && (
+      {((onTick && shown.length > 0) || action) && (
         <div className="mt-2 pt-2 border-t border-slate-800/80 flex flex-wrap items-center gap-2">
-          <span className="text-[11px] text-slate-500 basis-full sm:basis-auto">{t('Tick what has arrived:')}</span>
-          {shown.map(({ field, label }) => {
+          {action && (
+            <button type="button" onClick={(e) => { e.stopPropagation(); action.onClick(); }}
+              className={`${BAR_BTN} px-3 ${BAR_BTN_ON}`}>{t(action.label)} →</button>
+          )}
+          {onTick && shown.length > 0 && <span className="text-[11px] text-slate-500 basis-full sm:basis-auto">{t('Tick what has arrived:')}</span>}
+          {onTick && shown.map(({ field, label }) => {
             const on = Boolean(ticks?.[field]);
             return (
               <button key={field} type="button" disabled={busy === field} aria-pressed={on}

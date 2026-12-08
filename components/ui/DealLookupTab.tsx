@@ -36,15 +36,16 @@ import { useListLayout } from '@/hooks/useListLayout';
 import { useListDefaults } from '@/hooks/useListDefaults';
 import { inRange, isOpenRange, ALL_TIME, type DateRange } from '@/lib/dateRange';
 import PurchasingInbox from './PurchasingInbox';
-import { BAR_INPUT, BAR_SELECT, BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON_SKY } from '@/constants/controls';
+import { BAR_INPUT, BAR_SELECT, BAR_SELECT_ON, BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON_SKY } from '@/constants/controls';
 import { useFxBenchmarks } from '@/hooks/useFxBenchmarks';
 import { compareToBenchmark } from '@/lib/fxBenchmark';
 import { groupByVendor, NO_VENDOR } from '@/lib/dealVendors';
 import { inGroup, menuFor, stateIds, type LifecycleId } from '@/lib/lifecycles';
 import { useShipmentKit, leadShipment, ShipmentLine, ShipmentTracker, PoShipments, BlShipmentForm, MOVING } from './Shipments';
 import { stageOf, poReceivedOn, type Shipment } from '@/lib/shipments';
-import { journeyOf, quoteJourney, laggard, type Journey, type JourneyPo, type TickField } from '@/lib/dealJourney';
+import { journeyOf, quoteJourney, laggard, STEP_LABEL, type Journey, type JourneyPo, type TickField, type StepId } from '@/lib/dealJourney';
 import { JourneyBar, JourneyStepper } from './DealJourney';
+import { milestonesReached, nextAction } from '@/lib/poProgress';
 
 // ── Constants ─────────────────────────────────────────────────────────────────
 
@@ -423,6 +424,9 @@ type DealStage = ReturnType<typeof dealStage>;
  * separate colour-legend row (the legend's swatches matched nothing you could
  * click) and three hand-kept label maps.
  */
+/** The journey's steps in strip order — STEP_LABEL is written in that order. */
+const STEP_ORDER = Object.keys(STEP_LABEL) as StepId[];
+
 const STAGE_META: Record<DealStage, { label: string; dot: string; tag: string }> = {
   quote:      { label: 'Quote',     dot: 'bg-slate-400',   tag: 'bg-slate-500/15 text-slate-300 tone-off' },
   draft:      { label: 'Draft PO',  dot: 'bg-slate-600',   tag: 'bg-slate-500/10 text-slate-400 tone-off' },
@@ -659,6 +663,7 @@ export default function DealLookupTab({
   // the opened deal carries the tracker, and "On the way" lists every import
   // still moving — the old Shipments tab, as a filter on the deals it belongs to.
   const [shipping, setShipping]               = useState(initialShipping);
+  const [stepFilter, setStepFilter]           = useState<StepId | ''>('');
   const [blOpen, setBlOpen]                   = useState(true);
   const noReload = useCallback(async () => {}, []);
   const noNotify = useCallback(() => {}, []);
@@ -751,6 +756,7 @@ export default function DealLookupTab({
   const openDealFromInbox = (poNumber: string) => {
     setSearch(poNumber);
     setStageFilter('all');
+    setStepFilter('');
     rangeTouched.current = true;
     setRange(ALL_TIME);
     setSelectedSuppId(null);
@@ -957,9 +963,25 @@ export default function DealLookupTab({
   // 287 deals — including ELEVEN Confirmed POs, ordered and unreceived, findable
   // only by typing their number (measured 2026-08-27). Rendering is paged per
   // section instead, and the page says what it is holding back.
-  const filtered = useMemo(
+  const staged = useMemo(
     () => (stageFilter === 'all' ? scoped : scoped.filter((g) => dealStage(g) === stageFilter)),
     [scoped, stageFilter]);
+  // "Waiting for …" (2026-12-08, with the Progress tab retired): the board's
+  // columns answered "how many orders are waiting for the balance / the docs /
+  // the PIB". The same question, asked of the journey strip: the step each
+  // deal is waiting for is its journey's `current` (the slowest live PO's).
+  const nextStepOf = useCallback((g: DealGroup): StepId | null => {
+    const j = journeyOfDeal(g);
+    return j && j.current < j.steps.length ? j.steps[j.current].id : null;
+  }, [journeyOfDeal]);
+  const stepCounts = useMemo(() => {
+    const m = new Map<StepId, number>();
+    for (const g of staged) { const s = nextStepOf(g); if (s) m.set(s, (m.get(s) ?? 0) + 1); }
+    return m;
+  }, [staged, nextStepOf]);
+  const filtered = useMemo(
+    () => (stepFilter ? staged.filter((g) => nextStepOf(g) === stepFilter) : staged),
+    [staged, stepFilter, nextStepOf]);
   // The list is sectioned by VENDOR, like the sections of an EPC proposal
   // (owner, 2026-10-24): each supplier's deals together, newest first, and the
   // vendor with the newest deal on top. A stage chip narrows the deals inside.
@@ -1069,6 +1091,14 @@ export default function DealLookupTab({
                   docs_checked_at: Boolean(p.docs_checked_at), hard_copy_received_at: Boolean(p.hard_copy_received_at),
                 } : undefined}
                 onTick={p && canTick ? (field, on) => { void tickPo(p, field, on); } : undefined}
+                action={(() => {
+                  // The Progress board's next money step, by its own rule
+                  // (poProgress nextAction): Log DP / Log balance / Log PIB / OPS.
+                  if (!p || !onPayments || !canTick) return null;
+                  const pc = gPoCosts.filter((c) => String(c.po_id) === String(p.po_id));
+                  const next = nextAction(milestonesReached(p, pc), p);
+                  return next?.action ? { label: next.action.label, onClick: () => onPayments(String(p.po_id)) } : null;
+                })()}
                 busy={p && tickBusy?.startsWith(`${p.po_id}:`) ? tickBusy.split(':')[1] as TickField : null} />
             ))}
           </div>
@@ -2019,16 +2049,15 @@ export default function DealLookupTab({
                           )}
                         </div>
 
-                        {/* On the Progress board, or not. Here as well as in New
-                            Deal because the decision to actually process a deal
-                            is often taken AFTER the PO was recorded — and
-                            because a PO raised before the board existed has no
-                            other way onto it. Writes the same one flag; the
-                            seven columns are worked out from the payments. */}
+                        {/* `track_progress` — the Progress board's flag. The board
+                            retired into this screen (2026-12-08); the flag stays
+                            because MIRA's daily progress check
+                            (GET /api/agent/purchasing/progress) and the Basecamp
+                            card sync follow exactly these POs. */}
                         {onUpdatePo && !isVoidPo(po.status) && (
                           <label className="flex items-center gap-2 cursor-pointer select-none group w-fit"
                             onClick={(e) => e.stopPropagation()}
-                            title="Show this PO on the Purchasing → Progress board">
+                            title="MIRA's daily progress check — and its Basecamp card — follows this PO">
                             <input type="checkbox"
                               checked={Boolean(po.track_progress)}
                               disabled={trackingPo === pKey}
@@ -2039,7 +2068,7 @@ export default function DealLookupTab({
                               }}
                               className="w-3.5 h-3.5 rounded border-slate-600 bg-slate-800 text-violet-500 focus:ring-1 focus:ring-violet-500/50 disabled:opacity-50" />
                             <span className={`text-[11px] transition-colors ${po.track_progress ? 'text-violet-300' : 'text-slate-500 group-hover:text-slate-300'}`}>
-                              {trackingPo === pKey ? 'saving…' : 'On Progress board'}
+                              {trackingPo === pKey ? t('saving…') : t('Tracked by MIRA')}
                             </span>
                           </label>
                         )}
@@ -3245,6 +3274,7 @@ export default function DealLookupTab({
               const g = allGroups.find((x) => x.pos.some((p) => String(p.po_id) === poId));
               setShipping(false);
               setStageFilter('all');
+              setStepFilter('');
               rangeTouched.current = true;
               setRange(ALL_TIME);
               setSelectedSuppId(null);
@@ -3257,7 +3287,7 @@ export default function DealLookupTab({
       {/* What to do next on the buy side (2026-10-23). Hidden when nothing needs doing. */}
       <PurchasingInbox pos={pos} poItems={poItems} poCosts={poCosts} quotes={quotes}
         supplierName={(id) => suppliers.find((x) => x.supplier_id === id)?.supplier_name ?? ''}
-        receiptMoves={receiptMoves} onOpenDeal={openDealFromInbox} />
+        receiptMoves={receiptMoves} onOpenDeal={openDealFromInbox} onPayments={onPayments} />
       <div>
           {/* ── Row 1: what you are looking at ──────────────────────────────
               Every control dresses from constants/controls.ts — one height, one
@@ -3303,6 +3333,18 @@ export default function DealLookupTab({
                 <option key={String(company.company_id)} value={String(company.company_id)}>
                   {company.legal_name} ({dealCount})
                 </option>
+              ))}
+            </select>
+            {/* The Progress board's columns, as a filter: deals waiting for one step. */}
+            <select
+              value={stepFilter}
+              onChange={(e) => { setStepFilter(e.target.value as StepId | ''); setExpandedKey(null); }}
+              className={`${stepFilter ? BAR_SELECT_ON : BAR_SELECT} grow basis-[calc(50%-0.25rem)] min-w-0 sm:grow-0 sm:basis-auto sm:max-w-[210px]`}
+              title={t('Deals whose next step is this one — the counts follow the other filters')}
+            >
+              <option value="">{t('Any next step')}</option>
+              {STEP_ORDER.filter((id) => stepCounts.has(id) || id === stepFilter).map((id) => (
+                <option key={id} value={id}>{tf('Waiting for {step}', { step: t(STEP_LABEL[id]) })} ({stepCounts.get(id) ?? 0})</option>
               ))}
             </select>
             <DateRangeFilter value={range} onChange={(r) => { rangeTouched.current = true; setRange(r); }} label="Deal date" accent="sky" align="left" />

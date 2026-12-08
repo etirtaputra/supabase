@@ -3,7 +3,9 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { latePos, unpaidReceived } from './purchasingInbox.ts';
+import { latePos, unpaidReceived, pibMissing } from './purchasingInbox.ts';
+import type { ProgressPo } from './poProgress.ts';
+import type { POCost } from '../types/database.ts';
 import type { SupplierLead, PoTimeline } from './supplierLeadTimes.ts';
 
 const tl = (over: Partial<PoTimeline>): PoTimeline => ({
@@ -54,4 +56,27 @@ test('goods in with money still owed is listed; paid, open or draft POs are not'
   ];
   const out = unpaidReceived(pos, costs);
   assert.deepEqual(out.map((o) => [o.poNumber, o.remaining]), [['IN-UNPAID', 700000]]);
+});
+
+test('PIB & OPS not recorded: goods in + paid + an import, no customs row — the Progress board\'s alarm', () => {
+  const po = (id: string, over: Record<string, unknown> = {}) => (({
+    po_id: Number(id), po_number: `PIO-${id}`, status: 'Fully Received', currency: 'USD', total_value: 1000, exchange_rate: 16000,
+    actual_received_date: '2026-11-02', ...over,
+  }) as unknown as ProgressPo & { po_number: string });
+  const pay = (id: string, cat: string, amount = 1000, currency = 'USD') =>
+    ({ po_id: Number(id), cost_category: cat, amount, currency, exchange_rate: 16000 }) as unknown as POCost;
+  const costs = [
+    pay('1', 'balance_payment'),                                   // paid, no PIB → flagged
+    pay('2', 'balance_payment'), pay('2', 'local_import_duty', 5_000_000, 'IDR'), // PIB recorded → not
+    pay('3', 'balance_payment', 400),                              // not fully paid → not (balance first)
+    pay('4', 'balance_payment', 1000, 'IDR'),                      // rupiah supply → no PIB expected
+    pay('5', 'balance_payment'),                                   // cancelled → counted nowhere
+    pay('6', 'balance_payment'),                                   // not received yet → not
+  ];
+  const got = pibMissing([
+    po('1'), po('2'), po('3'), po('4', { currency: 'IDR', total_value: 1000 }), po('5', { status: 'Cancelled' }),
+    po('6', { status: 'Confirmed', actual_received_date: null }),
+  ], costs);
+  assert.deepEqual(got.map((g) => g.poId), ['1']);
+  assert.equal(got[0].poNumber, 'PIO-1');
 });

@@ -632,8 +632,6 @@ export const ID: Record<string, string> = {
     'Biaya terakhir dan trennya, margin per tier, waktu kirim, lalu atur harganya',
   'Every PI → PO → payment as one deal':
     'Setiap PI → PO → pembayaran sebagai satu transaksi',
-  'Which PO is at which stage — PI, PO, payments, docs, PIB':
-    'PO mana di tahap mana — PI, PO, pembayaran, dokumen, PIB',
   'Vendor profiles, purchase volume, outstanding payables':
     'Profil pemasok, volume pembelian, utang yang belum dibayar',
   'On-hand per warehouse, moving-average cost, shortages':
@@ -1879,7 +1877,6 @@ export const ID: Record<string, string> = {
   'Detailed': 'Rinci',
   'Dismiss': 'Abaikan',
   'Docs': 'Dokumen',
-  'Done ({n})': 'Selesai ({n})',
   'Follow chain': 'Ikuti rantai',
   'Global {n}%': 'Bawaan {n}%',
   'Hard copy': 'Dokumen asli',
@@ -1898,7 +1895,6 @@ export const ID: Record<string, string> = {
   'Show all {n} — {m} more not shown': 'Tampilkan semua {n} — {m} lagi belum tampil',
   'Show full cost breakdown': 'Tampilkan rincian biaya',
   'Show more ({n} left)': 'Tampilkan lagi ({n} tersisa)',
-  'Take off board': 'Keluarkan dari papan',
   'Undo': 'Urungkan',
   'Undo all': 'Urungkan semua',
   'Unknown supplier': 'Pemasok tidak diketahui',
@@ -2782,6 +2778,12 @@ export const ID: Record<string, string> = {
   'short for a sales order': 'kurang untuk pesanan penjualan',
   'balance to pay': 'pelunasan belum dibayar',
   'goods received': 'barang sudah diterima',
+  'PIB & OPS not recorded': 'PIB & OPS belum dicatat',
+  'Any next step': 'Semua langkah berikutnya',
+  'Waiting for {step}': 'Menunggu {step}',
+  'Deals whose next step is this one — the counts follow the other filters': 'Deal yang langkah berikutnya ini — jumlahnya mengikuti filter lain',
+  'goods received {date}': 'barang diterima {date}',
+  'landed cost reads too low until it is entered': 'landed cost terbaca terlalu rendah sampai dicatat',
   '{n} units marked received, not booked into stock · {date}': '{n} unit ditandai diterima, belum dicatat ke stok · {date}',
   '{n} days past the promised {date}': '{n} hari lewat dari janji {date}',
   '{n} days past the usual arrival, {date}': '{n} hari lewat dari kedatangan biasa, {date}',
@@ -3126,6 +3128,10 @@ export const ID: Record<string, string> = {
   'Free time until {date}': 'Free time sampai {date}',
   'Departure = the BL on-board date': 'Keberangkatan = tanggal on-board di BL',
   'Log PIB / OPS': 'Catat PIB / OPS',
+  'Log DP': 'Catat DP',
+  'Tracked by MIRA': 'Dipantau MIRA',
+  'saving…': 'menyimpan…',
+  'Log balance': 'Catat pelunasan',
   'PI / PO': 'PI / PO pemasok',
   'Mode': 'Moda',
   'Courier': 'Kurir',

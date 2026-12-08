@@ -7,7 +7,7 @@ import { fmtDay, fmtInt, fmtRupiah } from '@/lib/formatters';
 import { receiptGaps, type ReceiptMove, type GapPo, type GapLine } from '@/lib/receiptGap';
 import { supplierLeadTimes, type LtPo, type LtQuote, type LtCost, type LtGrn } from '@/lib/supplierLeadTimes';
 import { fetchShortages, type ShortageAlert } from '@/lib/reorder';
-import { latePos, unpaidReceived } from '@/lib/purchasingInbox';
+import { latePos, unpaidReceived, pibMissing } from '@/lib/purchasingInbox';
 import { PRINCIPAL_CATS } from '@/constants/costCategories';
 import type { BalanceCost, BalancePo } from '@/lib/dealBalance';
 import type { PurchaseOrder, PurchaseLineItem, POCost, PriceQuote } from '@/types/database';
@@ -16,14 +16,15 @@ import type { PurchaseOrder, PurchaseLineItem, POCost, PriceQuote } from '@/type
  * "Needs action" — the top of Deal Lookup (owner, 2026-10-23: the Purchasing
  * menu cut to four, and "what should I do next" answered where the deals are).
  *
- * Four counts; tap one for its list. Every line goes straight to the thing to
+ * Five counts; tap one for its list (the fifth, PIB & OPS not recorded, moved
+ * here from the Progress board when that tab was retired, 2026-12-08). Every line goes straight to the thing to
  * do: the deal (narrowed in place), the goods receipt, the sales order. Nothing
  * here is stored — it is read off the same rows the deals below are built from.
  * Shows nothing at all when nothing needs doing.
  */
-type Kind = 'stock' | 'late' | 'short' | 'unpay';
+type Kind = 'stock' | 'late' | 'short' | 'unpay' | 'pib';
 
-export default function PurchasingInbox({ pos: rawPos, poItems: rawItems, poCosts: rawCosts, quotes: rawQuotes, supplierName, receiptMoves, onOpenDeal }: {
+export default function PurchasingInbox({ pos: rawPos, poItems: rawItems, poCosts: rawCosts, quotes: rawQuotes, supplierName, receiptMoves, onOpenDeal, onPayments }: {
   pos: PurchaseOrder[];
   poItems: PurchaseLineItem[];
   poCosts: POCost[];
@@ -31,6 +32,8 @@ export default function PurchasingInbox({ pos: rawPos, poItems: rawItems, poCost
   supplierName: (id: string | null | undefined) => string;
   receiptMoves: ReceiptMove[] | null;
   onOpenDeal: (poNumber: string) => void;
+  /** Payments, with this PO already selected — where a PIB / OPS row is logged. */
+  onPayments?: (poId: string) => void;
 }) {
   const { t, tf } = useT();
   const supabase = useMemo(() => createSupabaseClient(), []);
@@ -56,9 +59,10 @@ export default function PurchasingInbox({ pos: rawPos, poItems: rawItems, poCost
     pos, quotes, costs: poCosts.filter((c) => PRINCIPAL_CATS.has(c.cost_category)), grns, today,
   }), today), [pos, quotes, poCosts, grns, today]);
   const unpaid = useMemo(() => unpaidReceived(pos, poCosts), [pos, poCosts]);
+  const noPib = useMemo(() => pibMissing(rawPos, rawCosts), [rawPos, rawCosts]);
   const poById = useMemo(() => new Map(pos.map((p) => [String(p.po_id), p])), [pos]);
 
-  const counts: Record<Kind, number> = { stock: gaps.length, late: late.length, short: shortages.length, unpay: unpaid.length };
+  const counts: Record<Kind, number> = { stock: gaps.length, late: late.length, short: shortages.length, unpay: unpaid.length, pib: noPib.length };
   if (!Object.values(counts).some((n) => n > 0)) return null;
 
   const chip = (k: Kind, label: string, tone: string) => counts[k] > 0 && (
@@ -85,6 +89,7 @@ export default function PurchasingInbox({ pos: rawPos, poItems: rawItems, poCost
         {chip('late', t('late'), 'border-red-500/50 bg-red-500/10 text-red-200')}
         {chip('short', t('short for a sales order'), 'border-violet-500/50 bg-violet-500/10 text-violet-200')}
         {chip('unpay', t('balance to pay'), 'border-sky-500/50 bg-sky-500/10 text-sky-200')}
+        {chip('pib', t('PIB & OPS not recorded'), 'border-red-500/50 bg-red-500/10 text-red-200')}
       </div>
       {open && (
         <div className="border-t border-slate-800 divide-y divide-slate-800/70 max-h-80 overflow-y-auto">
@@ -116,6 +121,15 @@ export default function PurchasingInbox({ pos: rawPos, poItems: rawItems, poCost
             u.poNumber || '—',
             <>{u.currency} {fmtInt(u.remaining)}{u.currency !== 'IDR' && u.remainingIdr ? ` ≈ ${fmtRupiah(u.remainingIdr)}` : ''} · {t('goods received')}</>,
             dealBtn(u.poNumber)))}
+          {open === 'pib' && noPib.map((p) => line(p.poId,
+            <>{p.poNumber || '—'} <span className="text-slate-500 font-normal">· {supplierName(poById.get(p.poId)?.supplier_id)}</span></>,
+            <>{p.receivedOn ? tf('goods received {date}', { date: fmtDay(p.receivedOn) }) : t('goods received')} · {t('landed cost reads too low until it is entered')}</>,
+            <>
+              {onPayments && (
+                <button type="button" onClick={() => onPayments(p.poId)} className="text-red-200 hover:text-red-100 font-semibold whitespace-nowrap">{t('Log PIB / OPS')} →</button>
+              )}
+              {dealBtn(p.poNumber)}
+            </>))}
         </div>
       )}
     </div>

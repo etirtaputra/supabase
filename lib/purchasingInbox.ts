@@ -7,12 +7,16 @@
  *   - late against the usual lead time . this file, over lib/supplierLeadTimes timelines
  *   - short for a sales order .......... lib/reorder.ts (fetchShortages)
  *   - goods in, balance not paid ....... this file, over lib/dealBalance.ts poBalance
+ *   - goods in, PIB & OPS not recorded . this file, over lib/poProgress.ts (the
+ *     alarm the Progress board raised; the board retired 2026-12-08)
  *
  * Pure: no fetch, no React.
  */
 import { poBalance, NOT_PAYABLE_PO_STATUS, type BalanceCost, type BalancePo } from './dealBalance.ts';
 import type { SupplierLead } from './supplierLeadTimes.ts';
 import { groupSet } from './lifecycles.ts';
+import { milestonesReached, importCostsOutstanding, type ProgressPo } from './poProgress.ts';
+import type { POCost } from '../types/database.ts';
 
 const DAY = 86_400_000;
 const at = (iso: string) => Date.parse(`${iso.slice(0, 10)}T00:00:00Z`);
@@ -71,4 +75,31 @@ export function unpaidReceived(pos: (BalancePo & { status?: string | null })[], 
     out.push({ poId: b.poId, poNumber: b.poNumber ?? '', currency: b.currency, remaining: b.remaining, remainingIdr: b.remainingIdr });
   }
   return out.sort((a, b) => (b.remainingIdr ?? 0) - (a.remainingIdr ?? 0));
+}
+
+export interface PibMissingPo { poId: string; poNumber: string; currency: string; receivedOn: string | null }
+
+/**
+ * Goods in, supplier paid, and no import charge (PIB / duty / VAT / income
+ * tax) recorded — the landed cost of everything in that shipment reads too
+ * low, so the margin on each item reads too high. The rule is poProgress's
+ * `importCostsOutstanding`, unchanged; this only lists it for "Needs action",
+ * across every PO (not just the ones once put on the Progress board). Newest
+ * receipt first: the oldest are the least likely to still be fixed.
+ */
+export function pibMissing(pos: (ProgressPo & { po_number?: string | null })[], costs: POCost[]): PibMissingPo[] {
+  const byPo = new Map<string, POCost[]>();
+  for (const c of costs) {
+    const k = String(c.po_id);
+    const l = byPo.get(k);
+    if (l) l.push(c); else byPo.set(k, [c]);
+  }
+  const out: PibMissingPo[] = [];
+  for (const po of pos) {
+    if (NOT_PAYABLE_PO_STATUS.has(String(po.status ?? ''))) continue;
+    const reached = milestonesReached(po, byPo.get(String(po.po_id)) ?? []);
+    if (!importCostsOutstanding(reached, po)) continue;
+    out.push({ poId: String(po.po_id), poNumber: po.po_number ?? '', currency: String(po.currency ?? ''), receivedOn: po.actual_received_date ?? null });
+  }
+  return out.sort((a, b) => (b.receivedOn ?? '').localeCompare(a.receivedOn ?? ''));
 }

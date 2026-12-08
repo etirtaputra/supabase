@@ -6,6 +6,15 @@
 > 2026-10-09, 2026-10-11, 2026-10-23 and 2026-10-24, against `main` @ the commit that carries it. Row counts are from
 > those days and drift; the NAMES and the RULES are what matter.
 >
+> **v17 (2026-12-08, later) — no table or column changed.** The Purchasing ›
+> **Progress** tab is gone: its board folded into Deal Lookup (the journey
+> strip, the "Waiting for …" filter, and "PIB & OPS not recorded" under Needs
+> action — that alarm now covers EVERY received import, not only tracked
+> POs). `5.0_purchases.track_progress` stays and means what it meant to you:
+> the POs `GET /api/agent/purchasing/progress` lists by default (and the
+> Basecamp cards follow); on screen it reads "Tracked by MIRA". When you
+> tell a person where to look, never say "the Progress board".
+>
 > **v16 (2026-12-08) adds one column: `5.5_shipments.loaded_at`** (date) —
 > the goods are loaded in the container (sea) or with the forwarder (air) and
 > have not sailed; usually before the BL. It is a milestone like `atd`, kept
@@ -462,7 +471,9 @@ Currency decides whether a customs bill is owed at all: 28 of 30 received
 foreign-currency POs carry PIB, against 3 of 25 IDR ones, so the signal only
 looks at non-IDR orders. Two POs were sitting in this state when it shipped —
 `EB.41206` (378 days) and `PIO-2025019` (328 days), neither of them on the
-Progress board, which only shows POs with `track_progress`.
+Progress board, which only showed POs with `track_progress`. Since 2026-12-08
+the board is gone and the alarm is Deal Lookup's "PIB & OPS not recorded"
+(Needs action), over every received import.
 
 ### Designing — call the engine, never re-derive it
 

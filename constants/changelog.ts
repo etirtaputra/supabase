@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T07:10:00Z",
+    title: "Tab Progress dipensiunkan — semuanya kini di Deal Lookup",
+    details: [
+      "Filter baru \"Menunggu …\" di Deal Lookup: pilih langkah (DP, pelunasan, dokumen, PIB, …) untuk melihat deal yang sedang menunggu langkah itu, dengan jumlahnya — pengganti kolom-kolom papan Progress.",
+      "\"Needs action\" punya butir baru: PIB & OPS belum dicatat — barang sudah masuk dan lunas, tetapi bea masuk belum dicatat, jadi landed cost terlalu rendah. Kini untuk SEMUA impor, bukan hanya yang dulu ada di papan.",
+      "Di garis milestone deal ada tombol langkah berikutnya (Catat DP / Catat pelunasan / Catat PIB / OPS) yang membuka Payments dengan PO itu sudah terpilih.",
+      "Tautan lama ke tab Progress membuka Deal Lookup. Centang \"Dipantau MIRA\" (dulu \"On Progress board\") tetap ada di deal.",
+    ],
+  },
+  {
     at: "2026-12-08T06:20:00Z",
     title: "Tracker kiriman lebih ringkas",
     details: [

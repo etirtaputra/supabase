@@ -30,7 +30,7 @@ export const AGENT_DOCS: readonly AgentDoc[] = [
   {
     id: 'schema',
     title: 'ICAPROC schema map',
-    file: 'ICAPROC-SCHEMA_v16_2026-12-08.md',
+    file: 'ICAPROC-SCHEMA_v17_2026-12-08.md',
     audience: 'every agent, before its first query',
     first: true,
   },
@@ -121,7 +121,7 @@ export const AGENT_ENDPOINTS = [
   { method: 'GET', path: '/api/agent/attention/summary', purpose: 'counts and totals per signal, for a daily message' },
   { method: 'POST', path: '/api/agent/design/mounting', purpose: 'the v11 mounting engine, with catalogue and prices' },
   { method: 'POST', path: '/api/agent/design/system', purpose: 'the v9 system engine, with catalogue and prices' },
-  { method: 'GET', path: '/api/agent/purchasing/progress', purpose: "the Progress board as data — each tracked PO's stage computed by the board's own functions, and the Basecamp PROGRESS IMPOR column its card belongs in. ?po_number= or ?pi_number= for any PO. Buy-side roles" },
+  { method: 'GET', path: '/api/agent/purchasing/progress', purpose: "each tracked PO's (track_progress) stage, by the milestone rules Deal Lookup's journey strip uses (the Progress tab that showed them retired 2026-12-08), and the Basecamp PROGRESS IMPOR column its card belongs in. ?po_number= or ?pi_number= for any PO. Buy-side roles" },
   { method: 'GET', path: '/api/agent/purchasing/rate', purpose: 'the exchange_rate to save a non-IDR PO with — the New Deal screen\'s own estimate (this supplier\'s latest rate in the currency, else any supplier\'s, else today\'s). ?supplier_id=&currency= or ?po_number=. Buy-side roles' },
   { method: 'POST', path: '/api/agent/purchasing/receive', purpose: "a PO's goods have ARRIVED — books them into stock at the Receive screen's own landed cost (you never state a cost), writes the GRN and moves the PO to Partially / Fully Received. A person gives you the warehouse and the arrival date; dry_run: true first. Never write 30.0 / 30.2 or the status by hand" },
   { method: 'GET', path: '/api/agent/purchasing/shipment', purpose: "where an import is — ?po_number= for that PO's shipments, none for every shipment on the way; each with Deal Lookup's own stage, headline, alerts, next step and VesselFinder link, plus eta_auto and vessel_feed (the morning VesselFinder reading and what it did to the ETA, runbook §11.5). Buy-side roles" },
