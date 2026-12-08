@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T06:20:00Z",
+    title: "Tracker kiriman lebih ringkas",
+    details: [
+      "Di desktop satu kiriman kini satu baris: status dan rute di kiri, milestone di tengah, tombol langkah berikutnya di kanan. Daftar \"On the way\" jauh lebih pendek.",
+      "Di HP bagiannya tersusun rapat, tanggal dan nama milestone tetap terbaca utuh.",
+      "Detail (BL, kapal, rute, kontainer, free time) ada di satu baris kecil di bawah status; peringatan tetap tampil di bawahnya.",
+    ],
+  },
+  {
     at: "2026-12-08T04:40:00Z",
     title: "Tombol salin di iPhone kini benar-benar menyalin",
     details: [

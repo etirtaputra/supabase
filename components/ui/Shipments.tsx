@@ -260,58 +260,99 @@ export function ShipmentTracker({ s, kit, showPo = false }: { s: Shipment; kit: 
     await kit.reload();
   }
 
+  // What the shipment IS, said once in small print under the headline: the
+  // document, the ship, the route, the boxes. Each piece only when known.
+  const facts: React.ReactNode[] = [];
+  if (showPo && po) facts.push(<span key="po" className="font-mono font-semibold text-slate-200">{po.po_number || po.pi_number}</span>);
+  if (s.doc_number) facts.push(<span key="doc">{t(docName(s.mode))} <span className="font-mono text-slate-300">{s.doc_number}</span>{s.bl_type && s.mode === 'sea' ? ` · ${t(BL_TYPE_LABEL[s.bl_type])}` : ''}</span>);
+  if (s.vessel) facts.push(<span key="ves">{s.vessel}{s.voyage ? ` / ${s.voyage}` : ''}</span>);
+  if (s.carrier) facts.push(<span key="car">{s.carrier}</span>);
+  if (s.port_loading || s.port_discharge) facts.push(<span key="route">{s.port_loading || '?'} → {s.port_discharge || '?'}</span>);
+  if (s.containers.length > 0) facts.push(<span key="box" title={s.containers.join(', ')}>{tf('{n} container(s)', { n: s.containers.length })}</span>);
+  if (dep?.from === 'bl') facts.push(<span key="dep">{t('Departure = the BL on-board date')}</span>);
+  if (s.lane) facts.push(<span key="lane" className={s.lane === 'red' ? 'text-red-300' : s.lane === 'yellow' ? 'text-amber-300' : 'text-emerald-300'}>{t(LANE_LABEL[s.lane])}</span>);
+  if (s.free_time_until && !s.delivered_at) facts.push(<span key="free">{tf('Free time until {date}', { date: fmtDate(s.free_time_until) })}</span>);
+  if (vf) facts.push(<a key="vf" href={vf} target="_blank" rel="noopener" className="text-sky-300 hover:text-sky-200">{t('Track on VesselFinder')} ↗</a>);
+
+  // Compact (owner, 2026-12-08: "make the shipment milestone more compact.
+  // Make it take less space"). One band: what and where on the left, the
+  // steps in the middle, the next step on the right — a row on a desktop,
+  // three tight blocks on a phone. It was five stacked rows with a 20px
+  // headline; each tracker under a deal in "On the way" took ~230px.
   return (
-    <article className={`rounded-xl border p-3 sm:p-4 space-y-3 ${worst === 'bad' ? 'border-red-500/40 bg-red-500/[0.04]' : 'border-slate-700/60 bg-slate-900/40'}`}>
-      {/* What and how */}
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[12px] text-slate-400">
-        <span aria-hidden className="text-lg leading-none">{MODE_ICON[s.mode]}</span>
-        {showPo && po && <span className="font-mono font-semibold text-slate-200">{po.po_number || po.pi_number}</span>}
-        {s.doc_number && <span>{t(docName(s.mode))} <span className="font-mono text-slate-200">{s.doc_number}</span>{s.bl_type && s.mode === 'sea' ? ` · ${t(BL_TYPE_LABEL[s.bl_type])}` : ''}</span>}
-        {s.vessel && <span>{s.vessel}{s.voyage ? ` / ${s.voyage}` : ''}</span>}
-        {vf && <a href={vf} target="_blank" rel="noopener" className="text-sky-300 hover:text-sky-200">{t('Track on VesselFinder')} ↗</a>}
-        {s.carrier && <span>{s.carrier}</span>}
-        {STAGE[stage] && <span className={`ml-auto px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${STAGE[stage].cls}`}>{t(STAGE[stage].label)}</span>}
+    <article className={`rounded-lg border px-3 py-2 space-y-1.5 ${worst === 'bad' ? 'border-red-500/40 bg-red-500/[0.04]' : 'border-slate-700/60 bg-slate-900/40'}`}>
+      <div className="flex flex-col lg:flex-row lg:items-center gap-x-5 gap-y-2">
+        {/* What and where */}
+        <div className="min-w-0 lg:w-[34%] lg:flex-shrink-0">
+          <p className="flex items-start lg:items-center gap-1.5 min-w-0">
+            <span aria-hidden className="text-sm leading-snug flex-shrink-0">{MODE_ICON[s.mode]}</span>
+            <span className="text-[13px] font-semibold text-slate-100 leading-snug min-w-0 lg:truncate" title={say(head.main)}>{say(head.main)}</span>
+            {STAGE[stage] && <span className={`mt-0.5 lg:mt-0 px-1.5 py-0.5 rounded text-[9.5px] font-semibold uppercase tracking-wider leading-none flex-shrink-0 ${STAGE[stage].cls}`}>{t(STAGE[stage].label)}</span>}
+          </p>
+          <p className="mt-0.5 flex flex-wrap gap-x-2.5 gap-y-0.5 text-[11px] text-slate-500">
+            {head.sub && <span className={head.sub.text.startsWith('{n} days late') ? 'text-amber-300' : 'text-slate-400'}>{say(head.sub)}</span>}
+            {facts}
+          </p>
+        </div>
+
+        {/* The stepper */}
+        <ol className="flex items-start flex-1 min-w-0" aria-label={t('Shipment progress')}>
+          {steps.map((id, i) => {
+            const reached = i <= reachedIdx;
+            const last = i === steps.length - 1;
+            // The segment AFTER this step: full when the next is reached; part-filled on the water.
+            const fill = i < reachedIdx ? 1 : (i === reachedIdx && id === 'departed' && frac != null ? frac : 0);
+            const when = dates[id] ? fmtDate(dates[id]) : id === 'arrived' && s.eta ? tf('ETA {date}', { date: fmtDate(s.eta) }) : id === 'departed' && s.etd ? tf('ETD {date}', { date: fmtDate(s.etd) }) : '';
+            return (
+              <li key={id} className={`flex flex-col ${last ? '' : 'flex-1'} min-w-0`}>
+                <div className="flex items-center">
+                  <span className={`w-2.5 h-2.5 rounded-full flex-shrink-0 border-2 ${reached ? (i === reachedIdx && !last ? 'bg-sky-400 border-sky-400 ring-[3px] ring-sky-400/20' : 'bg-emerald-400 border-emerald-400') : 'bg-transparent border-slate-600'}`} />
+                  {!last && (
+                    <span className="flex-1 h-0.5 mx-0.5 sm:mx-1 rounded-full bg-slate-700 overflow-hidden">
+                      <span className={`block h-full rounded-full ${fill >= 1 ? 'bg-emerald-400' : 'bg-sky-400'}`} style={{ width: `${Math.round(fill * 100)}%` }} />
+                    </span>
+                  )}
+                </div>
+                <span className={`mt-1 text-[9.5px] sm:text-[10.5px] leading-tight ${reached ? 'text-slate-200' : 'text-slate-500'} truncate sm:pr-1`} title={when ? `${t(STEP_LABEL[id])} · ${when}` : t(STEP_LABEL[id])}>{t(STEP_LABEL[id])}</span>
+                <span className="text-[9.5px] sm:text-[10px] leading-tight text-slate-500 tabular-nums sm:truncate sm:pr-1">{when}</span>
+              </li>
+            );
+          })}
+        </ol>
+
+        {/* The next step, one tap */}
+        <div className="flex flex-wrap items-center gap-1.5 lg:flex-shrink-0 lg:justify-end">
+          {next?.receive && (
+            <a href={`/stock/receive?po=${encodeURIComponent(s.po_id)}`} className={`${BAR_BTN} px-3 ${BAR_BTN_ON}`}>{t(next.label)} →</a>
+          )}
+          {next && !next.receive && next.setToday && (
+            <button type="button" disabled={busy === next.setToday} onClick={() => void setDate(next.setToday!, today)}
+              className={`${BAR_BTN} px-3 ${BAR_BTN_ON} disabled:opacity-50`}>✓ {t(next.label)}</button>
+          )}
+          {next && !next.receive && !next.setToday && (
+            <button type="button" onClick={() => setMode('edit')} className={`${BAR_BTN} px-3 ${BAR_BTN_ON}`}>{t(next.label)}</button>
+          )}
+          {s.pib_at && !kit.pibPaid.has(s.po_id) && kit.onPayments && (
+            <button type="button" onClick={() => kit.onPayments!(s.po_id)} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Log PIB / OPS')} →</button>
+          )}
+          {canEdit && (
+            <button type="button" onClick={() => setMode(mode === 'edit' ? undefined : 'edit')}
+              className={`${BAR_BTN} px-3 ${mode === 'edit' ? BAR_BTN_ON : BAR_BTN_OFF}`}>{t('Edit')}</button>
+          )}
+          <button type="button" onClick={() => setMode(mode === 'history' ? undefined : 'history')}
+            className={`${BAR_BTN} px-3 ${mode === 'history' ? BAR_BTN_ON : BAR_BTN_OFF}`}>{tf('History ({n})', { n: history(ev).length })}</button>
+        </div>
       </div>
 
-      {/* The headline, as a courier page leads with it */}
-      <div>
-        <p className="text-lg sm:text-xl font-semibold text-slate-50 leading-tight">{say(head.main)}</p>
-        {head.sub && <p className={`text-[13px] mt-0.5 ${head.sub.text.startsWith('{n} days late') ? 'text-amber-300' : 'text-slate-400'}`}>{say(head.sub)}</p>}
-      </div>
-
-      {/* The stepper */}
-      <ol className="flex items-start" aria-label={t('Shipment progress')}>
-        {steps.map((id, i) => {
-          const reached = i <= reachedIdx;
-          const last = i === steps.length - 1;
-          // The segment AFTER this step: full when the next is reached; part-filled on the water.
-          const fill = i < reachedIdx ? 1 : (i === reachedIdx && id === 'departed' && frac != null ? frac : 0);
-          return (
-            <li key={id} className={`flex flex-col ${last ? '' : 'flex-1'} min-w-0`}>
-              <div className="flex items-center">
-                <span className={`w-3.5 h-3.5 rounded-full flex-shrink-0 border-2 ${reached ? (i === reachedIdx && !last ? 'bg-sky-400 border-sky-400 ring-4 ring-sky-400/20' : 'bg-emerald-400 border-emerald-400') : 'bg-transparent border-slate-600'}`} />
-                {!last && (
-                  <span className="flex-1 h-1 mx-1 rounded-full bg-slate-700 overflow-hidden">
-                    <span className={`block h-full rounded-full ${fill >= 1 ? 'bg-emerald-400' : 'bg-sky-400'}`} style={{ width: `${Math.round(fill * 100)}%` }} />
-                  </span>
-                )}
-              </div>
-              <span className={`mt-1.5 text-[11px] sm:text-[12px] ${reached ? 'text-slate-200' : 'text-slate-500'} truncate pr-1`}>{t(STEP_LABEL[id])}</span>
-              <span className="text-[10.5px] sm:text-[11px] text-slate-500 tabular-nums">
-                {dates[id] ? fmtDate(dates[id]) : id === 'arrived' && s.eta ? tf('ETA {date}', { date: fmtDate(s.eta) }) : id === 'departed' && s.etd ? tf('ETD {date}', { date: fmtDate(s.etd) }) : ''}
-              </span>
+      {al.length > 0 && (
+        <ul className="space-y-0.5 text-[11.5px]">
+          {al.map((a, i) => (
+            <li key={i} className={a.level === 'bad' ? 'text-red-300' : a.level === 'warn' ? 'text-amber-300/90' : 'text-sky-300/90'}>
+              {a.level === 'info' ? 'ℹ' : '⚠'} {say(a)}
             </li>
-          );
-        })}
-      </ol>
-
-      <div className="flex flex-wrap gap-x-4 gap-y-1 text-[12px] text-slate-400">
-        {(s.port_loading || s.port_discharge) && <span>{s.port_loading || '?'} → {s.port_discharge || '?'}</span>}
-        {s.containers.length > 0 && <span title={s.containers.join(', ')}>{tf('{n} container(s)', { n: s.containers.length })}: <span className="font-mono">{s.containers.slice(0, 3).join(', ')}{s.containers.length > 3 ? ' …' : ''}</span></span>}
-        {dep?.from === 'bl' && <span>{t('Departure = the BL on-board date')}</span>}
-        {s.lane && <span className={s.lane === 'red' ? 'text-red-300' : s.lane === 'yellow' ? 'text-amber-300' : 'text-emerald-300'}>{t(LANE_LABEL[s.lane])}</span>}
-        {s.free_time_until && !s.delivered_at && <span>{tf('Free time until {date}', { date: fmtDate(s.free_time_until) })}</span>}
-      </div>
+          ))}
+        </ul>
+      )}
 
       {/* The ETA from the ship — VesselFinder, every morning (2026-12-07). Shown
           only once the feed has read this ship: the feed is switched off until
@@ -346,39 +387,6 @@ export function ShipmentTracker({ s, kit, showPo = false }: { s: Shipment; kit: 
           </div>
         );
       })()}
-
-      {al.length > 0 && (
-        <ul className="space-y-0.5 text-[12px]">
-          {al.map((a, i) => (
-            <li key={i} className={a.level === 'bad' ? 'text-red-300' : a.level === 'warn' ? 'text-amber-300/90' : 'text-sky-300/90'}>
-              {a.level === 'info' ? 'ℹ' : '⚠'} {say(a)}
-            </li>
-          ))}
-        </ul>
-      )}
-
-      {/* The next step, one tap */}
-      <div className="flex flex-wrap items-center gap-2">
-        {next?.receive && (
-          <a href={`/stock/receive?po=${encodeURIComponent(s.po_id)}`} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>{t(next.label)} →</a>
-        )}
-        {next && !next.receive && next.setToday && (
-          <button type="button" disabled={busy === next.setToday} onClick={() => void setDate(next.setToday!, today)}
-            className={`${BAR_BTN} px-4 ${BAR_BTN_ON} disabled:opacity-50`}>✓ {t(next.label)}</button>
-        )}
-        {next && !next.receive && !next.setToday && (
-          <button type="button" onClick={() => setMode('edit')} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>{t(next.label)}</button>
-        )}
-        {s.pib_at && !kit.pibPaid.has(s.po_id) && kit.onPayments && (
-          <button type="button" onClick={() => kit.onPayments!(s.po_id)} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Log PIB / OPS')} →</button>
-        )}
-        {canEdit && (
-          <button type="button" onClick={() => setMode(mode === 'edit' ? undefined : 'edit')}
-            className={`${BAR_BTN} px-3 ${mode === 'edit' ? BAR_BTN_ON : BAR_BTN_OFF}`}>{t('Edit')}</button>
-        )}
-        <button type="button" onClick={() => setMode(mode === 'history' ? undefined : 'history')}
-          className={`${BAR_BTN} px-3 ${mode === 'history' ? BAR_BTN_ON : BAR_BTN_OFF}`}>{tf('History ({n})', { n: history(ev).length })}</button>
-      </div>
 
       {mode === 'edit' && canEdit && (
         <div className="border-t border-slate-800 pt-3">
