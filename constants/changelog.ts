@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-08T04:40:00Z",
+    title: "Tombol salin di iPhone kini benar-benar menyalin",
+    details: [
+      "Di iPhone (Safari, Brave, Chrome — semuanya memakai mesin Apple) tombol salin bisa tampak bekerja tetapi tidak ada yang bisa di-paste. Sekarang penyalinan dijalankan dua cara sekaligus saat tombol diketuk, jadi salah satunya selalu masuk.",
+      "Jika browser tetap menolak, nomornya muncul di kotak kecil — tekan lama lalu Salin.",
+      "Berlaku untuk semua tombol salin: Deal Lookup, Products, Item Editor, dan salin penawaran WhatsApp.",
+    ],
+  },
+  {
     at: "2026-12-08T03:10:00Z",
     title: "Deal Lookup: tombol salin di kartu deal berfungsi lagi",
     details: [

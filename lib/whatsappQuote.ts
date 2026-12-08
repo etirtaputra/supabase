@@ -126,26 +126,43 @@ export function buildPriceSnippet(line: QuoteLine, dateIso?: string): string {
  * which offers Mail and Bluetooth and no route into WhatsApp Web, and
  * cancelling it reported success while putting the text nowhere.
  *
- * The two-step fallback matters and is why this is the survivor:
- * `navigator.clipboard` is absent on a page served over plain http and inside
- * some in-app browsers, so the offscreen textarea is the path that still
- * works there.
+ * Two routes, and BOTH are started inside the tap (2026-12-08, owner on an
+ * iPhone: "tried copying the button from this PO, and it is not pasting").
+ * It used to try `navigator.clipboard.writeText` first and reach for the
+ * offscreen-textarea `execCommand('copy')` only after that promise had
+ * failed. WebKit — every browser on an iPhone, Brave and Chrome included —
+ * honours `execCommand('copy')` only while the tap is still being handled; by
+ * the time a rejected promise comes back the tap is over, so the fallback was
+ * refused too and nothing reached the clipboard. Now the textarea copy runs
+ * first, synchronously, still inside the tap; the async API is asked as well
+ * (it is the one that works where `execCommand` is gone), and either one
+ * succeeding is a copy. `navigator.clipboard` is absent on plain http and in
+ * some in-app browsers, which is why the textarea route stays.
  */
 export async function copyOnly(text: string): Promise<'copied' | 'failed'> {
+  // Synchronous, before any await: the tap is still "live" here.
+  const viaCommand = copyByCommand(text);
   try {
     if (typeof navigator !== 'undefined' && navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text);
       return 'copied';
     }
-  } catch { /* fall through — the textarea path below still works */ }
-  // navigator.clipboard is absent on a page served over plain http and inside
-  // some in-app browsers. The offscreen textarea is the path that survives.
+  } catch { /* the textarea route above may still have worked */ }
+  return viaCommand ? 'copied' : 'failed';
+}
+
+/** The offscreen-textarea copy. Must run synchronously inside the tap. */
+function copyByCommand(text: string): boolean {
+  if (typeof document === 'undefined') return false;
+  const active = document.activeElement as HTMLElement | null;
   try {
     const ta = document.createElement('textarea');
     ta.value = text;
     ta.setAttribute('readonly', '');
     ta.style.position = 'fixed';
-    ta.style.top = '-1000px';
+    ta.style.top = '0';
+    ta.style.left = '-9999px';
+    ta.style.opacity = '0';
     // 16px or iOS Safari zooms the page to the field it is about to select.
     ta.style.fontSize = '16px';
     document.body.appendChild(ta);
@@ -153,10 +170,13 @@ export async function copyOnly(text: string): Promise<'copied' | 'failed'> {
     // iOS Safari ignores `select()` on a readonly field; an explicit range is
     // what it honours, so without this the copy below copies nothing.
     ta.setSelectionRange(0, text.length);
-    const ok = document.execCommand('copy');
+    let ok = false;
+    try { ok = document.execCommand('copy'); } catch { ok = false; }
     document.body.removeChild(ta);
-    return ok ? 'copied' : 'failed';
+    // Give focus back (the copy button), so the page does not lose its place.
+    active?.focus?.({ preventScroll: true });
+    return ok;
   } catch {
-    return 'failed';
+    return false;
   }
 }

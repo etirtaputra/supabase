@@ -153,6 +153,9 @@ function useCopy(text: string, ms: number) {
     e.preventDefault();
     const how = await copyOnly(text);
     setState(how === 'copied' ? 'ok' : 'fail');
+    // Both routes refused: a phone has no tooltip to read the amber icon's
+    // explanation, so hand the text over in a box it can be copied from.
+    if (how !== 'copied' && typeof window !== 'undefined') window.prompt('Copy:', text);
     if (timer.current) clearTimeout(timer.current);
     timer.current = setTimeout(() => setState('idle'), ms);
   }, [text, ms]);
