@@ -87,6 +87,19 @@ export interface AcResult {
 const round2 = (n: number) => Math.round(n * 100) / 100;
 export const cableKey = (t: CableType, size: number) => `${t} ${size}`;
 
+/**
+ * What fixes a short feeder at this size: the runs a phase that carry the
+ * design current with the same derating. One answer, so the BOM, the KHA
+ * block and the tray sheet cannot each say something else (Hon Chuan R2: 4,
+ * 5 and 6 runs in one workbook).
+ */
+function runsHint(s: AcSegment, key: string, needA: number): string {
+  const per = (s.ampacityA ?? 0) * s.k1 * s.k2 * s.k3;
+  if (!(per > 0)) return 'Add a run or go up a size.';
+  const n = Math.ceil(needA / per - 1e-9);
+  return `At this size it needs ${n} runs a phase (${n} × ${key} = ${round2(n * per)} A), or go up a size.`;
+}
+
 export function calculateAc(segments: AcSegment[], settings: Partial<AcSettings> = {}): AcResult {
   const st = { ...AC_DEFAULTS, ...settings };
   const checks: Check[] = [];
@@ -121,7 +134,7 @@ export function calculateAc(segments: AcSegment[], settings: Partial<AcSettings>
     if (s.ampacityA != null && s.ampacityA > 0) {
       capacityA = round2(runs * s.ampacityA * s.k1 * s.k2 * s.k3);
       checks.push(capacityA < designCurrentA
-        ? { level: 'error', where, message: `${runs} × ${key} carries ${capacityA} A after derating — below the ${designCurrentA} A needed (${st.designFactor} × ${round2(s.currentA)} A). Add a run or go up a size.` }
+        ? { level: 'error', where, message: `${runs} × ${key} carries ${capacityA} A after derating — below the ${designCurrentA} A needed (${st.designFactor} × ${round2(s.currentA)} A). ${runsHint(s, key, designCurrentA)}` }
         : { level: 'ok', where, message: `${runs} × ${key}: ${capacityA} A ≥ ${designCurrentA} A.` });
     } else {
       checks.push({ level: 'warn', where, message: `No catalogue rating entered for ${key}, so its current capacity is not checked.` });

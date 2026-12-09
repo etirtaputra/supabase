@@ -142,3 +142,24 @@ test('Every civil and O&M key explains itself; a calculation saved before them s
   assert.equal(r2.values['om.years'], 1);
   assert.equal(r2.values['civil.walkway.m'], 0);
 });
+
+test('Lifeline anchors typed off the layout win over the counted ones, and middle-end anchors are priced', () => {
+  const cv = newCivilDoc();
+  cv.areas = [
+    { ...area('Roof 1', { lifelineM: 3008 }), endAnchors: 40, midAnchors: 12, intAnchors: 300 },
+    area('Roof 2', { lifelineM: 60 }),
+  ];
+  cv.settings = { ...cv.settings, lifelineWireCostPerM: 100_000, lifelineEndAnchorCost: 750_000, lifelineIntAnchorCost: 250_000, lifelineMidAnchorCost: 675_750 };
+  const r = calculateCivil(cv, INP);
+  // Roof 2 is still counted: ROUNDUP(60 ÷ 30) = 2 end, ROUNDUP(60 ÷ 6) − 2 = 8 intermediate.
+  assert.equal(r.endAnchors, 42);
+  assert.equal(r.midAnchors, 12);
+  assert.equal(r.intAnchors, 308);
+  assert.deepEqual(r.areas[0].anchorsTyped, { end: true, mid: true, int: true });
+  assert.deepEqual(r.areas[1].anchorsTyped, { end: false, mid: false, int: false });
+  const wire = Math.round(3068 * 1.01 * 100_000);
+  assert.equal(r.lifelineCost, wire + 42 * 750_000 + 12 * 675_750 + 308 * 250_000);
+  // A blank middle-end cost with middle-end anchors leaves the lifeline unpriced, not silently cheaper.
+  const r2 = calculateCivil({ ...cv, settings: { ...cv.settings, lifelineMidAnchorCost: null } }, INP);
+  assert.equal(r2.lifelineCost, null);
+});

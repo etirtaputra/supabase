@@ -26,14 +26,15 @@ test('Hon Chuan: what PVsyst assumes about the cables is not what the BOM buys',
   const warn = pvChecks().filter((c) => c.level === 'warn').map((c) => c.message);
   assert.equal(warn.length, 4, warn.join('\n'));
   assert.ok(warn.some((m) => /1\.5 % DC wiring loss at STC; the cables designed here drop 2\.1 %/.test(m)));
-  assert.ok(warn.some((m) => /AC wiring loss is 0\.03 % at STC; .*2\.41 % at full output\. PVsyst models 3 m .* about 171 m/.test(m)));
+  assert.ok(warn.some((m) => /AC wiring loss is 0\.03 % at STC; .*2\.7 % at full output\. PVsyst models 3 m .* about 191 m/.test(m)));
   assert.ok(warn.some((m) => /inverter cable is 150 mm²; the BOM buys NYY 185 mm²/.test(m)));
   assert.ok(warn.some((m) => /MV cable: 25 mm² in PVsyst, 50 mm² in the BOM; 20 m in PVsyst, 26 m in the BOM/.test(m)));
   const doc = honChuanR2Example();
   const r = computeBomCalc(doc);
   const d = designLosses(doc, r.dc, r.ac);
   assert.ok(Math.abs((d.dcPct as number) - 2.1) < 0.01, `string-weighted DC drop ${d.dcPct}`);
-  assert.equal(d.acLvRouteM, 170.75, 'worst inverter branch 11.75 m + the 159 m feeder');
+  // Submitted R2 adds 20 m SSB → transformer to the feeder route (was 170.75 m, 2.41 %).
+  assert.equal(d.acLvRouteM, 190.75, 'worst inverter branch 11.75 m + the 159 m feeder + 20 m SSB → transformer');
 });
 
 test('a quantity that differs from PVsyst is an error', () => {

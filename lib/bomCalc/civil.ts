@@ -8,7 +8,9 @@
  * waste factor (the sheets: × 1.01). Each item has a recipe:
  *
  *   walkway   panels   = ROUNDUP(metres ÷ panel length 2.4 m), supports = panels × per panel
- *   lifeline  anchors  : end = ROUNDUP(L ÷ 30), intermediate = ROUNDUP(L ÷ 6) − end
+ *   lifeline  anchors  : end = ROUNDUP(L ÷ 30), intermediate = ROUNDUP(L ÷ 6) − end,
+ *                        or the counts off the layout where the engineer types them
+ *                        (end, middle-end, intermediate — Hon Chuan R2 counts by hand)
  *   water     pipe metres; one pump + tank set where there is pipe
  *
  * and the recipe's parts turn into ONE cost per bought metre, which the BOM
@@ -37,6 +39,13 @@ export interface CivilArea {
   walkwayM: number;
   lifelineM: number;
   pipeM: number;
+  /**
+   * Anchor counts off the layout. Blank (null/absent) = counted from the
+   * length (end, intermediate) or none (middle-end). A typed count wins.
+   */
+  endAnchors?: number | null;
+  midAnchors?: number | null;
+  intAnchors?: number | null;
 }
 
 export interface CivilSettings {
@@ -52,6 +61,8 @@ export interface CivilSettings {
   lifelineWireCostPerM: number | null;
   lifelineEndAnchorCost: number | null;
   lifelineIntAnchorCost: number | null;
+  /** Middle-end anchor (where a line stops and restarts mid-roof); only used where an area types a count. */
+  lifelineMidAnchorCost?: number | null;
   /** Pump + tank sets where there is water pipe. */
   pumpSets: number;
   pitsPerInverter: number;
@@ -91,7 +102,7 @@ export interface CivilDoc {
  */
 export const CIVIL_DEFAULTS: CivilSettings = {
   wasteFactor: 1.01, walkwayPanelM: 2.4, supportsPerPanel: 2, walkwayPanelCost: null, walkwaySupportCost: null,
-  lifelineEndEveryM: 30, lifelineIntEveryM: 6, lifelineWireCostPerM: null, lifelineEndAnchorCost: null, lifelineIntAnchorCost: null,
+  lifelineEndEveryM: 30, lifelineIntEveryM: 6, lifelineWireCostPerM: null, lifelineEndAnchorCost: null, lifelineIntAnchorCost: null, lifelineMidAnchorCost: null,
   pumpSets: 1, pitsPerInverter: 1, pitsExtra: 0, invertersPerStation: 1,
 };
 
@@ -116,7 +127,10 @@ export interface CivilAreaResult {
   walkwayPanels: number;
   lifelineM: number;
   endAnchors: number;
+  midAnchors: number;
   intAnchors: number;
+  /** Which anchor counts are typed off the layout rather than counted from the length. */
+  anchorsTyped: { end: boolean; mid: boolean; int: boolean };
   pipeM: number;
 }
 
@@ -144,6 +158,7 @@ export interface CivilResult {
   walkwayCostPerM: number | null;
   lifelineM: number;
   endAnchors: number;
+  midAnchors: number;
   intAnchors: number;
   lifelineCost: number | null;
   lifelineCostPerM: number | null;
@@ -193,11 +208,15 @@ export function calculateCivil(cv: CivilDoc, inp: { inverters: number; plantWp: 
   const areas = cv.areas.map((a): CivilAreaResult => {
     const walkwayM = round2(Math.max(0, a.walkwayM || 0) * waste);
     const L = Math.max(0, a.lifelineM || 0);
-    const endAnchors = L > 0 ? up(L / endEvery) : 0;
-    const intAnchors = L > 0 ? Math.max(0, up(L / intEvery) - endAnchors) : 0;
+    const typed = (n: number | null | undefined) => (n != null && Number.isFinite(n) ? Math.max(0, Math.round(n)) : null);
+    const tEnd = typed(a.endAnchors), tMid = typed(a.midAnchors), tInt = typed(a.intAnchors);
+    const endAnchors = tEnd ?? (L > 0 ? up(L / endEvery) : 0);
+    const midAnchors = tMid ?? 0;
+    const intAnchors = tInt ?? (L > 0 ? Math.max(0, up(L / intEvery) - endAnchors) : 0);
     return {
       id: a.id, label: a.label, walkwayM, walkwayPanels: walkwayM > 0 ? up(walkwayM / panelM) : 0,
-      lifelineM: round2(L * waste), endAnchors, intAnchors, pipeM: round2(Math.max(0, a.pipeM || 0) * waste),
+      lifelineM: round2(L * waste), endAnchors, midAnchors, intAnchors, anchorsTyped: { end: tEnd != null, mid: tMid != null, int: tInt != null },
+      pipeM: round2(Math.max(0, a.pipeM || 0) * waste),
     };
   });
   const sum = (f: (a: CivilAreaResult) => number) => areas.reduce((s, a) => s + f(a), 0);
@@ -206,12 +225,13 @@ export function calculateCivil(cv: CivilDoc, inp: { inverters: number; plantWp: 
   const walkwaySupports = up(walkwayPanels * Math.max(0, st.supportsPerPanel));
   const lifelineM = round2(sum((a) => a.lifelineM));
   const endAnchors = sum((a) => a.endAnchors);
+  const midAnchors = sum((a) => a.midAnchors);
   const intAnchors = sum((a) => a.intAnchors);
   const pipeM = round2(sum((a) => a.pipeM));
 
   // Cost per bought metre — the recipe's parts over the SAME metres the row buys.
   const walkwayCost = walkwayM > 0 ? partsCost([[walkwayPanels, st.walkwayPanelCost], [walkwaySupports, st.walkwaySupportCost]]) : null;
-  const lifelineCost = lifelineM > 0 ? partsCost([[lifelineM, st.lifelineWireCostPerM], [endAnchors, st.lifelineEndAnchorCost], [intAnchors, st.lifelineIntAnchorCost]]) : null;
+  const lifelineCost = lifelineM > 0 ? partsCost([[lifelineM, st.lifelineWireCostPerM], [endAnchors, st.lifelineEndAnchorCost], [midAnchors, st.lifelineMidAnchorCost ?? null], [intAnchors, st.lifelineIntAnchorCost]]) : null;
   const walkwayCostPerM = walkwayCost != null && walkwayM > 0 ? round2(walkwayCost / walkwayM) : null;
   const lifelineCostPerM = lifelineCost != null && lifelineM > 0 ? round2(lifelineCost / lifelineM) : null;
   if (walkwayM > 0 && walkwayCost == null) checks.push({ level: 'warn', where: 'Walkway', message: 'Panel or support cost missing, so the walkway cost per metre cannot be worked out.' });
@@ -246,7 +266,7 @@ export function calculateCivil(cv: CivilDoc, inp: { inverters: number; plantWp: 
 
   return {
     areas, walkwayM, walkwayPanels, walkwaySupports, walkwayCost, walkwayCostPerM,
-    lifelineM, endAnchors, intAnchors, lifelineCost, lifelineCostPerM, pipeM, pumps, pits, stations,
+    lifelineM, endAnchors, midAnchors, intAnchors, lifelineCost, lifelineCostPerM, pipeM, pumps, pits, stations,
     om: { items, includedYears: n, total: omTotal, contract },
     inputs: { inverters, plantWp }, settings: st, omSettings: os, checks,
   };

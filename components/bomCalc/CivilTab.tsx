@@ -57,7 +57,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
   });
 
   const civilKeys = ['civil.walkway.m', 'civil.walkway.panels', 'civil.walkway.supports', 'civil.walkway.costPerM',
-    'civil.lifeline.m', 'civil.lifeline.endAnchors', 'civil.lifeline.intAnchors', 'civil.lifeline.costPerM', 'civil.pipe.m', 'civil.pump'];
+    'civil.lifeline.m', 'civil.lifeline.endAnchors', 'civil.lifeline.midAnchors', 'civil.lifeline.intAnchors', 'civil.lifeline.costPerM', 'civil.pipe.m', 'civil.pump'];
   const omKeys = ['om.years', ...cr.om.items.flatMap((i) => [`om.${i.id}.visits`, `om.${i.id}.perYear`])];
 
   return (
@@ -72,7 +72,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
           )}
           <button className={SMALL_BTN} onClick={() => setCv((c) => ({ ...c, areas: [...c.areas, { id: newId('a'), label: '', walkwayM: 0, lifelineM: 0, pipeM: 0 }] }))}>{t('+ Area')}</button>
         </div>}>
-        <p className="text-[11px] text-slate-500">{t('Metres per area off the layout; the calculator adds the waste factor. Walkway panels = ROUNDUP(metres ÷ panel length). Lifeline anchors: end = ROUNDUP(length ÷ end spacing), intermediate = ROUNDUP(length ÷ intermediate spacing) − end. The parts turn into one cost per metre that the BOM row reads, over the same metres it buys.')}</p>
+        <p className="text-[11px] text-slate-500">{t('Metres per area off the layout; the calculator adds the waste factor. Walkway panels = ROUNDUP(metres ÷ panel length). Lifeline anchors: end = ROUNDUP(length ÷ end spacing), intermediate = ROUNDUP(length ÷ intermediate spacing) − end. Where the layout has its own anchor count, type it (end, middle-end, intermediate); a blank one is counted from the length. The parts turn into one cost per metre that the BOM row reads, over the same metres it buys.')}</p>
         <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
           <Labeled label={t('Waste factor')}><NumField value={st.wasteFactor} onChange={(v) => setSt({ wasteFactor: v ?? 1 })} /></Labeled>
           <Labeled label={t('Panel length (m)')}><NumField value={st.walkwayPanelM} onChange={(v) => setSt({ walkwayPanelM: v ?? 2.4 })} /></Labeled>
@@ -83,10 +83,13 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
         </div>
         {cv.areas.length === 0 ? <p className="text-xs text-slate-500 italic">{t('No areas yet.')}</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs min-w-[760px]">
+            <table className="w-full text-xs min-w-[980px]">
               <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
                 <th className="text-left py-1 pr-2">{t('Area')}</th>
                 <th className="text-right px-1 w-28">{t('Walkway (m)')}</th><th className="text-right px-1 w-28">{t('Lifeline (m)')}</th><th className="text-right px-1 w-28">{t('Water pipe (m)')}</th>
+                <th className="text-right px-1 w-16" title={t('Anchor counts off the layout. Blank = counted from the length.')}>{t('End anchors')}</th>
+                <th className="text-right px-1 w-16" title={t('Anchor counts off the layout. Blank = counted from the length.')}>{t('Middle-end')}</th>
+                <th className="text-right px-1 w-16" title={t('Anchor counts off the layout. Blank = counted from the length.')}>{t('Intermediate')}</th>
                 <th className="text-left px-2">{t('Result')}</th><th className="w-6" />
               </tr></thead>
               <tbody>
@@ -98,10 +101,15 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
                       <td className="px-1"><NumField value={a.walkwayM} onChange={(v) => setArea(a.id, { walkwayM: v ?? 0 })} /></td>
                       <td className="px-1"><NumField value={a.lifelineM} onChange={(v) => setArea(a.id, { lifelineM: v ?? 0 })} /></td>
                       <td className="px-1"><NumField value={a.pipeM} onChange={(v) => setArea(a.id, { pipeM: v ?? 0 })} /></td>
+                      <td className="px-1"><NumField value={a.endAnchors ?? null} placeholder={ar && !ar.anchorsTyped.end ? String(ar.endAnchors) : ''} onChange={(v) => setArea(a.id, { endAnchors: v })} /></td>
+                      <td className="px-1"><NumField value={a.midAnchors ?? null} placeholder="0" onChange={(v) => setArea(a.id, { midAnchors: v })} /></td>
+                      <td className="px-1"><NumField value={a.intAnchors ?? null} placeholder={ar && !ar.anchorsTyped.int ? String(ar.intAnchors) : ''} onChange={(v) => setArea(a.id, { intAnchors: v })} /></td>
                       <td className="px-2 text-[11px] text-slate-400">
                         {ar && [
                           ar.walkwayM > 0 && tf('walkway {m} m · {p} panels', { m: fmtN(ar.walkwayM, ar.walkwayM % 1 ? 2 : 0), p: ar.walkwayPanels }),
-                          ar.lifelineM > 0 && tf('lifeline {m} m · {e} end + {i} intermediate anchors', { m: fmtN(ar.lifelineM, ar.lifelineM % 1 ? 2 : 0), e: ar.endAnchors, i: ar.intAnchors }),
+                          ar.lifelineM > 0 && (ar.midAnchors > 0
+                            ? tf('lifeline {m} m · {e} end + {d} middle-end + {i} intermediate anchors', { m: fmtN(ar.lifelineM, ar.lifelineM % 1 ? 2 : 0), e: ar.endAnchors, d: ar.midAnchors, i: ar.intAnchors })
+                            : tf('lifeline {m} m · {e} end + {i} intermediate anchors', { m: fmtN(ar.lifelineM, ar.lifelineM % 1 ? 2 : 0), e: ar.endAnchors, i: ar.intAnchors })),
                           ar.pipeM > 0 && tf('pipe {m} m', { m: fmtN(ar.pipeM, ar.pipeM % 1 ? 2 : 0) }),
                         ].filter(Boolean).join(' · ')}
                       </td>
@@ -113,12 +121,13 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
             </table>
           </div>
         )}
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
           <Labeled label={t('Walkway panel cost')}><NumField value={st.walkwayPanelCost} onChange={(v) => setSt({ walkwayPanelCost: v })} /></Labeled>
           <Labeled label={t('Walkway support cost')}><NumField value={st.walkwaySupportCost} onChange={(v) => setSt({ walkwaySupportCost: v })} /></Labeled>
           <Labeled label={t('Lifeline wire cost per m')}><NumField value={st.lifelineWireCostPerM} onChange={(v) => setSt({ lifelineWireCostPerM: v })} /></Labeled>
           <Labeled label={t('End anchor cost')}><NumField value={st.lifelineEndAnchorCost} onChange={(v) => setSt({ lifelineEndAnchorCost: v })} /></Labeled>
           <Labeled label={t('Intermediate anchor cost')}><NumField value={st.lifelineIntAnchorCost} onChange={(v) => setSt({ lifelineIntAnchorCost: v })} /></Labeled>
+          <Labeled label={t('Middle-end anchor cost')}><NumField value={st.lifelineMidAnchorCost ?? null} onChange={(v) => setSt({ lifelineMidAnchorCost: v })} /></Labeled>
         </div>
         <LinkLines keys={civilKeys} explain={explain} usage={usage} onGo={onGo}
           mustUse={['civil.walkway.m', 'civil.lifeline.m', 'civil.pipe.m', 'civil.pump']} />

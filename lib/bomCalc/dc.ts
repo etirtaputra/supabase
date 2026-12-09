@@ -216,7 +216,15 @@ export function calculateDc(module: ModuleSpec, groups: InverterGroup[], roofs: 
     }
     const where = r.label || 'Roof';
     if (!size) checks.push({ level: 'error', where, message: `A ${loopM.toFixed(0)} m string loop exceeds ${st.maxVdPct} % drop even on 16 mm². Move the inverter closer or split the run.` });
-    else if (vdPct != null && vdPct > st.maxVdPct) checks.push({ level: 'error', where, message: `${size} mm² over a ${loopM.toFixed(0)} m loop drops ${vdPct.toFixed(2)} % — above ${st.maxVdPct} %. Use a larger size.` });
+    else if (vdPct != null && vdPct > st.maxVdPct) {
+      // Say the fix: the size that passes, and the longest loop this size allows.
+      const ok = autoPvSize(module, mps, loopM, st.maxVdPct);
+      const perM = stringVdPct(module, mps, size, 1);
+      const maxLoop = perM ? Math.floor(st.maxVdPct / perM) : null;
+      const fix = [ok ? `${ok} mm² drops ${(stringVdPct(module, mps, ok, loopM) as number).toFixed(2)} %` : null,
+        maxLoop != null ? `${size} mm² passes up to a ${maxLoop} m loop` : null].filter(Boolean).join('; ');
+      checks.push({ level: 'error', where, message: `${size} mm² over a ${loopM.toFixed(0)} m loop drops ${vdPct.toFixed(2)} % — above ${st.maxVdPct} %. Use a larger size${fix ? ` (${fix})` : ''}.` });
+    }
     return { id: r.id, label: r.label, size, modules: n * mps, cableM, vdPct: vdPct == null ? null : round2(vdPct), connectorPairs };
   });
 

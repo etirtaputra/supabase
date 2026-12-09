@@ -181,7 +181,7 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
     'rw.tray.costPerM': raceway.costPerM ?? 0,
     'civil.walkway.m': civil.walkwayM, 'civil.walkway.panels': civil.walkwayPanels, 'civil.walkway.supports': civil.walkwaySupports,
     'civil.walkway.costPerM': civil.walkwayCostPerM ?? 0,
-    'civil.lifeline.m': civil.lifelineM, 'civil.lifeline.endAnchors': civil.endAnchors, 'civil.lifeline.intAnchors': civil.intAnchors,
+    'civil.lifeline.m': civil.lifelineM, 'civil.lifeline.endAnchors': civil.endAnchors, 'civil.lifeline.midAnchors': civil.midAnchors, 'civil.lifeline.intAnchors': civil.intAnchors,
     'civil.lifeline.costPerM': civil.lifelineCostPerM ?? 0,
     'civil.pipe.m': civil.pipeM, 'civil.pump': civil.pumps, 'civil.pits': civil.pits, 'civil.stations': civil.stations,
     'om.years': civil.om.includedYears,
@@ -279,7 +279,7 @@ export function linkOptions(doc: BomCalcDoc, res: BomCalcResult): { key: string;
     'rw.tray.covers', 'rw.tray.clamps', 'rw.tray.joints', 'rw.tray.bolts',
     'rw.conduit', 'rw.glands', 'rw.labels', 'rw.ties', 'rw.clips', 'rw.tray.costPerM');
   keys.push('civil.walkway.m', 'civil.walkway.panels', 'civil.walkway.supports', 'civil.walkway.costPerM',
-    'civil.lifeline.m', 'civil.lifeline.endAnchors', 'civil.lifeline.intAnchors', 'civil.lifeline.costPerM',
+    'civil.lifeline.m', 'civil.lifeline.endAnchors', 'civil.lifeline.midAnchors', 'civil.lifeline.intAnchors', 'civil.lifeline.costPerM',
     'civil.pipe.m', 'civil.pump', 'civil.pits', 'civil.stations', 'om.years',
     ...res.civil.om.items.flatMap((i) => [`om.${i.id}.visits`, `om.${i.id}.perYear`]),
     'works.months', 'mp.mandays', ...res.works.items.map((i) => `works.${i.id}.cost`));

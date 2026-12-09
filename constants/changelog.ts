@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-10T00:02:00Z",
+    title: "Kalkulator BOM: contoh Hon Chuan R2 sesuai yang dikirim, saran perbaikan di setiap error",
+    details: [
+      "Contoh Hon Chuan R2 kini memakai harga dan item R2 yang dikirim: kabel SSB → trafo, panel DC combiner, CCTV, asuransi pekerja, izin.",
+      "Error kabel AC kini menyebut perbaikannya: berapa run per fasa yang dibutuhkan pada ukuran ini.",
+      "Error susut tegangan DC kini menyebut ukuran kabel yang lolos, atau panjang loop terjauh yang masih lolos.",
+      "Lifeline: jumlah angkur ujung, angkur tengah-ujung dan angkur antara bisa diketik dari layout. Kosong = dihitung dari panjang.",
+    ],
+  },
+  {
     at: "2026-12-09T23:45:00Z",
     title: "Dasbor: kartu Perjalanan barang",
     details: [

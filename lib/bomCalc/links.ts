@@ -88,7 +88,7 @@ export function describeKey(doc: BomCalcDoc, key: string): KeyInfo | null {
   const cv: Record<string, [string, string]> = {
     'civil.walkway.m': ['Walkway', 'm'], 'civil.walkway.panels': ['Walkway panels', 'pcs'], 'civil.walkway.supports': ['Walkway supports', 'pcs'],
     'civil.walkway.costPerM': ['Walkway cost per metre', 'Rp/m'],
-    'civil.lifeline.m': ['Lifeline', 'm'], 'civil.lifeline.endAnchors': ['Lifeline end anchors', 'pcs'], 'civil.lifeline.intAnchors': ['Lifeline intermediate anchors', 'pcs'],
+    'civil.lifeline.m': ['Lifeline', 'm'], 'civil.lifeline.endAnchors': ['Lifeline end anchors', 'pcs'], 'civil.lifeline.midAnchors': ['Lifeline middle-end anchors', 'pcs'], 'civil.lifeline.intAnchors': ['Lifeline intermediate anchors', 'pcs'],
     'civil.lifeline.costPerM': ['Lifeline cost per metre', 'Rp/m'],
     'civil.pipe.m': ['Water cleaning pipe', 'm'], 'civil.pump': ['Water pump and tank', 'sets'],
     'civil.pits': ['Grounding pits', 'pcs'], 'civil.stations': ['Inverter stations', 'sets'], 'om.years': ['O&M years in the price', 'years'],
@@ -305,15 +305,18 @@ function explainCivil(cv: CivilResult, key: string, out: (rule: string, parts?: 
   }
   if (key === 'civil.lifeline.m') return out('Σ areas: lifeline metres off the layout × waste factor',
     areas.filter((a) => a.lifelineM > 0).map((a) => ({ label: name(a), detail: `× ${w}`, value: a.lifelineM })));
-  if (key === 'civil.lifeline.endAnchors') return out('Σ areas: ROUNDUP(layout metres ÷ end-anchor spacing)',
-    areas.filter((a) => a.endAnchors > 0).map((a) => ({ label: name(a), detail: `ROUNDUP(L ÷ ${st.lifelineEndEveryM})`, value: a.endAnchors })));
-  if (key === 'civil.lifeline.intAnchors') return out('Σ areas: ROUNDUP(layout metres ÷ intermediate spacing) − end anchors',
-    areas.filter((a) => a.intAnchors > 0).map((a) => ({ label: name(a), detail: `ROUNDUP(L ÷ ${st.lifelineIntEveryM}) − ${a.endAnchors}`, value: a.intAnchors })));
+  if (key === 'civil.lifeline.endAnchors') return out('Σ areas: ROUNDUP(layout metres ÷ end-anchor spacing), or the count typed off the layout',
+    areas.filter((a) => a.endAnchors > 0).map((a) => ({ label: name(a), detail: a.anchorsTyped.end ? 'typed off the layout' : `ROUNDUP(L ÷ ${st.lifelineEndEveryM})`, value: a.endAnchors })));
+  if (key === 'civil.lifeline.midAnchors') return out('Σ areas: middle-end anchors typed off the layout',
+    areas.filter((a) => a.midAnchors > 0).map((a) => ({ label: name(a), detail: 'typed off the layout', value: a.midAnchors })));
+  if (key === 'civil.lifeline.intAnchors') return out('Σ areas: ROUNDUP(layout metres ÷ intermediate spacing) − end anchors, or the count typed off the layout',
+    areas.filter((a) => a.intAnchors > 0).map((a) => ({ label: name(a), detail: a.anchorsTyped.int ? 'typed off the layout' : `ROUNDUP(L ÷ ${st.lifelineIntEveryM}) − ${a.endAnchors}`, value: a.intAnchors })));
   if (key === 'civil.lifeline.costPerM') {
     const m = cv.lifelineM || 1;
     return out('(Wire metres × wire cost + anchors × anchor cost) ÷ lifeline metres', [
       { label: 'Wire', detail: `${cv.lifelineM} × ${st.lifelineWireCostPerM ?? '—'} ÷ ${cv.lifelineM}`, value: r2(cv.lifelineM * (st.lifelineWireCostPerM ?? 0) / m) },
       { label: 'End anchors', detail: `${cv.endAnchors} × ${st.lifelineEndAnchorCost ?? '—'} ÷ ${cv.lifelineM}`, value: r2(cv.endAnchors * (st.lifelineEndAnchorCost ?? 0) / m) },
+      ...(cv.midAnchors > 0 ? [{ label: 'Middle-end anchors', detail: `${cv.midAnchors} × ${st.lifelineMidAnchorCost ?? '—'} ÷ ${cv.lifelineM}`, value: r2(cv.midAnchors * (st.lifelineMidAnchorCost ?? 0) / m) }] : []),
       { label: 'Intermediate anchors', detail: `${cv.intAnchors} × ${st.lifelineIntAnchorCost ?? '—'} ÷ ${cv.lifelineM}`, value: r2(cv.intAnchors * (st.lifelineIntAnchorCost ?? 0) / m) },
     ]);
   }

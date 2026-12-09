@@ -1,6 +1,7 @@
 /**
  * The Hon Chuan R2 example (lib/bomCalc/examples.ts) against the workbook it
- * was translated from — "Bill of Material - Hon Chuan R2", 2026-12-02. Each
+ * was translated from — "Bill of Material - Hon Chuan R2", as submitted to the
+ * client (refreshed 2026-12-10 from the 2026-12-02 draft). Each
  * quantity either equals the R2 cell named beside it, or differs for the
  * reason given (an R2 error the calculator does not repeat). Never change a
  * number here to make a build pass: change the example, or say out loud that
@@ -42,16 +43,24 @@ test("Hon Chuan R2: the 3.5 % rule passes Oil Grinder only on R2's module figure
   assert.ok((stringVdPct(r2Module, 27, 6, loop) as number) <= 3.5);
   assert.ok((stringVdPct(doc.module, 27, 6, loop) as number) > 3.5);
   assert.ok(res.checks.some((c) => c.level === 'error' && c.where === 'Atap Oil Grinder' && /above 3\.5 %/.test(c.message)));
+  // …and names the fix: one size up, or the longest loop that still passes.
+  assert.ok(res.checks.some((c) => c.where === 'Atap Oil Grinder' && /10 mm² drops 2\.24 %; 6 mm² passes up to a 662 m loop/.test(c.message)));
 });
 
 test('Hon Chuan R2: AC cable equals R2, and the 4-run feeder is caught', () => {
-  assert.equal(row(/inverter 330KTL to AC combiner: NYY/).qty, 336);       // 'Kabel AC'!E13
-  assert.equal(row(/combiner to interconnection: NYY 1C×300/).qty, 1923);  // 'Kabel AC'!C13
+  // Submitted R2: the NYY 185 spare fell from 27.75 m to 18.75 m (336 → 327), and the
+  // feeder gained 20 m SSB → transformer: (159 + 20) × 3 × 4 + 15 = 2,163 (was 1,923).
+  assert.equal(row(/inverter 330KTL to AC combiner: NYY/).qty, 327);       // 'Kabel AC'!E13
+  assert.equal(row(/combiner to interconnection: NYY 1C×300/).qty, 2163);  // 'Kabel AC'!C13
   assert.equal(row(/MV transformer to cubicle/).qty, 85);                   // 'Kabel AC'!B13
   assert.equal(row(/inverter 330KTL to AC combiner: NYA/).qty, 112);       // 'Kabel AC'!K13
   assert.equal(row(/combiner to grounding rod: NYA 1×300/).qty, 325, "'Kabel AC'!G13 is 309: it measures the earth on 151 m, the phases on 159 m");
   // 4 × 587 A × 0.91 against 1.25 × 9 × 238.2 A — R2's own block still says 5 runs.
-  assert.ok(res.checks.some((c) => c.level === 'error' && c.where === 'AC combiner → interconnection' && /2136\.68 A/.test(c.message) && /2679\.75 A/.test(c.message)));
+  for (const where of ['AC combiner → interconnection', 'SSB → transformer']) {
+    assert.ok(res.checks.some((c) => c.level === 'error' && c.where === where && /2136\.68 A/.test(c.message) && /2679\.75 A/.test(c.message)), where);
+  }
+  // The error names the fix: 5 runs give 2,671 A, still short, so it asks for 6.
+  assert.ok(res.checks.some((c) => c.where === 'SSB → transformer' && /needs 6 runs a phase \(6 × NYY 300 = 3205\.0?2? A\)/.test(c.message)));
 });
 
 test('Hon Chuan R2: raceway equals R2 — tray metres by size, conduit, glands', () => {
@@ -70,17 +79,19 @@ test('Hon Chuan R2: civil equals R2 metres; water cleaning costs its pipes once'
   assert.equal(v['civil.pipe.m'], 740.33);     // J70
   assert.equal(v['civil.pits'], 4);            // BOM R2 D71
   assert.equal(v['civil.stations'], 9);        // BOM R2 D50
-  // R2 row 106 costs 740.33 m × Rp 34,829 = Rp 25.8 m: E51/C44 divided by the metres again.
+  // Submitted R2 row 109: 740.33 m × Rp 71,706 = pipes + pump + tank, once (the Dec 2 draft
+  // divided by the metres twice). The tank and its support rose from Rp 18.225 m to Rp 20.225 m.
   const water = row(/Water cleaning pipe/).costTotal + row(/Water pump/).costTotal;
-  assert.ok(Math.abs(water - (25_336_435 + 7_525_000 + 18_225_000)) < 1, `water ${water}`);
+  assert.ok(Math.abs(water - (25_336_435 + 7_525_000 + 20_225_000)) < 1, `water ${water}`);
 });
 
-test('Hon Chuan R2: the rows R2 left out of its total are in, and the permit is priced from its cost', () => {
-  const others = res.rows.filter((r) => r.id !== row(/Worker insurance/).id).reduce((a, r) => a + r.total, 0);
-  const ins = row(/Worker insurance/);
-  assert.ok(Math.abs(ins.costTotal - 0.0013 * (others - row(/Construction All Risk/).total)) < 1, 'worker insurance = 0.13 % of every other row');
-  assert.ok(ins.total > 0);
-  assert.equal(row(/NIDI, SLO/).total, 28_089_887.64, 'R2 row 131 types Rp 250 m selling against a Rp 25 m cost');
+test('Hon Chuan R2: the submitted prices — worker insurance, permits, O&M quoted apart', () => {
+  // Submitted R2 row 135 types Rp 50 m (the Dec 2 draft: 0.13 %); row 134 Rp 100 m at 9 %.
+  assert.equal(row(/Worker insurance/).costTotal, 50_000_000);
+  assert.equal(Math.round(row(/NIDI, SLO/).total), 109_890_110);
+  // Rows 112–114: O&M priced a year, no years inside the EPC price.
+  assert.equal(v['om.years'], 0);
+  assert.equal(row(/DC Combiner Panel/).qty, 9);
   assert.equal(Math.round(res.totals.total), Math.round(res.rows.reduce((a, r) => a + r.total, 0)), 'the total is every row');
 });
 
@@ -88,11 +99,12 @@ test('Hon Chuan R2: what the engineers still have to decide shows as checks, not
   // The PVsyst cross-check has its own test (pvsyst.test.ts).
   const warn = res.checks.filter((c) => c.level === 'warn' && c.where !== 'PVsyst').map((c) => c.where).sort();
   assert.deepEqual(warn, [
-    'Access ladder',                                                          // priced, quantity blank (R2 row 108)
-    'Construction All Risk (CAR) insurance incl. third-party liability',      // R2 row 124: no price
+    'Access ladder',                                                          // priced, quantity blank (R2 row 111)
+    'Construction All Risk (CAR) insurance incl. third-party liability',      // R2 row 127: no price
+    'Hikvision CCTV, NVR and accessories',                                    // priced, quantity 0 (R2 row 102)
     'MV transformer → cubicle → interconnection',                             // no catalogue rating for N2XSY 50
-    'Other communication and control cable, conduit and accessories',         // R2 row 93: no price
-    'Temporary warehouse',                                                    // R2 row 116: no price
+    'Other communication and control cable, conduit and accessories',         // R2 row 96: no price
+    'Temporary warehouse',                                                    // R2 row 119: no price
   ]);
-  assert.equal(res.checks.filter((c) => c.level === 'error').length, 2, 'the feeder and Oil Grinder');
+  assert.equal(res.checks.filter((c) => c.level === 'error').length, 3, 'the feeder (both legs) and Oil Grinder');
 });

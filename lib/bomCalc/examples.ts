@@ -16,6 +16,10 @@
  *
  * Prices are R2's of December 2026. They age: the example teaches the method,
  * it is not a price list.
+ *
+ * 2026-12-10: refreshed to the BOM as submitted to the client (R2, 9 %
+ * default margin, panels 15 %, transformer 12 %; the DC combiner panels and
+ * the SSB → transformer feeder added; O&M quoted apart, not inside the EPC).
  */
 import { newBomCalcDoc, type BomCalcDoc } from './index.ts';
 import { costLinked, linkedRow, typedRow } from './template.ts';
@@ -66,7 +70,7 @@ export const HON_CHUAN_PVSYST_R1: PvsystReport = {
 /** Hon Chuan R2 — 3,523.5 kWp rooftop, 4,860 × Trina 725 Wp, 9 × Huawei 330 kW, 3.5 MVA step-up. */
 export function honChuanR2Example(): BomCalcDoc {
   const doc = newBomCalcDoc();
-  doc.project = { customer: 'PT Hon Chuan Indonesia', location: 'KIIC, Karawang', defaultMargin: 0.11, ppnPct: 11, targetPerWp: null };
+  doc.project = { customer: 'PT Hon Chuan Indonesia', location: 'KIIC, Karawang', defaultMargin: 0.09, ppnPct: 11, targetPerWp: null };
 
   // TRINA TSM-725NEG21C.20 as the catalogue (3.0_components) has it. R2's
   // 'Kabel DC'!L3:M5 uses Impp 18.34 A and Vmpp 52.72 V — 967 W a module,
@@ -105,6 +109,8 @@ export function honChuanR2Example(): BomCalcDoc {
     // Earth G8 = 2 × NYA 300 on 151 m (the +8 m of the phase route left off).
     seg({ id: 'feeder', label: 'AC combiner → interconnection', lengthM: 159, currentA: 9 * 238.2, sizeMm2: 300, runs: 4, ampacityA: 587, k1: 0.91,
       pe: { cableType: 'NYA', sizeMm2: 300, count: 2 } }),
+    // Submitted R2 'Kabel AC'!C8 adds 20 m SSB → transformer, same 4 × NYY 300 a phase, no separate earth.
+    seg({ id: 'ssbtr', label: 'SSB → transformer', lengthM: 20, currentA: 9 * 238.2, sizeMm2: 300, runs: 4, ampacityA: 587, k1: 0.91 }),
     // B10 = (2.5+8+6.5+1.5+4+1.5+2) × 3.
     // MV current = 3,500 kVA ÷ (√3 × 20 kV) = 101 A. R2 gives no rating for the
     // N2XSY 50, and a rating is never invented here — the AC tab asks for it.
@@ -177,27 +183,29 @@ export function honChuanR2Example(): BomCalcDoc {
   ];
   civil.settings = {
     ...civil.settings,
-    // ZAM walkway without tripod (rows 23–31): panel + 2 jointers + 4 clamps per 2.4 m,
-    // one support (mini rail + screws + fabrication, Rp 157,000) per metre.
-    walkwayPanelM: 2.4, walkwayPanelCost: 475_000 + 44_000 + 32_000, supportsPerPanel: 2.4, walkwaySupportCost: 157_000,
+    // ZAM walkway without tripod (submitted R2 rows 23–31): panel + 2 jointers + 6 end clamps per 2.4 m,
+    // one support (3 mini rail 80 + 2 Kliplok clamps, Rp 212,000) per metre — Rp 448,250/m.
+    walkwayPanelM: 2.4, walkwayPanelCost: 475_000 + 44_000 + 48_000, supportsPerPanel: 2.4, walkwaySupportCost: 212_000,
     // Lifeline (rows 74–78): 8 mm stainless sling Rp 60,000/m; end anchor L28, intermediate L39.
-    // R2 counts anchors by hand per area (25 end, 18 middle-end, 112 intermediate);
-    // the calculator counts them from length (an end every 30 m, an intermediate every 6 m).
+    // R2 counts anchors by hand per area (25 end, 18 middle-end at Rp 675,750, 112 intermediate:
+    // Rp 176,169/m); the calculator counts them from length (an end every 30 m, an
+    // intermediate every 6 m) and has no middle-end anchor yet.
     lifelineWireCostPerM: 60_000, lifelineEndAnchorCost: 564_750, lifelineIntAnchorCost: 522_750,
     pumpSets: 1,
     // 'Gnd Syst': 4 pits — AC, DC, MV cubicle, transformer (< 3 Ω). Not per inverter.
     pitsPerInverter: 0, pitsExtra: 4,
     invertersPerStation: 1,
   };
-  // 'OnM' / BOM rows 109–111: three years inside the price, flat (no escalation).
-  // Cleaning is inside preventive maintenance ("including four cleanings"), so it has no item of its own.
+  // Submitted R2 BOM rows 112–114: O&M priced a year but quantity blank — none
+  // inside the EPC price; the '17Y OnM' sheet quotes it apart. Cleaning is inside
+  // preventive maintenance ("including four cleanings"), so it has no item of its own.
   civil.om = {
     items: [
-      { id: 'pm', label: 'Preventive and corrective maintenance (incl. four cleanings)', basis: 'year', rate: 97_764_000, visitsPerYear: 0 },
-      { id: 'k3l', label: 'Periodic inspection AC combiner box (K3L)', basis: 'year', rate: 7_425_000, visitsPerYear: 0 },
+      { id: 'pm', label: 'Preventive and corrective maintenance (incl. four cleanings)', basis: 'year', rate: 83_670_000, visitsPerYear: 0 },
+      { id: 'k3l', label: 'Periodic inspection AC combiner box (K3L)', basis: 'year', rate: 5_940_000, visitsPerYear: 0 },
       { id: 'report', label: 'Monthly report including performance analysis', basis: 'year', rate: 6_342_300, visitsPerYear: 0 },
     ],
-    settings: { includedYears: 3, escalationPct: 0, contractYears: 0 },
+    settings: { includedYears: 0, escalationPct: 0, contractYears: 0 },
   };
   doc.civil = civil;
 
@@ -206,14 +214,15 @@ export function honChuanR2Example(): BomCalcDoc {
   const works = newWorksDoc();
   const lump: Record<string, number | null> = {
     survey: 8_970_000, hse: 10_236_000, warehouse: null, office: 54_745_000, scaffolding: 25_116_000,
-    machinery: 152_000_000, management: 233_000_000, liaison: 50_000_000, cleaning: 35_235_000,
-    insurance: null, design: 26_700_000, commissioning: 10_000_000,
+    machinery: 152_000_000, management: 363_000_000, liaison: 50_000_000, cleaning: 28_188_000,
+    insurance: null, design: 65_000_000, commissioning: 10_000_000,
   };
   works.items = works.items
     .filter((i) => i.id !== 'civil')   // R2 row 120 has no quantity: no civil works on this job
     .map((i) => (i.id in lump ? { ...i, basis: i.id === 'insurance' ? 'percent' : 'lump', rate: lump[i.id] } : i));
-  // R2 row 132: 0.13 % — of a typed Rp 24 bn there; of every other row here.
-  works.items.push({ id: 'workerins', label: 'Worker insurance (BPJS Konstruksi)', basis: 'percent', rate: 0.13 });
+  // Submitted R2 row 135: Rp 50 m typed as a lump (no quantity, no unit). The
+  // Dec 2 draft had 0.13 % of the contract; 0.13 % of this BOM is about Rp 28 m.
+  works.items.push({ id: 'workerins', label: 'Worker insurance (BPJS Konstruksi)', basis: 'lump', rate: 50_000_000 });
   doc.works = works;
 
   const tray = (size: string, label: string, install: number) =>
@@ -223,49 +232,52 @@ export function honChuanR2Example(): BomCalcDoc {
 
   doc.rows = withIds([
     // 1–3
-    priced(linkedRow('modules', 'Solar Photovoltaic (PV) Module — Trina Solar 725 Wp, monofacial', 'pcs', 'pv.modules'),
-      { cost: 1_600_000, margin: 0.12, install: 85_000, brand: 'Trinasolar' }),
+    priced(linkedRow('modules', 'Solar Photovoltaic (PV) Module — Trina Solar 725 Wp, bifacial', 'pcs', 'pv.modules'),
+      { cost: 1_600_000, install: 85_000, brand: 'Trinasolar' }),
     priced(linkedRow('inverters', 'Huawei inverter 330 kW (SUN2000-330KTL-H1)', 'sets', 'inv.count'),
-      { cost: 153_600_000, margin: 0.12, install: 450_000, brand: 'Huawei', remarks: 'R2 row 8: Rp 128 m + 20 % typed into the cost (=128000000*1.2).' }),
+      { cost: 156_000_000, install: 450_000, brand: 'Huawei',
+        remarks: 'Open in R2: "add the price of the extended warranty to 10 years" — not priced yet.' }),
     priced(linkedRow('mounting', 'PV mounting — Kliplok (including rail, ground lugs and ground clips)', 'Wp', 'pv.wp'),
-      { cost: 280, margin: 0.12, install: 90, brand: 'Mibet', remarks: 'Stainless bolts and ring plates named in the offer.' }),
+      { cost: 280, install: 90, brand: 'Mibet', remarks: 'Stainless bolts and ring plates named in the offer.' }),
 
     // 4. AC and DC cable
-    priced(linkedRow('ac_dc_cable', 'Solar cable 6 mm²', 'm', 'dc.cable.6'), { cost: 19_500, install: 3_500, brand: 'Sunkean (Leapfrog)' }),
-    priced(linkedRow('ac_dc_cable', 'Solar cable 4 mm²', 'm', 'dc.cable.4'), { cost: 15_500, install: 4_000, brand: 'Jjlap' }),
+    priced(linkedRow('ac_dc_cable', 'Solar cable 6 mm²', 'm', 'dc.cable.6'), { cost: 18_249, install: 3_500, brand: 'Sunkean (Leapfrog)' }),
+    priced(linkedRow('ac_dc_cable', 'Solar cable 4 mm²', 'm', 'dc.cable.4'), { cost: 13_860, install: 4_000, brand: 'Jjlap' }),
     priced(linkedRow('ac_dc_cable', 'PV connector and accessories 6 mm', 'pairs', 'dc.connectors.6'), { cost: 35_000, install: 6_000, brand: 'Suntree' }),
     priced(linkedRow('ac_dc_cable', 'PV connector and accessories 4 mm', 'pairs', 'dc.connectors.4'), { cost: 25_000, install: 3_500, brand: 'Suntree',
-      remarks: 'R2 counts all 180 strings (540 pairs); only the 82 on 4 mm² need them.' }),
-    priced(linkedRow('ac_dc_cable', 'AC cable inverter 330KTL to AC combiner: NYY 1C×185 mm²', 'm', 'ac.cable.NYY 185', 1, 27.75), { cost: 750_000, install: 30_000, brand: 'Jembo Cable',
-      remarks: "+27.75 m spare ('Kabel AC'!E12)." }),
-    priced(linkedRow('ac_dc_cable', 'AC cable AC combiner to interconnection: NYY 1C×300 mm²', 'm', 'ac.seg.feeder.phase', 1, 15), { cost: 850_000, install: 40_000, brand: 'Jembo Cable',
-      remarks: "+15 m spare ('Kabel AC'!C12)." }),
-    priced(linkedRow('ac_dc_cable', 'AC cable MV transformer to cubicle to interconnection: N2XSY 1C×50 mm²', 'm', 'ac.seg.mv.phase', 1, 7), { cost: 265_000, install: 15_000, brand: 'Jembo Cable',
+      remarks: 'R2 counts all 180 strings (540 pairs); only the 82 on 4 mm² need them (246 pairs).' }),
+    priced(linkedRow('ac_dc_cable', 'AC cable inverter 330KTL to AC combiner: NYY 1C×185 mm²', 'm', 'ac.cable.NYY 185', 1, 18.75), { cost: 514_500, install: 30_000, brand: 'Jembo Cable',
+      remarks: "+18.75 m spare ('Kabel AC'!E12). R2's quote column beside it says Rp 750,000." }),
+    priced(linkedRow('ac_dc_cable', 'AC cable AC combiner to interconnection: NYY 1C×300 mm²', 'm', 'ac.cable.NYY 300', 1, 15), { cost: 812_700, install: 40_000, brand: 'Jembo Cable',
+      remarks: "ACDP → SSB 159 m + SSB → transformer 20 m, 4 runs a phase, +15 m spare ('Kabel AC'!C12)." }),
+    priced(linkedRow('ac_dc_cable', 'AC cable MV transformer to cubicle to interconnection: N2XSY 1C×50 mm²', 'm', 'ac.seg.mv.phase', 1, 7), { cost: 240_450, install: 15_000, brand: 'Jembo Cable',
       remarks: "+7 m spare ('Kabel AC'!B12)." }),
-    priced(typedRow('ac_dc_cable', 'Other AC cables and accessories (cable lugs, insulation)', 'lot', 1), { cost: 7_983_500, brand: 'GAE cable lugs' }),
+    priced(typedRow('ac_dc_cable', 'Other AC cables and accessories (cable lugs, insulation)', 'lot', 1), { cost: 28_841_000, brand: 'GAE cable lugs' }),
 
     // 5. AC switchgear
-    priced(typedRow('switchgear', 'AC Combiner Panel (ACB 3200A 66kA 1140V motorised)', 'sets', 1), { cost: 458_520_000, margin: 0.15, install: 10_000_000,
+    priced(linkedRow('switchgear', 'DC Combiner Panel (20 DC MCB, one a string)', 'sets', 'inv.count'), { cost: 20_026_000, margin: 0.15, install: 150_000,
+      remarks: 'New in the submitted R2 (row 46). One box per inverter.' }),
+    priced(typedRow('switchgear', 'AC Combiner Panel (ACB 3200A 66kA 1140V motorised)', 'sets', 1), { cost: 499_000_000, margin: 0.15, install: 10_000_000,
       remarks: 'ACB 3P 3200A motorised ×1, MCCB 3P 320A ×9, MCCB 3P 125A ×1, PM5560, CT 3200/5 ×3, aux trafo, pilot lamps.' }),
-    priced(typedRow('switchgear', 'Solar Service Breaker panel (ACB 3200A 66kA 1140V manual)', 'sets', 1), { cost: 144_800_000, margin: 0.15, install: 3_500_000 }),
+    priced(typedRow('switchgear', 'Solar Service Breaker panel (ACB 3200A 66kA 1140V manual)', 'sets', 1), { cost: 172_000_000, margin: 0.15, install: 3_500_000 }),
     priced(typedRow('switchgear', 'Panel MVMDP 20 kV', 'sets', 1), { cost: 250_000_000, margin: 0.15, install: 17_000_000, brand: 'SM6-4 DM1A motorised, CT 100–200A, VT, P3U30' }),
-    priced(typedRow('switchgear', 'Transformer step-up PLTS 0.8 kV – 20 kV 3,500 kVA Cu', 'sets', 1), { cost: 1_800_000_000, margin: 0.12, install: 30_000_000 }),
+    priced(typedRow('switchgear', 'Transformer step-up PLTS 0.8 kV – 20 kV 3,500 kVA Cu', 'sets', 1), { cost: 1_200_000_000, margin: 0.12, install: 30_000_000 }),
     priced(typedRow('switchgear', 'Termination at interconnection point and modification on existing', 'sets', 1), { cost: 29_500_000, install: 7_000_000, brand: 'Raychem MV termination + accessories' }),
     priced(typedRow('switchgear', 'Zero export', 'sets', 1), { cost: 28_000_000, install: 5_000_000, brand: 'Janitza' }),
     priced(linkedRow('switchgear', 'Inverter station (support, canopy, civil)', 'sets', 'civil.stations'), { cost: 28_148_000 / 9, install: 3_000_000,
       brand: 'UNP 10 / UNP 8, HDG', remarks: "'Inv Station'!F14 ÷ 9." }),
 
     // 6. Grounding
-    priced(linkedRow('grounding', 'Grounding cable inverter 330KTL to AC combiner: NYA 1C×95 mm²', 'm', 'ac.cable.NYA 95', 1, 9.25), { cost: 290_000, install: 15_000, brand: 'Jembo Cable',
+    priced(linkedRow('grounding', 'Grounding cable inverter 330KTL to AC combiner: NYA 1C×95 mm²', 'm', 'ac.cable.NYA 95', 1, 9.25), { cost: 253_050, install: 15_000, brand: 'Jembo Cable',
       remarks: "+9.25 m spare ('Kabel AC'!K12)." }),
-    priced(linkedRow('grounding', 'Grounding cable AC combiner to grounding rod: NYA 1×300 mm²', 'm', 'ac.seg.feeder.pe', 1, 7), { cost: 925_000, install: 40_000, brand: 'Jembo Cable',
+    priced(linkedRow('grounding', 'Grounding cable AC combiner to grounding rod: NYA 1×300 mm²', 'm', 'ac.seg.feeder.pe', 1, 7), { cost: 800_100, install: 40_000, brand: 'Jembo Cable',
       remarks: "+7 m spare. R2 measures the earth on 151 m, the phases on 159 m." }),
-    priced(typedRow('grounding', 'Grounding cable transformer to grounding rod: NYA 1×70 mm²', 'm', 30), { cost: 190_000, install: 15_000, brand: 'Jembo Cable' }),
-    priced(typedRow('grounding', 'Grounding cable (PV) NYA 1×6 mm²', 'm', 1758), { cost: 17_000, install: 2_500, brand: 'Jembo Cable', remarks: "'Kabel DC'!T23 = 377 × 4 + 250." }),
-    priced(typedRow('grounding', 'Grounding cable (PV) NYA 1×16 mm²', 'm', 188), { cost: 17_000, install: 2_500, brand: 'Jembo Cable', remarks: "'Kabel DC'!T24 = 53 + 135." }),
-    priced(typedRow('grounding', 'Grounding cable (PV) NYA 1×35 mm²', 'm', 270), { cost: 99_000, install: 10_000, brand: 'Jembo Cable' }),
+    priced(typedRow('grounding', 'Grounding cable transformer to grounding rod: NYA 1×70 mm²', 'm', 30), { cost: 181_650, install: 15_000, brand: 'Jembo Cable' }),
+    priced(typedRow('grounding', 'Grounding cable (PV) NYA 1×6 mm²', 'm', 1758), { cost: 15_750, install: 2_500, brand: 'Jembo Cable', remarks: "'Kabel DC'!T23 = 377 × 4 + 250." }),
+    priced(typedRow('grounding', 'Grounding cable (PV) NYA 1×16 mm²', 'm', 188), { cost: 43_050, install: 2_500, brand: 'Jembo Cable', remarks: "'Kabel DC'!T24 = 53 + 135." }),
+    priced(typedRow('grounding', 'Grounding cable (PV) NYA 1×35 mm²', 'm', 270), { cost: 93_450, install: 10_000, brand: 'Jembo Cable' }),
     priced(typedRow('grounding', 'Accessories grounding cable, grounding test box', 'overall', 1), { cost: 2_808_000, install: 500_000,
-      remarks: "'Gnd Syst'!F22. R2 puts it straight into the selling price, skipping the margin." }),
+      remarks: "'Gnd Syst'!F22." }),
     priced(linkedRow('grounding', 'Grounding pit, rod and accessories (AC, DC, MV cubicle, transformer; < 3 Ω)', 'set', 'civil.pits'), { cost: 11_889_000, install: 1_500_000 }),
 
     // 7. Cable raceway — one row per tray size, as R2 prices them by size class.
@@ -287,12 +299,14 @@ export function honChuanR2Example(): BomCalcDoc {
     // 8. Monitoring
     priced(typedRow('monitoring', 'RS485 cable (1 pair) for inverters and energy meters', 'm', 227), { cost: 18_000, install: 3_500, brand: 'Belden 20AWG' }),
     priced(typedRow('monitoring', 'RS485 cable (2 pairs) for weather station', 'm', 480), { cost: 25_000, install: 4_500, brand: 'Belden 20AWG' }),
-    priced(typedRow('monitoring', 'Other communication and control cable, conduit and accessories', 'overall', 1), { brand: 'Belden CAT6', remarks: 'R2 row 93: no price.' }),
+    priced(typedRow('monitoring', 'Other communication and control cable, conduit and accessories', 'overall', 1), { brand: 'Belden CAT6', remarks: 'R2 row 96: no price.' }),
     priced(typedRow('monitoring', 'Irradiance sensor (POA) and module temperature sensor, with mounting', 'set', 2), { cost: 17_500_000, install: 750_000, brand: 'IMT Si-RS485TC-T-Tm-MB' }),
     priced(typedRow('monitoring', 'Inverter room ambient temperature sensor, with mounting', 'set', 1), { cost: 9_500_000, install: 1_000_000, brand: 'IMT Ta-ext-RS485-MB' }),
     priced(typedRow('monitoring', 'Irradiance (POA), module temperature and wind speed sensor', 'set', 1), { cost: 24_000_000, install: 1_000_000, brand: 'IMT Si-RS485TC-2T-v-MB' }),
-    priced(typedRow('monitoring', 'Huawei SmartLogger 3000A', 'set', 1), { cost: 9_500_000, install: 750_000 }),
-    priced(typedRow('monitoring', 'Monitoring box (DC SPD, UPS 1300 VA, router, power supply)', 'set', 1), { cost: 8_250_000, install: 500_000 }),
+    priced(typedRow('monitoring', 'Huawei SmartLogger 3000A', 'set', 1), { cost: 9_800_000, install: 750_000 }),
+    priced(typedRow('monitoring', 'Monitoring box (DC SPD, UPS 1300 VA, router, power supply)', 'set', 1), { cost: 14_250_000, install: 500_000 }),
+    priced(typedRow('monitoring', 'Hikvision CCTV, NVR and accessories', 'set'), { cost: 6_310_000, install: 750_000,
+      remarks: 'R2 row 102: priced, quantity 0. Type how many.' }),
     priced(typedRow('monitoring', 'Internet with router', 'year', 3), { cost: 150_000 * 12, brand: '4G provider' }),
     priced(typedRow('monitoring', 'Signage display panel 75" + bracket', 'set', 2), { cost: 56_000_000, brand: 'LG or equivalent' }),
 
@@ -301,12 +315,12 @@ export function honChuanR2Example(): BomCalcDoc {
       brand: 'Warranty 10 years, anti-corrosion' }),
     priced(costLinked(linkedRow('om', 'Stainless permanent safety line (8 mm sling), and accessories', 'meter', 'civil.lifeline.m'), 'civil.lifeline.costPerM'), { install: 20_000 }),
     priced(linkedRow('om', 'Water cleaning pipe (HDPE 3/4"), taps and fittings', 'meter', 'civil.pipe.m'), { cost: 25_336_435 / 740.33, install: 15_000,
-      remarks: "'Plumb walkw lifeline'!E51 ÷ C44 = Rp 34,224/m. R2 row 106 divides this by the metres a second time, so its pipes are almost free." }),
-    priced(linkedRow('om', 'Water pump, pump house and 5,000 L tank with support', 'set', 'civil.pump'), { cost: 7_525_000 + 18_225_000,
+      remarks: "'Plumb walkw lifeline'!E51 ÷ C44 = Rp 34,224/m. R2 row 109 puts pipe, pump and tank in one Rp/m." }),
+    priced(linkedRow('om', 'Water pump, pump house and 5,000 L tank with support', 'set', 'civil.pump'), { cost: 7_525_000 + 20_225_000,
       remarks: "'Plumb walkw lifeline'!E57 + E62." }),
     priced(typedRow('om', 'Fire extinguisher CO2 5 kg', 'pcs', 2), { cost: 2_899_150 }),
     priced(typedRow('om', 'Access ladder', 'set'), { cost: 27_191_000, install: 5_000_000,
-      remarks: 'R2 row 108: priced, quantity left blank — so not in its total. Type how many.' }),
+      remarks: 'R2 row 111: priced, quantity left blank — so not in its total. Type how many.' }),
     priced(costLinked(linkedRow('om', 'Preventive and corrective maintenance (incl. four cleanings)', 'year', 'om.years'), 'om.pm.perYear'), {}),
     priced(costLinked(linkedRow('om', 'Periodic inspection AC combiner box (K3L)', 'year', 'om.years'), 'om.k3l.perYear'), {}),
     priced(costLinked(linkedRow('om', 'Monthly report including performance analysis', 'year', 'om.years'), 'om.report.perYear'), {}),
@@ -322,9 +336,8 @@ export function honChuanR2Example(): BomCalcDoc {
 
     // 11. Miscellaneous
     priced(typedRow('misc', 'Equipment transport', 'overall', 1), { cost: 35_000_000 }),
-    priced(typedRow('misc', 'Mobilisation and demobilisation', 'overall', 1), { cost: 25_000_000 }),
-    priced(typedRow('misc', 'NIDI, SLO and permits', 'overall', 1), { cost: 25_000_000,
-      remarks: 'R2 row 131 types Rp 250 m as the selling price against this Rp 25 m cost (Rp 28.1 m at 11 %).' }),
+    priced(typedRow('misc', 'Mobilisation and demobilisation', 'overall', 1), { cost: 75_000_000 }),
+    priced(typedRow('misc', 'NIDI, SLO, IUPTLS and permits', 'overall', 1), { cost: 100_000_000 }),
   ]);
   doc.pvsyst = { report: HON_CHUAN_PVSYST_R1, fileName: 'PVsyst - PT Hon Chuan KIIC - Karawang_Ageing - R1.pdf', readAt: '2026-12-03T00:00:00Z', by: 'transcribed' };
   return doc;
