@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-09T23:45:00Z",
+    title: "Dasbor: kartu Perjalanan barang",
+    details: [
+      "Kartu baru di dasbor: setiap pengiriman yang masih di jalan, satu baris per kapal / BL / kontainer.",
+      "Tiap baris: nomor PO, supplier, ETA, tanda terlambat atau segera tiba, barang utama dan jumlahnya, kapan terakhir diperbarui.",
+      "Hitungan per tahap di atas: Booked, Loaded, In transit, Arrived, Released. Yang sudah diterima hilang dari kartu.",
+      "Terlihat untuk peran pembelian (owner, buy_admin, data_entry, finance, viewer). Tautan ke daftar lengkap On the way.",
+    ],
+  },
+  {
     at: "2026-12-08T10:45:00Z",
     title: "Perbaikan: jumlah barang di On the way tidak lagi terpotong",
     details: [

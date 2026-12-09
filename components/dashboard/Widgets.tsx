@@ -10,6 +10,10 @@ import type { ActionItem, ActivityRow } from '@/lib/dashboard';
 import type { PositionData, MotionRow } from '@/lib/position';
 import type { ShortageAlert, ReorderAlert } from '@/lib/reorder';
 import type { NewArrival, ArrivingSummary } from '@/lib/catalogSignals';
+import type { ShipmentProgress } from '@/lib/shipmentProgress';
+import { MODE_ICON, type Say } from '@/lib/shipments';
+import { badgeMap } from '@/lib/lifecycles';
+import { BoardTimeline, dealHref } from '@/components/ui/Shipments';
 import type { RankBy, Leaderboard } from '@/lib/salesFacts';
 import type { Feed } from '@/lib/recentFeeds';
 import { leadDigest, type ShipVia, type SupplierLead } from '@/lib/supplierLeadTimes';
@@ -380,6 +384,118 @@ export function ArrivingSoon({ data, buySide }: { data: ArrivingSummary | null; 
               <p className="text-[11px] text-slate-600">{tf('+{n} more on order.', { n: rows!.length - SHOWN })}</p>
             )}
           </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+/**
+ * Where the goods are, at a glance — for PPIC and Sales, who ask it most
+ * (owner, 2026-12-10). One row per container / BL / vessel, the same rows and
+ * sentences as the On the way board in Deal Lookup (lib/shipmentProgress →
+ * lib/shipmentBoard), so the two never disagree. Late first, then soonest
+ * arrival. The strip on top counts POs per stage; the full board is one tap.
+ *
+ * Read-only on purpose: the buttons that move a shipment on live on the board,
+ * where the warnings and the history sit beside them.
+ */
+const STAGE_BADGE = badgeMap('shipment');
+const TONE_MAIN: Record<'ok' | 'warn' | 'bad', string> = { ok: 'text-slate-100', warn: 'text-slate-100', bad: 'text-red-300' };
+const TONE_SUB: Record<'ok' | 'warn' | 'bad', string> = { ok: 'text-slate-500', warn: 'text-amber-300', bad: 'text-slate-500' };
+
+export function ShipmentProgressCard({ data, today, shown = 6 }: { data: ShipmentProgress | null; today: string; shown?: number }) {
+  const { t, tf } = useT();
+  const say = (s: Say) => {
+    if (!s.vars) return t(s.text);
+    const v: Record<string, string | number> = {};
+    for (const [k, x] of Object.entries(s.vars)) v[k] = typeof x === 'string' && /^\d{4}-\d{2}-\d{2}/.test(x) ? fmtDate(x) : x;
+    return tf(s.text, v);
+  };
+  const ago = (iso: string | null) => {
+    if (!iso) return '';
+    const d = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${iso.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
+    return d <= 0 ? t('updated today') : d === 1 ? t('updated yesterday') : tf('updated {n} days ago', { n: d });
+  };
+  return (
+    <div className="bg-slate-900/60 border border-slate-800/80 ring-1 ring-white/5 rounded-2xl overflow-hidden">
+      <CardHead
+        title={t('Shipment progress')}
+        meta={data && data.rows.length > 0
+          ? [tf(data.rows.length === 1 ? '{n} shipment' : '{n} shipments', { n: data.rows.length }),
+             tf(data.pos === 1 ? '{n} PO' : '{n} POs', { n: data.pos }),
+             data.late > 0 ? tf('{n} late', { n: data.late }) : ''].filter(Boolean).join(' · ')
+          : ''}
+        right={
+          <Link href="/purchasing?tab=lookup&ship=1" className="text-[11px] text-slate-500 hover:text-sky-300 transition-colors">
+            {t('On the way')} →
+          </Link>
+        }
+      />
+
+      {data === null ? (
+        <div className="p-4 sm:p-5 space-y-2">
+          {[...Array(3)].map((_, i) => <div key={i} className="h-12 bg-slate-800/40 rounded-xl animate-pulse" />)}
+        </div>
+      ) : data.rows.length === 0 ? (
+        <p className="px-5 py-8 text-center text-xs text-slate-500">
+          {t('Nothing is on the way — no shipment is being tracked right now.')}
+        </p>
+      ) : (
+        <>
+          {/* How many POs sit at each stage — the answer to "where is everything" in one line. */}
+          <div className="flex flex-wrap gap-1.5 px-4 sm:px-5 py-2.5 border-b border-slate-800/70">
+            {data.byStage.map((st) => (
+              <span key={st.id}
+                className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${st.pos > 0 ? STAGE_BADGE[st.id]?.cls ?? '' : 'bg-slate-800/40 text-slate-600'}`}>
+                {t(STAGE_BADGE[st.id]?.label ?? st.id)}
+                <span className="tabular-nums">{st.pos}</span>
+              </span>
+            ))}
+          </div>
+
+          <div className="divide-y divide-slate-800/50">
+            {data.rows.slice(0, shown).map((r) => {
+              const goods = r.goods.slice(0, 2);
+              const more = r.goods.length - goods.length;
+              return (
+                <div key={r.c.key} className="flex flex-col lg:flex-row lg:items-center gap-x-6 gap-y-2 px-4 sm:px-5 py-3">
+                  <div className="min-w-0 lg:w-[46%] lg:flex-shrink-0 space-y-0.5">
+                    <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[12px]">
+                      <span aria-hidden>{MODE_ICON[r.c.mode]}</span>
+                      {r.c.items.map((it, i) => (
+                        <span key={it.s.shipment_id} className="inline-flex items-baseline gap-1.5">
+                          {i > 0 && <span className="text-slate-600">+</span>}
+                          <Link href={dealHref(it.s.po_id, it.poNumber)} target="_blank" rel="noopener"
+                            className="font-mono font-semibold text-slate-200 hover:text-sky-300 transition-colors">{it.poNumber}</Link>
+                        </span>
+                      ))}
+                      {r.c.suppliers.length > 0 && <span className="text-slate-500 truncate">· {r.c.suppliers.join(' + ')}</span>}
+                    </p>
+                    <p className={`text-[13px] font-bold ${TONE_MAIN[r.tone]}`}>{say(r.main)}</p>
+                    {r.sub && <p className={`text-[11px] ${TONE_SUB[r.tone]}`}>{say(r.sub)}</p>}
+                    {goods.length > 0 && (
+                      <p className="text-[11px] text-slate-400 truncate">
+                        {goods.map((g) => `${fmtInt(g.qty)}${g.unit ? ` ${g.unit}` : ''} × ${g.name}`).join(' · ')}
+                        {more > 0 && <span className="text-slate-600"> · {tf('+{n} more', { n: more })}</span>}
+                      </p>
+                    )}
+                  </div>
+                  <div className="min-w-0 flex-1 flex items-end gap-4">
+                    <div className="min-w-0 flex-1 max-w-[440px]"><BoardTimeline r={r.c} today={today} /></div>
+                    <span className="hidden sm:block flex-shrink-0 text-[10px] text-slate-600 whitespace-nowrap">{ago(r.updatedAt)}</span>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+          {data.rows.length > shown && (
+            <div className="px-4 sm:px-5 py-2.5 border-t border-slate-800/70">
+              <Link href="/purchasing?tab=lookup&ship=1" className="text-[11px] text-slate-500 hover:text-sky-300 transition-colors">
+                {tf('+{n} more on the way', { n: data.rows.length - shown })} →
+              </Link>
+            </div>
+          )}
         </>
       )}
     </div>

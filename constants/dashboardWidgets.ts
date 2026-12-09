@@ -92,6 +92,12 @@ export const DASHBOARD_WIDGETS: DashboardWidget[] = [
     section: 'buySide', hint: 'Purchase orders placed and not yet fully received' },
   { key: 'kpiComponents', label: 'Components', width: 'quarter', defaultOn: true,
     section: 'buySide', hint: 'How many items the catalog carries' },
+  // Where the goods are, per container / BL — PPIC and Sales ask it most
+  // (owner, 2026-12-10). The same rows as Deal Lookup's On the way board.
+  // Buy-side: 5.5_shipments, PO numbers and suppliers are closed by
+  // can_read_buy_side(); the sell side needs an open view first.
+  { key: 'shipmentProgress', label: 'Shipment progress', width: 'full', defaultOn: true,
+    section: 'buySide', hint: 'Where each shipment is, when it lands, and what is in it' },
   // The item is the pivot, so the two sides of its journey get a panel each:
   // what has just landed and can be sold, and what is still on the water.
   // Neither needs a cost or a supplier, so both are safe for sell-side eyes.
@@ -305,7 +311,7 @@ export const ROLE_DASHBOARDS: Record<UserRole, RoleDashboard> = {
   // Procurement's day is not the cash position, it is the blockage: what is
   // stuck, what cannot ship, what is on the water, what just landed.
   buy_admin: {
-    lead: ['queue', 'stockAlerts', 'arriving', 'newArrivals'],
+    lead: ['queue', 'shipmentProgress', 'stockAlerts', 'arriving', 'newArrivals'],
     starts: ['/purchasing?tab=quoting', '/purchasing?tab=financials', '/stock/receive', '/purchasing?tab=lookup'],
   },
   // Runs the whole sell side including receipts, so the position earns its
@@ -345,7 +351,7 @@ export const ROLE_DASHBOARDS: Record<UserRole, RoleDashboard> = {
   viewer: { lead: [] },
   // ── Legacy roles (reassign to buy_admin) — mirrored, not designed ──
   data_entry: {
-    lead: ['queue', 'stockAlerts', 'arriving', 'newArrivals'],
+    lead: ['queue', 'shipmentProgress', 'stockAlerts', 'arriving', 'newArrivals'],
     starts: ['/purchasing?tab=quoting', '/stock/receive', '/purchasing?tab=lookup'],
   },
   finance: {

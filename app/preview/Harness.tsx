@@ -12,10 +12,36 @@ import {
   mockQueue, mockActivity, mockNewArrivals, mockArriving, mockBoard, mockPayments, mockPosition, mockLeadTimes,
 } from '@/lib/dev/mockChartData';
 import {
-  ActionQueue, NewArrivals, ArrivingSoon, TopBoard, FeedCard, StockAlerts,
+  ActionQueue, NewArrivals, ArrivingSoon, ShipmentProgressCard, TopBoard, FeedCard, StockAlerts,
   PositionStrip, MonthMotion, ActivityStream, KpiTile, QuickActions, LeadTimesCard,
 } from '@/components/dashboard/Widgets';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
+import { summariseProgress } from '@/lib/shipmentProgress';
+import { emptyDraft, type Shipment } from '@/lib/shipments';
+
+/** Fabricated shipments for the Shipment progress card — two POs in one container, one late, one loaded. */
+const PREVIEW_TODAY = '2026-12-10';
+const mockShip = (po: string, supplier: string, over: Partial<Shipment>) => ({
+  s: { ...emptyDraft(`po-${po}`), shipment_id: `s-${po}`, created_at: '2026-12-01T00:00:00Z', created_by_email: null,
+    updated_at: '2026-12-08T03:00:00Z', updated_by_email: null, ...over } as Shipment,
+  poNumber: po, supplierId: supplier, supplierName: supplier,
+});
+const MOCK_GOODS: Record<string, { name: string; qty: number; unit: string | null }[]> = {
+  'po-PIO-2026016': [{ name: 'Hybrid inverter 10kW 3P', qty: 40, unit: 'pcs' }, { name: 'LiFePO4 battery 5.12kWh', qty: 60, unit: 'pcs' }],
+  'po-PIO-2026019': [{ name: 'LiFePO4 battery 5.12kWh', qty: 20, unit: 'pcs' }],
+  'po-PIO-2026021': [{ name: 'PV module 620Wp', qty: 720, unit: 'pcs' }],
+  'po-PIO-2026012': [{ name: 'Online UPS 3kVA', qty: 25, unit: 'pcs' }, { name: 'Stabilizer 10kVA', qty: 10, unit: 'pcs' }, { name: 'Battery cabinet', qty: 5, unit: 'pcs' }],
+};
+const mockShipProgress = summariseProgress({
+  today: PREVIEW_TODAY,
+  goodsOf: (id) => MOCK_GOODS[id] ?? [],
+  items: [
+    mockShip('PIO-2026016', 'Kstar', { doc_number: 'SITGSHJK123', vessel: 'WAN HAI 316', loaded_at: '2026-11-25', atd: '2026-12-05', eta: '2026-12-14' }),
+    mockShip('PIO-2026019', 'Kstar', { doc_number: 'SITGSHJK123', vessel: 'WAN HAI 316', loaded_at: '2026-11-25', atd: '2026-12-05', eta: '2026-12-14' }),
+    mockShip('PIO-2026021', 'Jinko', { loaded_at: '2026-12-06', etd: '2026-12-13', eta: '2026-12-21' }),
+    mockShip('PIO-2026012', 'Deye', { mode: 'air', atd: '2026-12-02', eta: '2026-12-07', updated_at: '2026-12-02T03:00:00Z' }),
+  ],
+});
 import WidgetArranger from '@/components/ui/WidgetArranger';
 import { arrangeWidgets, layoutForRole, roleLeadFor, type DashboardLayout } from '@/constants/dashboardWidgets';
 
@@ -124,6 +150,7 @@ export default function Harness() {
             <NewArrivals rows={mockNewArrivals as never} days={14} />
             <ArrivingSoon data={mockArriving as never} buySide />
           </div>
+          <ShipmentProgressCard data={mockShipProgress} today={PREVIEW_TODAY} />
           <LeadTimesCard data={mockLeadTimes} />
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
             <KpiTile label="Paid This Month" value="Rp 1.138.500.000" sub="August" color="text-rose-300" ring="ring-rose-500/20" />

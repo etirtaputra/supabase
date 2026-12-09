@@ -19,7 +19,7 @@ import { fetchActionQueue, fetchActivity, type ActionItem, type ActivityRow } fr
 import { fetchPosition, type PositionData } from '@/lib/position';
 import { fetchShortages, fetchReorderAlerts, type ShortageAlert, type ReorderAlert } from '@/lib/reorder';
 import {
-  KpiTile, QuickActions, ActionQueue, NewArrivals, ArrivingSoon, FeedCard, TopBoard,
+  KpiTile, QuickActions, ActionQueue, NewArrivals, ArrivingSoon, ShipmentProgressCard, FeedCard, TopBoard,
   StockAlerts, PositionStrip, MonthMotion, NextStepCard, ActivityStream, LeadTimesCard, InsightCard, FxRatesCard,
 } from '@/components/dashboard/Widgets';
 import SpendOverview from '@/components/ui/SpendOverview';
@@ -27,6 +27,8 @@ import CostBreakdown from '@/components/ui/CostBreakdown';
 import CategoryPositioningMap from '@/components/ui/CategoryPositioningMap';
 import { fetchSupplierLeadTimes, type SupplierLead } from '@/lib/supplierLeadTimes';
 import { fetchNewArrivals, fetchArrivals, type NewArrival, type ArrivingSummary } from '@/lib/catalogSignals';
+import { fetchShipmentProgress, type ShipmentProgress } from '@/lib/shipmentProgress';
+import { todayIso } from '@/lib/shipments';
 import {
   fetchSalesFacts, fetchLeaderNames, factsInPeriod, rank,
   type SalesFact, type RankBy, type Leaderboard,
@@ -61,6 +63,7 @@ export default function Home() {
   const [position, setPosition] = useState<PositionData | null>(null);
   const [arrivedItems, setArrivedItems] = useState<NewArrival[] | null>(null);
   const [arriving, setArriving] = useState<ArrivingSummary | null>(null);
+  const [shipProgress, setShipProgress] = useState<ShipmentProgress | null>(null);
   const [salesFacts, setSalesFacts] = useState<SalesFact[] | null>(null);
   const [payments, setPayments] = useState<Feed | null>(null);
   const [deliveries, setDeliveries] = useState<Feed | null>(null);
@@ -103,6 +106,7 @@ export default function Home() {
   const needStockVal = shown.has('kpiStockValue');
   const needArrived  = shown.has('newArrivals');
   const needArriving = shown.has('arriving');
+  const needShipProg = shown.has('shipmentProgress');
   const needLeadTimes = shown.has('leadTimes');
   const needLeaders  = shown.has('topProducts') || shown.has('topCustomers');
   const needPayments = shown.has('lastPayments');
@@ -192,6 +196,17 @@ export default function Home() {
       .catch(() => { if (live) setArriving({ soon: [], late: [], openPos: 0, posWithoutEta: 0, stalePos: 0, oldestStaleDays: null }); });
     return () => { live = false; };
   }, [user, profile?.role, needArriving]);   // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Where the goods are — the same consolidation and stages as the On the way
+  // board in Deal Lookup. Shipments are buy-side (can_read_buy_side).
+  useEffect(() => {
+    if (!user || !perms?.buySide || !needShipProg) return;
+    let live = true;
+    fetchShipmentProgress(supabase, todayIso())
+      .then((r) => { if (live) setShipProgress(r); })
+      .catch(() => { if (live) setShipProgress({ rows: [], byStage: [], pos: 0, late: 0 }); });
+    return () => { live = false; };
+  }, [user, perms?.buySide, needShipProg]);   // eslint-disable-line react-hooks/exhaustive-deps
 
   // How long each supplier takes — the same engine /suppliers/lead-times
   // runs. It reads supplier payments, so only for a buy-side role.
@@ -344,6 +359,7 @@ export default function Home() {
                                   sub={t('in catalog')} color="text-emerald-300" ring="ring-emerald-500/20" />;
       case 'newArrivals':   return <NewArrivals rows={arrivedItems} days={newArrivalDays} />;
       case 'arriving':      return <ArrivingSoon data={arriving} buySide={!!perms?.buySide} />;
+      case 'shipmentProgress': return <ShipmentProgressCard data={shipProgress} today={todayIso()} />;
       case 'leadTimes':     return <LeadTimesCard data={leadTimes} />;
       case 'fxRates':       return <FxRatesCard />;
       // Spend & Cash, drawn from the same loaded data the KPI tiles use.

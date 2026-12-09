@@ -751,7 +751,7 @@ const boardStepLabel = (id: StageId, reached: boolean): string =>
   !reached && id === 'departed' ? 'ETD' : !reached && id === 'arrived' ? 'ETA' : STEP_LABEL[id];
 
 /** Loaded ● ── ETD ○ ── ETA ○ ── Released ○ — filled = happened, hollow = planned. */
-function BoardTimeline({ r, today }: { r: Consolidation; today: string }) {
+export function BoardTimeline({ r, today }: { r: Consolidation; today: string }) {
   const { t } = useT();
   const steps = boardSteps(r);
   const transit = boardTransit(r, today);
