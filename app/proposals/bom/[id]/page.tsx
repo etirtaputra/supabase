@@ -30,7 +30,12 @@ import { useEpcCostBase } from '@/hooks/useEpcCostBase';
 import { deriveExchangeRates } from '@/lib/exchangeRates';
 import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON } from '@/constants/controls';
 import { computeBomCalc, linkOptions, type BomCalcDoc, type BomRow, type AcSegment, type RoofRun, type InverterGroup } from '@/lib/bomCalc';
-import { moduleFromSpecs, inverterFromSpecs } from '@/lib/bomCalc/specs';
+import { moduleFromSpecs, inverterFromSpecs, cableFromSpecs, cableAmpacity, type CableCatalogue, type Laying } from '@/lib/bomCalc/specs';
+import { sameValue, catalogueChanges, refreshFromCatalogue, MODULE_FIELDS, INVERTER_FIELDS } from '@/lib/bomCalc/catalogue';
+import { cableTypeFromName } from '@/lib/bomCalc/cables';
+import { segmentCatalogue, segmentR20 } from '@/lib/bomCalc/ac';
+import { pvR20, pvAmpacity, type ModuleSpec, type InverterSpec, type PvSize } from '@/lib/bomCalc/dc';
+import { CatNum, StringsPerMpptField, CatalogueSelect, Readiness, CatalogueChanged, SourceTag, type CatRef } from '@/components/bomCalc/CatalogueBits';
 import { STANDARD_CATEGORIES, typedRow } from '@/lib/bomCalc/template';
 import { CABLE_TYPES, AC_SIZES_MM2, type CableType } from '@/lib/bomCalc/cables';
 import { bomExportHtml } from '@/lib/bomCalc/exportHtml';
@@ -48,6 +53,7 @@ import { ParamsTab } from '@/components/bomCalc/ParamsTab';
 import { PvsystTab } from '@/components/bomCalc/PvsystTab';
 import { BOM_PARAMS, differs } from '@/lib/bomCalc/params';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
+import { PvsystImport } from '@/components/ui/PvsystImport';
 import type { Component } from '@/types/database';
 
 type Tab = 'strings' | 'dc' | 'ac' | 'mounting' | 'raceway' | 'civil' | 'works' | 'bom' | 'links' | 'params' | 'pvsyst' | 'checks';
@@ -91,13 +97,13 @@ export default function BomCalcEditorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, id]);
 
-  // Catalogue modules and inverters with their electrical specs.
+  // Catalogue modules, inverters and cables with their specs (model first: the pick fills the parameters).
   const [specItems, setSpecItems] = useState<SpecItem[]>([]);
   useEffect(() => {
     if (!ready) return;
     selectAll<SpecItem>((f, to) => supabase.from('3.0_components')
       .select('component_id, supplier_model, internal_description, category, specifications')
-      .in('category', ['pv_module', 'on_grid_inverter']).is('archived_at', null).order('component_id').range(f, to))
+      .in('category', ['pv_module', 'on_grid_inverter', 'pv_cable', 'ac_cable']).is('archived_at', null).order('component_id').range(f, to))
       .then(({ data }) => setSpecItems(data ?? []));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready]);
@@ -214,6 +220,70 @@ export default function BomCalcEditorPage() {
   ];
   const modules = specItems.filter((s) => s.category === 'pv_module');
   const inverters = specItems.filter((s) => s.category === 'on_grid_inverter');
+  const pvCableItems = specItems.filter((s) => s.category === 'pv_cable');
+  const acCableItems = specItems.filter((s) => s.category === 'ac_cable');
+  // Catalogue editors may import a PVsyst file right here; the new values then show as a catalogue change.
+  const canEditCatalogue = !!profile && ROLE_PERMISSIONS[profile.role].canEdit;
+  const onSpecsSaved = (cid: string) => (specs: Record<string, unknown>) =>
+    setSpecItems((xs) => xs.map((x) => (x.component_id === cid ? { ...x, specifications: specs } : x)));
+  const itemById = (cid: string | null | undefined) => (cid ? specItems.find((s) => s.component_id === cid) ?? null : null);
+
+  // ── Catalogue vs engineer (lib/bomCalc/catalogue) ──
+  // A field the engineer typed over shows amber, with the catalogue value beside it.
+  const modCat = (k: keyof ModuleSpec): CatRef | null => {
+    const c = doc.module.catalogue;
+    if (!c) return null;
+    return { value: c[k] ?? null, over: !sameValue(doc.module[k] ?? null, c[k] ?? null),
+      reset: () => setModule({ [k]: c[k] ?? null } as Partial<BomCalcDoc['module']>) };
+  };
+  const invCat = (g: BomCalcDoc['inverterGroups'][number], k: keyof InverterSpec): CatRef | null => {
+    const c = g.catalogue;
+    if (!c) return null;
+    return { value: c[k] ?? null, over: !sameValue(g.inverter[k] ?? null, c[k] ?? null),
+      reset: () => setInv(g.id, { [k]: c[k] ?? null } as Partial<InverterSpec>) };
+  };
+  const listCat = (g: BomCalcDoc['inverterGroups'][number]): CatRef | null => {
+    const c = g.catalogue;
+    if (!c) return null;
+    const over = !sameValue(g.inverter.stringsPerMppt, c.stringsPerMppt ?? null) || !sameValue(g.inverter.stringsPerMpptList ?? null, c.stringsPerMpptList ?? null);
+    return { value: c.stringsPerMpptList?.length ? c.stringsPerMpptList : c.stringsPerMppt ?? null, over,
+      reset: () => setInv(g.id, { stringsPerMppt: c.stringsPerMppt ?? null, stringsPerMpptList: c.stringsPerMpptList ?? null }) };
+  };
+  const moduleItem = itemById(doc.module.componentId);
+  const moduleFresh = moduleItem ? moduleFromSpecs(moduleItem.supplier_model, moduleItem.specifications) : null;
+  const pickModule = (it: { component_id: string; supplier_model: string; specifications: Record<string, unknown> | null }) => {
+    const vals = moduleFromSpecs(it.supplier_model, it.specifications);
+    setModule({ ...vals, componentId: it.component_id, catalogue: vals });
+  };
+  const pickInverter = (gid: string, it: { component_id: string; supplier_model: string; specifications: Record<string, unknown> | null }) => {
+    const vals = inverterFromSpecs(it.supplier_model, it.specifications);
+    edit((d) => ({ ...d, inverterGroups: d.inverterGroups.map((g) => (g.id === gid ? { ...g, componentId: it.component_id, catalogue: vals, inverter: vals } : g)) }));
+  };
+  /** A catalogue cable for an AC segment: type and size from its name, the rating as laid. */
+  const pickSegCable = (s: AcSegment, it: { component_id: string; supplier_model: string; specifications: Record<string, unknown> | null }) => {
+    const cat = cableFromSpecs(it.component_id, it.supplier_model, it.specifications);
+    const fam = cableTypeFromName(cat.model);
+    setSeg(s.id, {
+      cat, cableType: fam ?? s.cableType,
+      sizeMm2: cat.sizeMm2 != null && (AC_SIZES_MM2 as readonly number[]).includes(cat.sizeMm2) ? cat.sizeMm2 : s.sizeMm2,
+      ampacityA: cableAmpacity(cat, s.laying ?? 'surface') ?? s.ampacityA, r20OhmKm: null,
+    });
+  };
+  /** The rating field against the catalogue cable, as laid. */
+  const segAmpCat = (s: AcSegment): CatRef | null => {
+    const v = cableAmpacity(segmentCatalogue(s.cat, s.cableType, s.sizeMm2), s.laying ?? 'surface');
+    if (v == null) return null;
+    return { value: v, over: s.ampacityA != null && s.ampacityA !== v, reset: () => setSeg(s.id, { ampacityA: v }) };
+  };
+  const setPvCable = (size: PvSize, cat: CableCatalogue | null) => edit((d) => {
+    const pvCables = { ...(d.dc.pvCables ?? {}) };
+    if (cat) pvCables[size] = cat; else delete pvCables[size];
+    const pvCableOverrides = { ...(d.dc.pvCableOverrides ?? {}) };
+    delete pvCableOverrides[size];
+    return { ...d, dc: { ...d.dc, pvCables, pvCableOverrides } };
+  });
+  const setPvOverride = (size: PvSize, p: { r20OhmKm?: number | null; ampacityA?: number | null }) =>
+    edit((d) => ({ ...d, dc: { ...d.dc, pvCableOverrides: { ...(d.dc.pvCableOverrides ?? {}), [size]: { ...(d.dc.pvCableOverrides?.[size] ?? {}), ...p } } } }));
 
   return (
     <div className="max-w-7xl mx-auto px-4 py-5 space-y-4">
@@ -273,27 +343,35 @@ export default function BomCalcEditorPage() {
           </Card>
 
           <Card title={t('PV module')} action={
-            <select value={doc.module.componentId ?? ''} className={`${CELL} !w-auto max-w-[320px]`}
-              onChange={(e) => { const it = modules.find((m) => m.component_id === e.target.value); if (it) setModule({ ...moduleFromSpecs(it.supplier_model, it.specifications), componentId: it.component_id }); }}>
-              <option value="">{t('Fill from the catalogue…')}</option>
-              {modules.map((m) => <option key={m.component_id} value={m.component_id}>{m.supplier_model}</option>)}
-            </select>}>
+            <CatalogueSelect items={modules} value={doc.module.componentId} onPick={pickModule}
+              placeholder={t('Fill from the catalogue…')} className="!w-auto max-w-[320px]" />}>
+            <p className="text-[11px] text-slate-500">{t('Pick the module: every value fills from its catalogue specifications. A value you type over shows amber, with the catalogue value under it.')}</p>
+            <Readiness item={moduleItem} />
+            {moduleItem && canEditCatalogue && (
+              <PvsystImport compact componentId={moduleItem.component_id} category={moduleItem.category} model={moduleItem.supplier_model}
+                specs={moduleItem.specifications} userEmail={user?.email ?? null} onSaved={onSpecsSaved(moduleItem.component_id)} />
+            )}
+            {moduleItem && moduleFresh && (
+              <CatalogueChanged changes={catalogueChanges(doc.module.catalogue, moduleFresh, MODULE_FIELDS)}
+                noSnapshot={!doc.module.catalogue} onTrack={() => setModule({ catalogue: moduleFresh })}
+                onTake={() => { if (!doc.module.catalogue) return; const r = refreshFromCatalogue(doc.module, doc.module.catalogue, moduleFresh, MODULE_FIELDS); setModule({ ...r.values, catalogue: r.snapshot }); }} />
+            )}
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
               <Labeled label={t('Module type')} className="col-span-2"><TextField value={doc.module.model} onChange={(v) => setModule({ model: v })} /></Labeled>
-              <Labeled label="Wp"><NumField value={doc.module.wp || null} onChange={(v) => setModule({ wp: v ?? 0 })} /></Labeled>
-              <Labeled label="Voc (V)"><NumField value={doc.module.vocV || null} onChange={(v) => setModule({ vocV: v ?? 0 })} /></Labeled>
-              <Labeled label="Vmp (V)"><NumField value={doc.module.vmpV || null} onChange={(v) => setModule({ vmpV: v ?? 0 })} /></Labeled>
-              <Labeled label="Isc (A)"><NumField value={doc.module.iscA || null} onChange={(v) => setModule({ iscA: v ?? 0 })} /></Labeled>
-              <Labeled label="Imp (A)"><NumField value={doc.module.impA || null} onChange={(v) => setModule({ impA: v ?? 0 })} /></Labeled>
-              <Labeled label="Voc %/°C"><NumField value={doc.module.tempCoeffVocPct} onChange={(v) => setModule({ tempCoeffVocPct: v })} /></Labeled>
+              <Labeled label="Wp"><CatNum value={doc.module.wp || null} cat={modCat('wp')} onChange={(v) => setModule({ wp: v ?? 0 })} /></Labeled>
+              <Labeled label="Voc (V)"><CatNum value={doc.module.vocV || null} cat={modCat('vocV')} onChange={(v) => setModule({ vocV: v ?? 0 })} /></Labeled>
+              <Labeled label="Vmp (V)"><CatNum value={doc.module.vmpV || null} cat={modCat('vmpV')} onChange={(v) => setModule({ vmpV: v ?? 0 })} /></Labeled>
+              <Labeled label="Isc (A)"><CatNum value={doc.module.iscA || null} cat={modCat('iscA')} onChange={(v) => setModule({ iscA: v ?? 0 })} /></Labeled>
+              <Labeled label="Imp (A)"><CatNum value={doc.module.impA || null} cat={modCat('impA')} onChange={(v) => setModule({ impA: v ?? 0 })} /></Labeled>
+              <Labeled label="Voc %/°C"><CatNum value={doc.module.tempCoeffVocPct} cat={modCat('tempCoeffVocPct')} onChange={(v) => setModule({ tempCoeffVocPct: v })} /></Labeled>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              <Labeled label={t('Module max system V')}><NumField value={doc.module.maxSystemV} onChange={(v) => setModule({ maxSystemV: v })} /></Labeled>
+              <Labeled label={t('Module max system V')}><CatNum value={doc.module.maxSystemV} cat={modCat('maxSystemV')} onChange={(v) => setModule({ maxSystemV: v })} /></Labeled>
               <Labeled label={t('Size L × W × frame (mm)')} hint={t('Sizes the mounting rails and clamps')}>
                 <div className="flex gap-1">
-                  <NumField value={doc.module.lengthMm ?? null} placeholder="L" onChange={(v) => setModule({ lengthMm: v })} />
-                  <NumField value={doc.module.widthMm ?? null} placeholder="W" onChange={(v) => setModule({ widthMm: v })} />
-                  <NumField value={doc.module.frameMm ?? null} placeholder="H" onChange={(v) => setModule({ frameMm: v })} />
+                  <CatNum value={doc.module.lengthMm ?? null} cat={modCat('lengthMm')} placeholder="L" onChange={(v) => setModule({ lengthMm: v })} />
+                  <CatNum value={doc.module.widthMm ?? null} cat={modCat('widthMm')} placeholder="W" onChange={(v) => setModule({ widthMm: v })} />
+                  <CatNum value={doc.module.frameMm ?? null} cat={modCat('frameMm')} placeholder="H" onChange={(v) => setModule({ frameMm: v })} />
                 </div>
               </Labeled>
               <Labeled label={t('Coldest cell °C')} hint={t('Sets the highest string voltage.')}><NumField value={doc.dc.minCellTempC} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, minCellTempC: v ?? 18 } }))} /></Labeled>
@@ -316,11 +394,7 @@ export default function BomCalcEditorPage() {
                   <Labeled label={t('Inverter type')} className="flex-1 min-w-[200px]">
                     <div className="flex gap-1.5">
                       <TextField value={g.inverter.model} onChange={(v) => setInv(g.id, { model: v })} />
-                      <select value={g.componentId ?? ''} className={`${CELL} !w-28`}
-                        onChange={(e) => { const it = inverters.find((m) => m.component_id === e.target.value); if (it) { setGroup(g.id, { componentId: it.component_id }); setInv(g.id, inverterFromSpecs(it.supplier_model, it.specifications)); } }}>
-                        <option value="">{t('Catalogue…')}</option>
-                        {inverters.map((m) => <option key={m.component_id} value={m.component_id}>{m.supplier_model}</option>)}
-                      </select>
+                      <CatalogueSelect items={inverters} value={g.componentId} onPick={(it) => pickInverter(g.id, it)} placeholder={t('Catalogue…')} className="!w-28" />
                     </div>
                   </Labeled>
                   <Labeled label={t('Count')} className="w-20"><NumField value={g.count} onChange={(v) => setGroup(g.id, { count: v ?? 0 })} /></Labeled>
@@ -329,16 +403,31 @@ export default function BomCalcEditorPage() {
                   <button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, inverterGroups: d.inverterGroups.filter((x) => x.id !== g.id) }))}>×</button>
                 </div>
                 <div className="grid grid-cols-3 md:grid-cols-9 gap-2">
-                  <Labeled label="kW AC"><NumField value={g.inverter.acKw || null} onChange={(v) => setInv(g.id, { acKw: v ?? 0 })} /></Labeled>
-                  <Labeled label="V AC"><NumField value={g.inverter.acVoltageV} onChange={(v) => setInv(g.id, { acVoltageV: v })} /></Labeled>
-                  <Labeled label="I AC max (A)"><NumField value={g.inverter.acCurrentA} onChange={(v) => setInv(g.id, { acCurrentA: v })} /></Labeled>
-                  <Labeled label="V DC max"><NumField value={g.inverter.maxDcV} onChange={(v) => setInv(g.id, { maxDcV: v })} /></Labeled>
-                  <Labeled label="MPPT min V"><NumField value={g.inverter.mpptMinV} onChange={(v) => setInv(g.id, { mpptMinV: v })} /></Labeled>
-                  <Labeled label="MPPT max V"><NumField value={g.inverter.mpptMaxV} onChange={(v) => setInv(g.id, { mpptMaxV: v })} /></Labeled>
-                  <Labeled label="MPPT"><NumField value={g.inverter.mppts} onChange={(v) => setInv(g.id, { mppts: v })} /></Labeled>
-                  <Labeled label={t('Strings / MPPT')}><NumField value={g.inverter.stringsPerMppt} onChange={(v) => setInv(g.id, { stringsPerMppt: v })} /></Labeled>
-                  <Labeled label="Isc / MPPT (A)"><NumField value={g.inverter.maxIscPerMpptA} onChange={(v) => setInv(g.id, { maxIscPerMpptA: v })} /></Labeled>
+                  <Labeled label="kW AC"><CatNum value={g.inverter.acKw || null} cat={invCat(g, 'acKw')} onChange={(v) => setInv(g.id, { acKw: v ?? 0 })} /></Labeled>
+                  <Labeled label="V AC"><CatNum value={g.inverter.acVoltageV} cat={invCat(g, 'acVoltageV')} onChange={(v) => setInv(g.id, { acVoltageV: v })} /></Labeled>
+                  <Labeled label="I AC max (A)"><CatNum value={g.inverter.acCurrentA} cat={invCat(g, 'acCurrentA')} onChange={(v) => setInv(g.id, { acCurrentA: v })} /></Labeled>
+                  <Labeled label="V DC max"><CatNum value={g.inverter.maxDcV} cat={invCat(g, 'maxDcV')} onChange={(v) => setInv(g.id, { maxDcV: v })} /></Labeled>
+                  <Labeled label="MPPT min V"><CatNum value={g.inverter.mpptMinV} cat={invCat(g, 'mpptMinV')} onChange={(v) => setInv(g.id, { mpptMinV: v })} /></Labeled>
+                  <Labeled label="MPPT max V"><CatNum value={g.inverter.mpptMaxV} cat={invCat(g, 'mpptMaxV')} onChange={(v) => setInv(g.id, { mpptMaxV: v })} /></Labeled>
+                  <Labeled label="MPPT"><CatNum value={g.inverter.mppts} cat={invCat(g, 'mppts')} onChange={(v) => setInv(g.id, { mppts: v })} /></Labeled>
+                  <Labeled label={t('Strings / MPPT')}><StringsPerMpptField single={g.inverter.stringsPerMppt} list={g.inverter.stringsPerMpptList} cat={listCat(g)} onChange={(v) => setInv(g.id, v)} /></Labeled>
+                  <Labeled label="Isc / MPPT (A)"><CatNum value={g.inverter.maxIscPerMpptA} cat={invCat(g, 'maxIscPerMpptA')} onChange={(v) => setInv(g.id, { maxIscPerMpptA: v })} /></Labeled>
                 </div>
+                {(() => {
+                  const it = itemById(g.componentId);
+                  if (!it) return null;
+                  const fresh = inverterFromSpecs(it.supplier_model, it.specifications);
+                  return <>
+                    <Readiness item={it} />
+                    {canEditCatalogue && (
+                      <PvsystImport compact componentId={it.component_id} category={it.category} model={it.supplier_model}
+                        specs={it.specifications} userEmail={user?.email ?? null} onSaved={onSpecsSaved(it.component_id)} />
+                    )}
+                    <CatalogueChanged changes={catalogueChanges(g.catalogue, fresh, INVERTER_FIELDS)} noSnapshot={!g.catalogue}
+                      onTrack={() => setGroup(g.id, { catalogue: fresh })}
+                      onTake={() => { if (!g.catalogue) return; const r = refreshFromCatalogue(g.inverter, g.catalogue, fresh, INVERTER_FIELDS); setGroup(g.id, { catalogue: r.snapshot, inverter: { ...g.inverter, ...r.values } }); }} />
+                  </>;
+                })()}
                 <div className="text-[11px] text-slate-400">
                   {tf('{s} strings · {m} modules · {kwp} kWp', { s: fmtN(g.count * g.stringsEach), m: fmtN(g.count * g.stringsEach * g.modulesPerString), kwp: fmtN(g.count * g.stringsEach * g.modulesPerString * (doc.module.wp || 0) / 1000, 2) })}
                 </div>
@@ -391,6 +480,65 @@ export default function BomCalcEditorPage() {
               </tbody>
             </table>
           </div>
+          <div className="rounded-xl border border-slate-800 p-3 space-y-2">
+            <div className="flex flex-wrap items-end gap-3">
+              <div className="flex-1 min-w-[240px]">
+                <div className="text-xs font-semibold text-white">{t('PV cable from the catalogue')}</div>
+                <p className="text-[11px] text-slate-500">{t('Pick the cable bought at each size. Its resistance sets the voltage drop, its rating checks 1.25 × Isc, and its diameter fills the tray. Without a pick, IEC 60228 resistance is used and the current is not checked.')}</p>
+              </div>
+              <Labeled label={t('Laid')} className="w-32">
+                <select value={doc.dc.pvLaying ?? 'surface'} className={CELL} onChange={(e) => edit((d) => ({ ...d, dc: { ...d.dc, pvLaying: e.target.value as Laying } }))}>
+                  <option value="surface">{t('On a surface')}</option>
+                  <option value="air">{t('In free air')}</option>
+                </select>
+              </Labeled>
+            </div>
+            <div className="overflow-x-auto">
+              <table className="w-full text-xs min-w-[760px]">
+                <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
+                  <th className="text-left py-1 pr-2 w-16">mm²</th><th className="text-left px-1">{t('Catalogue cable')}</th>
+                  <th className="text-right px-1 w-32">R20 Ω/km</th><th className="text-right px-1 w-32">{t('Rating (A)')}</th><th className="text-right px-1 w-20">OD mm</th>
+                </tr></thead>
+                <tbody>
+                  {([4, 6, 10, 16] as PvSize[]).filter((z) => res.dc.cableBySize[z] || doc.dc.pvCables?.[z] || doc.roofs.some((r) => r.size === z)).map((z) => {
+                    const cat = doc.dc.pvCables?.[z] ?? null;
+                    const own = doc.dc.pvCableOverrides?.[z];
+                    const r = pvR20(z, doc.dc);
+                    const a = pvAmpacity(z, doc.dc);
+                    const catR = cat?.r20OhmKm ?? null;
+                    const catA = cableAmpacity(cat, doc.dc.pvLaying ?? 'surface');
+                    const items = pvCableItems.filter((it) => { const c = cableFromSpecs(it.component_id, it.supplier_model, it.specifications); return c.sizeMm2 == null || c.sizeMm2 === z; });
+                    return (
+                      <tr key={z} className="align-top">
+                        <td className="py-1 pr-2 text-slate-300">{z}</td>
+                        <td className="px-1">
+                          <div className="flex gap-1">
+                            <CatalogueSelect items={items} value={cat?.componentId} placeholder={t('None — IEC 60228')}
+                              onPick={(it) => setPvCable(z, cableFromSpecs(it.component_id, it.supplier_model, it.specifications))} />
+                            {cat && <button type="button" className={DEL_BTN} title={t('Remove')} onClick={() => setPvCable(z, null)}>×</button>}
+                          </div>
+                          {cat && <Readiness item={itemById(cat.componentId)} />}
+                        </td>
+                        <td className="px-1 text-right">
+                          <CatNum value={own?.r20OhmKm ?? null} placeholder={r.r == null ? '—' : String(r.r)}
+                            cat={own?.r20OhmKm != null && catR != null ? { value: catR, over: true, reset: () => setPvOverride(z, { r20OhmKm: null }) } : null}
+                            onChange={(v) => setPvOverride(z, { r20OhmKm: v })} />
+                          <SourceTag source={r.source} />
+                        </td>
+                        <td className="px-1 text-right">
+                          <CatNum value={own?.ampacityA ?? null} placeholder={a.a == null ? '—' : String(a.a)}
+                            cat={own?.ampacityA != null && catA != null ? { value: catA, over: true, reset: () => setPvOverride(z, { ampacityA: null }) } : null}
+                            onChange={(v) => setPvOverride(z, { ampacityA: v })} />
+                          <SourceTag source={a.source} />
+                        </td>
+                        <td className="px-1 text-right tabular-nums text-slate-400">{cat?.odMm ?? '—'}</td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
+          </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-slate-400">
             <span>{tf('Roofs: {a} strings — inverters: {b}', { a: fmtN(doc.roofs.reduce((x, r) => x + r.strings, 0)), b: fmtN(res.dc.strings) })}</span>
           </div>
@@ -437,11 +585,38 @@ export default function BomCalcEditorPage() {
                   </Labeled>
                   <Labeled label={t('Runs per phase')} className="w-24"><NumField value={s.runs} onChange={(v) => setSeg(s.id, { runs: v ?? 1 })} /></Labeled>
                   <Labeled label={t('Neutrals')} className="w-20"><NumField value={s.neutrals} onChange={(v) => setSeg(s.id, { neutrals: v ?? 0 })} /></Labeled>
-                  <Labeled label={t('Rating per conductor (A)')} className="w-36"><NumField value={s.ampacityA} placeholder={t('from catalogue')} onChange={(v) => setSeg(s.id, { ampacityA: v })} /></Labeled>
+                  <Labeled label={t('Rating per conductor (A)')} className="w-36">
+                    <CatNum value={s.ampacityA} placeholder={t('from catalogue')} cat={segAmpCat(s)} onChange={(v) => setSeg(s.id, { ampacityA: v })} />
+                    {sr && <SourceTag source={sr.ampacitySource} />}
+                  </Labeled>
                   <Labeled label="k1" className="w-16"><NumField value={s.k1} onChange={(v) => setSeg(s.id, { k1: v ?? 1 })} /></Labeled>
                   <Labeled label="k2" className="w-16"><NumField value={s.k2} onChange={(v) => setSeg(s.id, { k2: v ?? 1 })} /></Labeled>
                   <Labeled label="k3" className="w-16"><NumField value={s.k3} onChange={(v) => setSeg(s.id, { k3: v ?? 1 })} /></Labeled>
                   <Labeled label="X Ω/km" className="w-20"><NumField value={s.reactanceOhmKm} onChange={(v) => setSeg(s.id, { reactanceOhmKm: v ?? 0.08 })} /></Labeled>
+                  <Labeled label="R20 Ω/km" className="w-24" hint={t('Conductor resistance at 20 °C. Empty = the catalogue cable, else IEC 60228.')}>
+                    <NumField value={s.r20OhmKm ?? null} placeholder={(() => { const r = segmentR20({ ...s, r20OhmKm: null }).r; return r == null ? '—' : String(r); })()}
+                      className={s.r20OhmKm != null ? '!border-amber-500/70 !bg-amber-500/5' : ''} onChange={(v) => setSeg(s.id, { r20OhmKm: v })} />
+                    {sr && <SourceTag source={sr.rSource} />}
+                  </Labeled>
+                </div>
+                <div className="flex flex-wrap items-end gap-2">
+                  <Labeled label={t('Catalogue cable')} className="flex-1 min-w-[240px] max-w-[420px]" hint={t('Fills the cable type, size, rating, diameter and resistance from the catalogue.')}>
+                    <CatalogueSelect items={acCableItems} value={s.cat?.componentId} onPick={(it) => pickSegCable(s, it)} placeholder={t('Pick from the catalogue…')} />
+                  </Labeled>
+                  <Labeled label={t('Laid')} className="w-32">
+                    <select value={s.laying ?? 'surface'} className={CELL} onChange={(e) => {
+                      const laying = e.target.value as Laying;
+                      const cat = segmentCatalogue(s.cat, s.cableType, s.sizeMm2);
+                      const was = cableAmpacity(cat, s.laying ?? 'surface');
+                      // A rating still at the catalogue value follows the new laying; an engineer's own stays.
+                      setSeg(s.id, { laying, ...(cat && (s.ampacityA == null || s.ampacityA === was) ? { ampacityA: cableAmpacity(cat, laying) } : {}) });
+                    }}>
+                      <option value="surface">{t('On a surface')}</option>
+                      <option value="air">{t('In free air')}</option>
+                    </select>
+                  </Labeled>
+                  {s.cat && <button type="button" className={SMALL_BTN} onClick={() => setSeg(s.id, { cat: null })}>{t('Clear catalogue cable')}</button>}
+                  {s.cat && <Readiness item={itemById(s.cat.componentId)} />}
                 </div>
                 <div className="flex flex-wrap items-end gap-2">
                   <Labeled label={t('Earth conductor')} className="w-40">
@@ -457,6 +632,13 @@ export default function BomCalcEditorPage() {
                       </select>
                     </Labeled>
                     <Labeled label={t('Per circuit')} className="w-20"><NumField value={s.pe.count} onChange={(v) => setSeg(s.id, { pe: { ...s.pe!, count: v ?? 1 } })} /></Labeled>
+                    <Labeled label={t('Catalogue cable')} className="w-56">
+                      <CatalogueSelect items={acCableItems} value={s.pe.cat?.componentId} placeholder={t('Pick from the catalogue…')} onPick={(it) => {
+                        const cat = cableFromSpecs(it.component_id, it.supplier_model, it.specifications);
+                        const fam = cableTypeFromName(cat.model);
+                        setSeg(s.id, { pe: { ...s.pe!, cat, cableType: fam ?? s.pe!.cableType, sizeMm2: cat.sizeMm2 != null && (AC_SIZES_MM2 as readonly number[]).includes(cat.sizeMm2) ? cat.sizeMm2 : s.pe!.sizeMm2 } });
+                      }} />
+                    </Labeled>
                   </>}
                   {sr && (
                     <div className="text-[11px] text-slate-400 pb-1.5 flex flex-wrap gap-x-4">

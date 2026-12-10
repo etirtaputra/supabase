@@ -8,7 +8,9 @@
  * Runs beside the existing EPC proposals and never writes to them.
  * Study of the source workbooks: docs/epc-bom/WORKBOOK_STUDY.md.
  */
-import { calculateDc, DC_DEFAULTS, type Check, type DcResult, type DcSettings, type InverterGroup, type ModuleSpec, type RoofRun } from './dc.ts';
+import { calculateDc, DC_DEFAULTS, type Check, type DcResult, type DcSettings, type InverterGroup, type InverterSpec, type ModuleSpec, type RoofRun } from './dc.ts';
+import { overrides, overrideChecks, MODULE_FIELDS, INVERTER_FIELDS } from './catalogue.ts';
+import { ampacitySource } from './ac.ts';
 import { calculateAc, AC_DEFAULTS, type AcResult, type AcSegment, type AcSettings } from './ac.ts';
 import { priceBom, type BomRow, type BomTotals, type PricedRow } from './bom.ts';
 import { CABLE_TYPES, type CableType } from './cables.ts';
@@ -28,8 +30,9 @@ export interface BomCalcDoc {
   /** 'standard' (older documents may still say 'hon_chuan' — the same layout). */
   template: 'standard' | 'hon_chuan';
   project: { customer: string; location: string; defaultMargin: number; ppnPct: number; targetPerWp: number | null };
-  module: ModuleSpec & { componentId: string | null };
-  inverterGroups: (InverterGroup & { componentId: string | null })[];
+  /** `catalogue` = the values the catalogue gave at the pick (lib/bomCalc/catalogue); absent on older calculations. */
+  module: ModuleSpec & { componentId: string | null; catalogue?: Partial<ModuleSpec> | null };
+  inverterGroups: (InverterGroup & { componentId: string | null; catalogue?: Partial<InverterSpec> | null })[];
   roofs: RoofRun[];
   dc: DcSettings;
   acSegments: AcSegment[];
@@ -149,6 +152,7 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
   const raceway = calculateRaceway(racewayOf(doc), {
     strings: dc.strings, inverters: dc.inverters, modules: dc.modules,
     roofs: doc.roofs, acSegments: doc.acSegments,
+    roofOdMm: Object.fromEntries(dc.roofs.map((r) => [r.id, r.size ? doc.dc.pvCables?.[r.size]?.odMm ?? null : null])),
   });
   const civil = calculateCivil(civilOf(doc), { inverters: dc.inverters, plantWp: dc.wp });
   const worksDoc = worksOf(doc);
@@ -225,6 +229,12 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
   // mistake that swung one 2026-10 rooftop bid by about Rp 2 billion.
   const checks: Check[] = [...dc.checks, ...ac.checks, ...mounting.checks, ...raceway.checks, ...civil.checks, ...works.checks, ...bom.checks,
     ...(doc.pvsyst?.report ? crossCheckPvsyst(doc, dc, ac, doc.pvsyst.report) : [])];
+  // Where the engineer typed over the catalogue — listed, never hidden.
+  checks.push(...overrideChecks(doc.module.model || 'PV module', overrides(doc.module, doc.module.catalogue, MODULE_FIELDS)));
+  for (const g of doc.inverterGroups) checks.push(...overrideChecks(g.label || g.inverter.model || 'Inverter', overrides(g.inverter, g.catalogue, INVERTER_FIELDS)));
+  for (const s of doc.acSegments) {
+    if (s.cat && ampacitySource(s) === 'engineer') checks.push({ level: 'ok', where: s.label || 'AC segment', message: `Engineer rating ${s.ampacityA} A for ${s.cableType} ${s.sizeMm2} (catalogue ${s.laying === 'air' ? s.cat.ampacityAirA ?? '—' : s.cat.ampacitySurfaceA ?? '—'} A).` });
+  }
   for (const r of doc.rows) {
     if (r.qty.mode !== 'link') continue;
     let linkedType: CableType | null = null;

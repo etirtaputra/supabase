@@ -127,7 +127,10 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo }: {
                               ? <NumField value={c.source.count} onChange={(v) => setCable(run.id, c.id, { source: { kind: 'typed', count: v ?? 0 } })} />
                               : <div className="text-right tabular-nums text-sky-300 pt-1.5">{fmtN(cr?.count ?? 0)}</div>}
                           </td>
-                          <td className="px-1"><NumField value={c.odMm} placeholder={t('from catalogue')} onChange={(v) => setCable(run.id, c.id, { odMm: v })} /></td>
+                          <td className="px-1"><NumField value={c.odMm}
+                            placeholder={cr?.odSource === 'catalogue' && cr.odMm != null ? tf('{od} catalogue', { od: fmtN(cr.odMm, 1) }) : t('from catalogue')}
+                            title={cr?.odSource === 'catalogue' ? t('Read from the cable picked on the DC or AC tab. Type a value to use your own.') : undefined}
+                            onChange={(v) => setCable(run.id, c.id, { odMm: v })} /></td>
                           <td className="px-1 text-right tabular-nums text-slate-400 pt-1.5">{cr?.areaMm2 != null ? fmtN(cr.areaMm2) : '—'}</td>
                           <td><button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, trays: x.trays.map((y) => (y.id === run.id ? { ...y, cables: y.cables.filter((z) => z.id !== c.id) } : y)) }))}>×</button></td>
                         </tr>

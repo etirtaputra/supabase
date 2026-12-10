@@ -57,3 +57,13 @@ export const CABLE_TYPES = {
   NA2XSY: { material: 'al', insulation: 'XLPE', maxTempC: 90, label: 'NA2XSY (Al, MV)' },
 } as const satisfies Record<string, { material: ConductorMaterial; insulation: string; maxTempC: number; label: string }>;
 export type CableType = keyof typeof CABLE_TYPES;
+
+/** Cable family names longest first, so "NA2XSY" is not read as "N2XSY". */
+const FAMILIES = (Object.keys(CABLE_TYPES) as CableType[]).sort((a, b) => b.length - a.length);
+
+/** The cable family written in a name ("JEMBO Kabel N2XY 1 x 300 mm²" → N2XY); null when none is. */
+export function cableTypeFromName(name: string): CableType | null {
+  const up = ` ${name.toUpperCase()} `;
+  for (const f of FAMILIES) if (new RegExp(`[^A-Z0-9]${f}[^A-Z0-9]`).test(up)) return f;
+  return null;
+}

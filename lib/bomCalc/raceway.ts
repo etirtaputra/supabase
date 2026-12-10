@@ -32,7 +32,7 @@
  * strings; here they read the one string count the inverters define.
  */
 import type { Check, RoofRun } from './dc.ts';
-import type { AcSegment } from './ac.ts';
+import { segmentCatalogue, type AcSegment } from './ac.ts';
 
 export interface TraySize {
   widthMm: number;
@@ -141,6 +141,8 @@ export interface RacewayInputs {
   modules: number;
   roofs: RoofRun[];
   acSegments: AcSegment[];
+  /** The catalogue outer diameter of the PV cable each roof uses (from its size), mm. */
+  roofOdMm?: Record<string, number | null>;
 }
 
 export interface TrayCableResult {
@@ -148,7 +150,19 @@ export interface TrayCableResult {
   label: string;
   count: number;
   odMm: number | null;
+  /** 'typed' = the engineer's figure; 'catalogue' = read from the cable picked on the DC or AC tab. */
+  odSource: 'typed' | 'catalogue' | null;
   areaMm2: number | null;
+}
+
+/** The catalogue diameter of the cable a tray cable reads its count from; null when none was picked. */
+export function catalogueOd(src: TrayCableSource, inp: Pick<RacewayInputs, 'acSegments' | 'roofOdMm'>): number | null {
+  if (src.kind === 'roof') return inp.roofOdMm?.[src.roofId] ?? null;
+  if (src.kind !== 'seg') return null;
+  const s = inp.acSegments.find((x) => x.id === src.segId);
+  if (!s) return null;
+  if (src.part === 'pe') return s.pe ? segmentCatalogue(s.pe.cat, s.pe.cableType, s.pe.sizeMm2)?.odMm ?? null : null;
+  return segmentCatalogue(s.cat, s.cableType, s.sizeMm2)?.odMm ?? null;
 }
 
 export interface TrayRunResult {
@@ -239,8 +253,11 @@ export function calculateRaceway(rw: RacewayDoc, inp: RacewayInputs): RacewayRes
       const label = c.label
         || (src.kind === 'roof' ? `PV — ${inp.roofs.find((x) => x.id === src.roofId)?.label || 'roof'}` : '')
         || (src.kind === 'seg' ? inp.acSegments.find((x) => x.id === src.segId)?.label ?? '' : '');
-      const od = c.odMm != null && c.odMm > 0 ? c.odMm : null;
-      return { id: c.id, label, count, odMm: od, areaMm2: od == null ? null : round2(count * Math.PI * (od / 2) ** 2) };
+      const typed = c.odMm != null && c.odMm > 0 ? c.odMm : null;
+      const fromCat = typed == null ? catalogueOd(c.source, inp) : null;
+      const od = typed ?? (fromCat != null && fromCat > 0 ? fromCat : null);
+      const odSource = typed != null ? 'typed' as const : od != null ? 'catalogue' as const : null;
+      return { id: c.id, label, count, odMm: od, odSource, areaMm2: od == null ? null : round2(count * Math.PI * (od / 2) ** 2) };
     });
     const counted = cables.filter((c) => c.count > 0);
     const missingOd = counted.filter((c) => c.odMm == null);

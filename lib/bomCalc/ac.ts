@@ -16,8 +16,9 @@
  * The rating comes from the catalogue the engineer is quoting from — it is an
  * input, never a number this file makes up (see cables.ts).
  */
-import { acResistance, CABLE_TYPES, type CableType } from './cables.ts';
-import type { Check } from './dc.ts';
+import { acResistance, CABLE_TYPES, cableTypeFromName, type CableType } from './cables.ts';
+import type { Check, ValueSource } from './dc.ts';
+import { cableAmpacity, type CableCatalogue, type Laying } from './specs.ts';
 
 export interface AcSegment {
   id: string;
@@ -46,9 +47,43 @@ export interface AcSegment {
   k2: number;
   k3: number;
   /** Earth conductor per circuit; null = none in this segment. */
-  pe: { cableType: CableType; sizeMm2: number; count: number } | null;
+  pe: { cableType: CableType; sizeMm2: number; count: number; cat?: CableCatalogue | null } | null;
   /** Reactance, Ω/km (single-core trefoil ≈ 0.08). */
   reactanceOhmKm: number;
+  /**
+   * The catalogue cable picked for the phase conductors (absent on older
+   * calculations). Its values apply while its type and size match the segment.
+   */
+  cat?: CableCatalogue | null;
+  /** How the cable is laid — picks the catalogue rating. Default: on a surface (the lower one). */
+  laying?: Laying;
+  /** Engineer's resistance at 20 °C, Ω/km. Null = the catalogue's, else IEC 60228. */
+  r20OhmKm?: number | null;
+}
+
+/** The catalogue cable, when it is the cable the segment designs (same family and size). */
+export function segmentCatalogue(c: CableCatalogue | null | undefined, cableType: CableType, sizeMm2: number): CableCatalogue | null {
+  if (!c) return null;
+  const fam = cableTypeFromName(c.model);
+  if (c.sizeMm2 != null && c.sizeMm2 !== sizeMm2) return null;
+  if (fam && fam !== cableType) return null;
+  return c;
+}
+
+/** Where a segment's rating comes from: the catalogue (as laid), the engineer, or nowhere. */
+export function ampacitySource(s: AcSegment): ValueSource {
+  if (s.ampacityA == null || !(s.ampacityA > 0)) return 'missing';
+  const cat = cableAmpacity(segmentCatalogue(s.cat, s.cableType, s.sizeMm2), s.laying ?? 'surface');
+  return cat != null && cat === s.ampacityA ? 'catalogue' : 'engineer';
+}
+
+/** A segment's resistance at 20 °C and its source: the engineer, the catalogue, else IEC 60228. */
+export function segmentR20(s: AcSegment): { r: number | null; source: ValueSource } {
+  if (s.r20OhmKm != null && s.r20OhmKm > 0) return { r: s.r20OhmKm, source: 'engineer' };
+  const cat = segmentCatalogue(s.cat, s.cableType, s.sizeMm2)?.r20OhmKm;
+  if (cat != null && cat > 0) return { r: cat, source: 'catalogue' };
+  const iec = acResistance(CABLE_TYPES[s.cableType].material, s.sizeMm2, 20);
+  return { r: iec, source: iec == null ? 'missing' : 'iec' };
 }
 
 export interface AcSettings {
@@ -74,6 +109,9 @@ export interface AcSegmentResult {
   capacityA: number | null;
   vdPct: number | null;
   lugs: number;
+  /** Where the rating and the resistance came from. */
+  ampacitySource: ValueSource;
+  rSource: ValueSource;
 }
 
 export interface AcResult {
@@ -143,7 +181,14 @@ export function calculateAc(segments: AcSegment[], settings: Partial<AcSettings>
     // ── Voltage drop ──
     let vdPct: number | null = null;
     const spec = CABLE_TYPES[s.cableType];
-    const r = acResistance(spec.material, s.sizeMm2, spec.maxTempC);
+    const r20 = segmentR20(s);
+    const alpha = spec.material === 'al' ? 0.00403 : 0.00393;
+    const r = r20.r == null ? null : r20.r * (1 + alpha * (spec.maxTempC - 20));
+    if (s.cat && !segmentCatalogue(s.cat, s.cableType, s.sizeMm2)) {
+      checks.push({ level: 'warn', where, message: `The catalogue cable ${s.cat.model} is not ${key}, so its values are not used. Pick the cable again or change the size.` });
+    } else if (s.cat?.cores != null && s.cat.cores > 1) {
+      checks.push({ level: 'warn', where, message: `${s.cat.model} is a ${s.cat.cores}-core cable; the metres here count single conductors.` });
+    }
     if (r == null) {
       checks.push({ level: 'warn', where, message: `${key}: no standard resistance for this size, so voltage drop is not checked.` });
     } else if (s.voltageV > 0 && s.lengthM > 0) {
@@ -153,7 +198,8 @@ export function calculateAc(segments: AcSegment[], settings: Partial<AcSettings>
       vdPct = round2(dv / s.voltageV * 100);
       if (vdPct > st.maxVdPct) checks.push({ level: 'error', where, message: `Voltage drop ${vdPct} % over ${s.lengthM} m — above ${st.maxVdPct} %. Add a run or go up a size.` });
     }
-    return { id: s.id, label: s.label, cable: key, phaseM, neutralM, peM, peCable, designCurrentA, capacityA, vdPct, lugs: phaseConductors * 2 };
+    return { id: s.id, label: s.label, cable: key, phaseM, neutralM, peM, peCable, designCurrentA, capacityA, vdPct, lugs: phaseConductors * 2,
+      ampacitySource: ampacitySource(s), rSource: r20.source };
   });
 
   for (const size of Object.keys(lugsBySize)) lugsBySize[Number(size)] += st.spareLugs;

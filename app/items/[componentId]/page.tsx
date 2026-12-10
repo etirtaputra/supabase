@@ -24,6 +24,7 @@ import { useFxBenchmarks } from '@/hooks/useFxBenchmarks';
 import { useState, useEffect, useMemo, useCallback } from 'react';
 import { createSupabaseClient } from '@/lib/supabase';
 import { useAuth } from '@/hooks/useAuth';
+import { PvsystImport } from '@/components/ui/PvsystImport';
 import { useT } from '@/hooks/useT';
 import { useRouter, useParams } from 'next/navigation';
 import Link from 'next/link';
@@ -541,7 +542,7 @@ export default function ItemHubPage() {
                 physical={physical} reserved={reserved} live={live} unit={comp.unit} />
             )}
             {tab === 'specs' && (
-              <SpecsTab comp={comp} canEdit={canEditSpecs} onSaved={(specs) => setComp((c) => (c ? { ...c, specifications: specs } : c))} />
+              <SpecsTab comp={comp} canEdit={canEditSpecs} userEmail={user?.email ?? null} onSaved={(specs) => setComp((c) => (c ? { ...c, specifications: specs } : c))} />
             )}
             {tab === 'economics' && canEcon && (
               <EconomicsTab componentId={componentId} comp={comp} movements={movements}
@@ -1131,8 +1132,8 @@ function StockTab({ balances, warehouses, movements, physical, reserved, live, u
 }
 
 // ── Specs tab ────────────────────────────────────────────────────────────────
-function SpecsTab({ comp, canEdit, onSaved }: {
-  comp: Comp; canEdit: boolean; onSaved: (specs: Record<string, unknown>) => void;
+function SpecsTab({ comp, canEdit, userEmail, onSaved }: {
+  comp: Comp; canEdit: boolean; userEmail: string | null; onSaved: (specs: Record<string, unknown>) => void;
 }) {
   const { t } = useT();
   const supabase = createSupabaseClient();
@@ -1178,6 +1179,11 @@ function SpecsTab({ comp, canEdit, onSaved }: {
             ? '✓ Calculator-ready — this item carries every key its category’s sizing engine needs.'
             : <>Not calculator-ready — missing: <span className="font-mono">{readiness.missing.join(', ')}</span></>}
         </div>
+      )}
+
+      {canEdit && !editing && (comp.category === 'pv_module' || comp.category === 'on_grid_inverter') && (
+        <PvsystImport componentId={comp.component_id} category={comp.category} model={comp.supplier_model}
+          specs={specs} userEmail={userEmail} onSaved={onSaved} />
       )}
 
       {canEdit && (

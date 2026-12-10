@@ -20,6 +20,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-10T23:42:00Z",
+    title: "Kalkulator BOM: pilih model, parameter terisi dari spesifikasi",
+    details: [
+      "Pilih modul PV, inverter atau kabel: semua parameter terisi dari spesifikasi item.",
+      "Nilai yang diubah engineer diberi warna kuning, nilai katalog tetap tampil di sampingnya, dengan tombol kembali ke katalog.",
+      "Kabel: ampacity, diameter luar, resistansi 20 °C dan berat dibaca dari katalog. Nilai IEC 60228 hanya dipakai kalau data katalog kosong. Sumber nilai ditampilkan.",
+      "Strings per MPPT bisa berupa daftar, mis. 4/5/5/4/5/5. Huawei SUN2000-330KTL-H1 kini 28 string, dicek per MPPT.",
+      "Item yang belum siap menyebut spesifikasi yang kurang, dengan link ke itemnya.",
+      "Impor file PVsyst .PAN (modul) dan .OND (inverter): cek nilai lama vs baru sebelum simpan. File asli disimpan bersama item. File biner atau terenkripsi ditolak.",
+    ],
+  },
+  {
     at: "2026-12-10T23:41:00Z",
     title: "Kotak Masuk: satu kotak unggah, pembayaran, dan obrolan Tanya MIRA",
     details: [

@@ -9,6 +9,7 @@
  * BOM reads quantities only from this calculation.
  */
 import { pvResistance, PV_SIZES_MM2 } from './cables.ts';
+import { cableAmpacity, type CableCatalogue, type Laying } from './specs.ts';
 
 export interface ModuleSpec {
   model: string;
@@ -39,6 +40,12 @@ export interface InverterSpec {
   mpptMaxV: number | null;
   mppts: number | null;
   stringsPerMppt: number | null;
+  /**
+   * Inputs per MPPT when they differ ("4/5/5/4/5/5" → [4,5,5,4,5,5]). When set,
+   * the string limit is its sum and each MPPT is checked against its own count;
+   * stringsPerMppt then holds the largest. Absent on older calculations.
+   */
+  stringsPerMpptList?: number[] | null;
   /** Max input (short-circuit) current per MPPT, A. */
   maxIscPerMpptA: number | null;
 }
@@ -79,6 +86,16 @@ export interface DcSettings {
   slackPct: number;
   /** Connector pairs per string besides its own end pair (the 2026-10 rooftop workbook used 2). */
   jumpersPerString: number;
+  /**
+   * The catalogue PV cable bought at each size. Its resistance replaces the
+   * IEC 60228 figure in the voltage drop, its rating checks the string current
+   * and its diameter fills the tray. Absent = IEC 60228 and no current check.
+   */
+  pvCables?: Partial<Record<PvSize, CableCatalogue>>;
+  /** Engineer's own value per size, where it differs from the catalogue. */
+  pvCableOverrides?: Partial<Record<PvSize, { r20OhmKm?: number | null; ampacityA?: number | null }>>;
+  /** How the string cable is laid — picks the catalogue rating. Default: on a surface (the lower one). */
+  pvLaying?: Laying;
 }
 
 export const DC_DEFAULTS: DcSettings = { minCellTempC: 18, maxCellTempC: 70, maxVdPct: 4, slackPct: 0, jumpersPerString: 2 };
@@ -120,20 +137,66 @@ export interface DcResult {
 
 const round2 = (n: number) => Math.round(n * 100) / 100;
 
+export type ValueSource = 'catalogue' | 'engineer' | 'iec' | 'missing';
+
+/** A PV cable's resistance at 20 °C and where it came from: the engineer, the catalogue, else IEC 60228. */
+export function pvR20(sizeMm2: number, st?: Partial<DcSettings>): { r: number | null; source: ValueSource } {
+  const z = sizeMm2 as PvSize;
+  const own = st?.pvCableOverrides?.[z]?.r20OhmKm;
+  if (own != null && own > 0) return { r: own, source: 'engineer' };
+  const cat = st?.pvCables?.[z]?.r20OhmKm;
+  if (cat != null && cat > 0) return { r: cat, source: 'catalogue' };
+  const iec = pvResistance(sizeMm2);
+  return { r: iec, source: iec == null ? 'missing' : 'iec' };
+}
+
+/** A PV cable's current rating and where it came from. No standard fallback: missing stays missing. */
+export function pvAmpacity(sizeMm2: number, st?: Partial<DcSettings>): { a: number | null; source: ValueSource } {
+  const z = sizeMm2 as PvSize;
+  const own = st?.pvCableOverrides?.[z]?.ampacityA;
+  if (own != null && own > 0) return { a: own, source: 'engineer' };
+  const cat = cableAmpacity(st?.pvCables?.[z], st?.pvLaying ?? 'surface');
+  return cat != null && cat > 0 ? { a: cat, source: 'catalogue' } : { a: null, source: 'missing' };
+}
+
 /** The voltage drop of one string loop of `loopM` metres, %. */
-export function stringVdPct(m: ModuleSpec, modulesPerString: number, sizeMm2: number, loopM: number): number | null {
-  const r = pvResistance(sizeMm2);
+export function stringVdPct(m: ModuleSpec, modulesPerString: number, sizeMm2: number, loopM: number, st?: Partial<DcSettings>): number | null {
+  const r = pvR20(sizeMm2, st).r;
   if (r == null || !(modulesPerString > 0) || !(m.vmpV > 0)) return null;
   return (m.impA * (r / 1000) * loopM) / (modulesPerString * m.vmpV) * 100;
 }
 
 /** The smallest PV size whose loop stays within the limit; null if even the largest does not. */
-export function autoPvSize(m: ModuleSpec, modulesPerString: number, loopM: number, maxVdPct: number): PvSize | null {
+export function autoPvSize(m: ModuleSpec, modulesPerString: number, loopM: number, maxVdPct: number, st?: Partial<DcSettings>): PvSize | null {
   for (const s of PV_SIZES_MM2) {
-    const vd = stringVdPct(m, modulesPerString, s, loopM);
+    const vd = stringVdPct(m, modulesPerString, s, loopM, st);
     if (vd != null && vd <= maxVdPct) return s as PvSize;
   }
   return null;
+}
+
+/** How many strings one inverter takes: the sum of its per-MPPT inputs, else MPPTs × strings per MPPT. */
+export function inverterStringCap(inv: InverterSpec): number | null {
+  const list = inv.stringsPerMpptList;
+  if (list && list.length) return list.reduce((a, b) => a + b, 0);
+  return inv.mppts && inv.stringsPerMppt ? inv.mppts * inv.stringsPerMppt : null;
+}
+
+/**
+ * Strings spread over the MPPTs as evenly as each input allows: one at a time
+ * to the MPPT with the fewest, never past its own count. What is left over
+ * (more strings than inputs) is returned apart, so the check can say it.
+ */
+export function spreadStrings(strings: number, caps: number[]): { perMppt: number[]; left: number } {
+  const per = caps.map(() => 0);
+  let left = Math.max(0, Math.floor(strings));
+  while (left > 0) {
+    let best = -1;
+    for (let i = 0; i < caps.length; i++) if (per[i] < caps[i] && (best < 0 || per[i] < per[best])) best = i;
+    if (best < 0) break;
+    per[best]++; left--;
+  }
+  return { perMppt: per, left };
 }
 
 export function calculateDc(module: ModuleSpec, groups: InverterGroup[], roofs: RoofRun[], settings: Partial<DcSettings> = {}): DcResult {
@@ -176,12 +239,21 @@ export function calculateDc(module: ModuleSpec, groups: InverterGroup[], roofs: 
     if (inv.mpptMaxV != null && module.vmpV * g.modulesPerString > inv.mpptMaxV) {
       checks.push({ level: 'warn', where, message: `String Vmp ${(module.vmpV * g.modulesPerString).toFixed(0)} V is above the ${inv.mpptMaxV} V MPPT maximum.` });
     }
-    if (inv.mppts && inv.stringsPerMppt) {
-      const cap = inv.mppts * inv.stringsPerMppt;
-      if (g.stringsEach > cap) checks.push({ level: 'error', where, message: `${g.stringsEach} strings per inverter, but ${inv.model} takes ${cap} (${inv.mppts} MPPT × ${inv.stringsPerMppt}).` });
-      const perMppt = Math.ceil(g.stringsEach / inv.mppts);
-      if (inv.maxIscPerMpptA != null && perMppt * module.iscA > inv.maxIscPerMpptA) {
-        checks.push({ level: 'error', where, message: `${perMppt} strings on one MPPT carry ${(perMppt * module.iscA).toFixed(1)} A — above the ${inv.maxIscPerMpptA} A MPPT limit.` });
+    const list = inv.stringsPerMpptList && inv.stringsPerMpptList.length ? inv.stringsPerMpptList : null;
+    if (list && inv.mppts && list.length !== inv.mppts) {
+      checks.push({ level: 'warn', where, message: `${inv.model || 'The inverter'} lists strings for ${list.length} MPPTs (${list.join('/')}) but has ${inv.mppts} MPPTs. The list is used.` });
+    }
+    const caps = list ?? (inv.mppts && inv.stringsPerMppt ? Array.from({ length: inv.mppts }, () => inv.stringsPerMppt as number) : null);
+    if (caps) {
+      const cap = caps.reduce((a, b) => a + b, 0);
+      const how = list ? `${list.join('/')} per MPPT` : `${inv.mppts} MPPT × ${inv.stringsPerMppt}`;
+      if (g.stringsEach > cap) checks.push({ level: 'error', where, message: `${g.stringsEach} strings per inverter, but ${inv.model} takes ${cap} (${how}).` });
+      const { perMppt } = spreadStrings(g.stringsEach, caps);
+      const most = Math.max(0, ...perMppt);
+      if (inv.maxIscPerMpptA != null && most * module.iscA > inv.maxIscPerMpptA) {
+        checks.push({ level: 'error', where, message: `${most} strings on one MPPT carry ${(most * module.iscA).toFixed(1)} A — above the ${inv.maxIscPerMpptA} A MPPT limit.` });
+      } else if (list && g.stringsEach <= cap && g.stringsEach > 0) {
+        checks.push({ level: 'ok', where, message: `${g.stringsEach} strings fit ${how}: ${perMppt.join('/')}.` });
       }
     }
   }
@@ -204,8 +276,8 @@ export function calculateDc(module: ModuleSpec, groups: InverterGroup[], roofs: 
     // Voltage drop — the electrical path: out to the first module, back from
     // the last one (2·distance + run), not the purchasing allowance.
     const loopM = 2 * d + run;
-    const size = r.size === 'auto' ? autoPvSize(module, mps, loopM, st.maxVdPct) : r.size;
-    const vdPct = size ? stringVdPct(module, mps, size, loopM) : null;
+    const size = r.size === 'auto' ? autoPvSize(module, mps, loopM, st.maxVdPct, st) : r.size;
+    const vdPct = size ? stringVdPct(module, mps, size, loopM, st) : null;
     const cableM = round2(n * buyM * (1 + st.slackPct / 100));
     const connectorPairs = n * (1 + st.jumpersPerString);
     roofStrings += n;
@@ -218,12 +290,22 @@ export function calculateDc(module: ModuleSpec, groups: InverterGroup[], roofs: 
     if (!size) checks.push({ level: 'error', where, message: `A ${loopM.toFixed(0)} m string loop exceeds ${st.maxVdPct} % drop even on 16 mm². Move the inverter closer or split the run.` });
     else if (vdPct != null && vdPct > st.maxVdPct) {
       // Say the fix: the size that passes, and the longest loop this size allows.
-      const ok = autoPvSize(module, mps, loopM, st.maxVdPct);
-      const perM = stringVdPct(module, mps, size, 1);
+      const ok = autoPvSize(module, mps, loopM, st.maxVdPct, st);
+      const perM = stringVdPct(module, mps, size, 1, st);
       const maxLoop = perM ? Math.floor(st.maxVdPct / perM) : null;
-      const fix = [ok ? `${ok} mm² drops ${(stringVdPct(module, mps, ok, loopM) as number).toFixed(2)} %` : null,
+      const fix = [ok ? `${ok} mm² drops ${(stringVdPct(module, mps, ok, loopM, st) as number).toFixed(2)} %` : null,
         maxLoop != null ? `${size} mm² passes up to a ${maxLoop} m loop` : null].filter(Boolean).join('; ');
       checks.push({ level: 'error', where, message: `${size} mm² over a ${loopM.toFixed(0)} m loop drops ${vdPct.toFixed(2)} % — above ${st.maxVdPct} %. Use a larger size${fix ? ` (${fix})` : ''}.` });
+    }
+    if (size && n > 0 && module.iscA > 0) {
+      // A string cable carries the string's short-circuit current; IEC 62548 sizes it at 1.25 × Isc.
+      const amp = pvAmpacity(size, st);
+      const need = round2(1.25 * module.iscA);
+      if (amp.a != null) {
+        if (amp.a < need) checks.push({ level: 'error', where, message: `${size} mm² is rated ${amp.a} A (${amp.source === 'engineer' ? 'engineer' : 'catalogue'}, ${st.pvLaying === 'air' ? 'free air' : 'on a surface'}) — below the ${need} A a string needs (1.25 × Isc ${module.iscA} A).` });
+      } else if (st.pvCables?.[size as PvSize]) {
+        checks.push({ level: 'warn', where, message: `${st.pvCables[size as PvSize]!.model} has no current rating in the catalogue, so the string current is not checked.` });
+      }
     }
     return { id: r.id, label: r.label, size, modules: n * mps, cableM, vdPct: vdPct == null ? null : round2(vdPct), connectorPairs };
   });
