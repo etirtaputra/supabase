@@ -29,3 +29,23 @@ export async function sendToInbox(original: File): Promise<{ item: InboxRow; dup
   if (!res.ok || !j.item) throw new InboxUploadError(j.error || `HTTP ${res.status}`);
   return { item: j.item as InboxRow, duplicate: !!j.duplicate };
 }
+
+/**
+ * Send a quote or PO to MIRA (owner, 2026-12-10: Document Import → Inbox):
+ * a file, or pasted text. The server takes the text out, asks MIRA, checks her
+ * answer and keeps the draft for review — nothing is saved into deals yet.
+ * Owner and buy_admin only (the route refuses anyone else).
+ */
+export async function sendToMira(input: { file?: File | null; text?: string | null }, docType: 'quote' | 'po'): Promise<{ item: InboxRow & { reader?: string }; duplicate: boolean; warning?: string }> {
+  const supabase = createSupabaseClient();
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session?.access_token) throw new InboxUploadError('Your session has expired — sign in again.');
+  const body = new FormData();
+  body.append('doc_type', docType);
+  if (input.file) body.append('file', input.file);
+  else body.append('text', input.text ?? '');
+  const res = await fetch('/api/inbox/import', { method: 'POST', headers: { Authorization: `Bearer ${session.access_token}` }, body });
+  const j = await res.json().catch(() => ({}));
+  if (!res.ok || !j.item) throw new InboxUploadError(j.error || `HTTP ${res.status}`);
+  return { item: j.item, duplicate: !!j.duplicate, warning: j.warning };
+}

@@ -5,9 +5,21 @@ const nextConfig: NextConfig = {
   // Both packages load native files at run time, so they stay out of the
   // bundle, and the compressed browser in @sparticuz/chromium/bin is shipped
   // with the one route that uses it.
-  serverExternalPackages: ['@sparticuz/chromium', 'puppeteer-core'],
+  // Document import (MIRA): unpdf renders scanned pages with @napi-rs/canvas
+  // (a native binary) and tesseract.js runs OCR in a worker thread that loads
+  // its WebAssembly from tesseract.js-core by path. All three stay out of the
+  // bundle; the worker script and the LSTM cores ship with the Inbox routes.
+  // OCR language data (English + Indonesian) ships with the app, so OCR
+  // never waits on a CDN.
+  serverExternalPackages: ['@sparticuz/chromium', 'puppeteer-core', 'tesseract.js', 'unpdf', '@napi-rs/canvas'],
   outputFileTracingIncludes: {
     '/api/proposals/**/*': ['./node_modules/@sparticuz/chromium/bin/**'],
+    '/api/inbox/**/*': [
+      './node_modules/tesseract.js/src/**',
+      './node_modules/tesseract.js-core/tesseract-core*lstm.wasm.js',
+      './node_modules/@tesseract.js-data/eng/4.0.0_best_int/**',
+      './node_modules/@tesseract.js-data/ind/4.0.0_best_int/**',
+    ],
   },
   async redirects() {
     // Route renames — keeps old bookmarks, previously-sent login-link emails

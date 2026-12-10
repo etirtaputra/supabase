@@ -20,6 +20,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-10T22:48:00Z",
+    title: "Kotak Masuk: kirim penawaran atau PO ke MIRA, periksa drafnya, lalu simpan",
+    details: [
+      "Baru di Kotak Masuk: Kirim ke MIRA. Pilih Penawaran atau PO, lalu unggah PDF, foto, Excel atau CSV, atau tempel teksnya.",
+      "MIRA hanya membaca. Drafnya terbuka di samping file asli: pemasok, perusahaan dan item dicocokkan ke data ICAPROC, kolom yang ragu atau belum cocok diberi tanda.",
+      "Total baris, subtotal dan total dicek. Selisih diberi tanda kuning; kolom merah harus diperbaiki sebelum Simpan.",
+      "Tidak ada yang tersimpan sampai Anda menekan Simpan. Penawaran disimpan Open; PO disimpan Draft di bawah penawaran Accepted.",
+      "Hanya owner dan buy_admin. Setiap impor dicatat: siapa, kapan, file, jawaban MIRA dan apa yang diubah sebelum Simpan.",
+    ],
+  },
+  {
     at: "2026-12-10T00:02:00Z",
     title: "Kalkulator BOM: contoh Hon Chuan R2 sesuai yang dikirim, saran perbaikan di setiap error",
     details: [

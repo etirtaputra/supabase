@@ -14,7 +14,7 @@ import { SHIPMENTS_TABLE } from './shipments.ts';
 export const INBOX_TABLE = '43.0_inbox_items';
 export const INBOX_BUCKET = 'inbox';
 
-async function lookups(db: SupabaseClient): Promise<InboxLookups> {
+export async function lookups(db: SupabaseClient): Promise<InboxLookups> {
   const all = <T>(table: string, cols: string) => fetchAllRows<T>((f, t) =>
     db.from(table).select(cols).range(f, t) as unknown as PromiseLike<PageResult<T>>).then((r) => r.rows);
   const [suppliers, companies, components, quotes, pos, inbox, shipments] = await Promise.all([

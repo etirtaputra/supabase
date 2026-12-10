@@ -11,6 +11,10 @@
  * add up, the same PI already entered). "Create deal" opens New Deal
  * pre-filled from it (/purchasing?inbox=…); saving there marks it Done and
  * links the deal. Statuses: lifecycle `inbox_item` (lib/lifecycles.ts).
+ *
+ * Send to MIRA (owner, 2026-12-10, Document Import): the owner and buy admins
+ * can also send a quote or PO (file or pasted text) to MIRA through her API.
+ * Her draft is reviewed next to the file at /inbox/<id> and saved from there.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -30,6 +34,8 @@ import { dealsFrom, findDuplicates, dupMessage, inboxDupView, DUP_TEXTS, DEAL_QU
 import { clearAfter } from '@/lib/inboxFiling';
 import { sendToInbox } from '@/lib/inboxClient';
 import { fetchAllRows, type PageResult } from '@/lib/fetchAllRows';
+import { canImport } from '@/lib/importAccess';
+import MiraImportPanel from '@/components/inbox/MiraImportPanel';
 
 const STATUS = badgeMap('inbox_item');
 const OPEN = new Set(groupList('inbox_item', 'open'));
@@ -40,6 +46,8 @@ interface InboxItem {
   extracted: ReadDocument | null; proposal: InboxProposal | null; error: string | null;
   quote_id: string | null; po_id: string | null; done_at: string | null; dismissed_reason: string | null;
   dismissed_at: string | null; filed_at: string | null; drive_url: string | null; file_cleared_at: string | null;
+  /** claude (the Inbox reader) or mira (Send to MIRA). */
+  reader?: string | null; doc_type_requested?: string | null;
 }
 const DUP_SET = new Set(DUP_TEXTS);
 
@@ -81,6 +89,8 @@ export default function InboxPage() {
     setDeals(dealsFrom(quotes, pos));
   }, [supabase]);
   useEffect(() => { if (user) void load(); }, [user, load]);
+
+  const mayImport = canImport(profile?.role);
 
   const token = async () => (await supabase.auth.getSession()).data.session?.access_token ?? '';
 
@@ -166,6 +176,8 @@ export default function InboxPage() {
             onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
         </section>
 
+        {mayImport && <MiraImportPanel onDone={load} />}
+
         {uploads.map((u) => (
           <div key={u.key} className={`flex items-center gap-3 rounded-xl border px-4 py-3 ${u.state === 'error' ? 'border-red-500/30 bg-red-500/10' : 'border-slate-700 bg-slate-800/40'}`}>
             {u.state === 'reading' && <span className="w-4 h-4 border-2 border-sky-400/30 border-t-sky-400 rounded-full animate-spin flex-shrink-0" />}
@@ -208,6 +220,7 @@ export default function InboxPage() {
                 .filter((n) => !DUP_SET.has(n.text));
               const warn = [...hits.map(dupMessage), ...notes];
               const clearsOn = clearAfter(it);
+              const byMira = it.reader === 'mira';
               return (
                 <article key={it.item_id} className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 space-y-2.5">
                   {/* Line 1: what it is, and its state */}
@@ -215,7 +228,7 @@ export default function InboxPage() {
                     {st && <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${st.cls}`}>{t(st.label)}</span>}
                     <span className="font-semibold text-slate-100">{d?.summary || it.file_name}</span>
                     <span className="text-[11px] text-slate-500 ml-auto">
-                      {fmtDayTime(it.received_at)}{it.received_by_email ? ` · ${it.received_by_email.split('@')[0]}` : ''}{it.source === 'agent' ? ' · MIRA' : ''}
+                      {fmtDayTime(it.received_at)}{it.received_by_email ? ` · ${it.received_by_email.split('@')[0]}` : ''}{it.source === 'agent' || byMira ? ' · MIRA' : ''}
                     </span>
                   </div>
 
@@ -298,7 +311,12 @@ export default function InboxPage() {
 
                   {/* What to do next — one tap each */}
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    {it.status === 'proposed' && p?.action === 'create_deal' && (
+                    {byMira && (it.status === 'proposed' || it.status === 'failed') && mayImport && (
+                      <Link href={`/inbox/${it.item_id}`} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>
+                        {it.status === 'failed' ? t('See MIRA’s answer') : it.doc_type_requested === 'po' ? t('Review the PO draft') : t('Review the quote draft')} →
+                      </Link>
+                    )}
+                    {!byMira && it.status === 'proposed' && p?.action === 'create_deal' && (
                       <Link href={`/purchasing?tab=quoting&inbox=${it.item_id}`} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>
                         {dealHit ? t('Create deal anyway') : p.withPo ? t('Create deal (quote + PO)') : t('Create deal (quote)')} →
                       </Link>

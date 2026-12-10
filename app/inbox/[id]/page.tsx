@@ -1,0 +1,392 @@
+'use client';
+/**
+ * Review a MIRA draft next to its source file (owner, 2026-12-10: Document
+ * Import → Inbox). Left: the document (PDF, picture, or the text sent to
+ * MIRA). Right: her draft, every field editable, supplier and items matched to
+ * ICAPROC, unmatched or unsure fields marked, line totals and the grand total
+ * checked. Nothing is saved until Save: then the quote (Open) or PO (Draft) is
+ * created and linked to this Inbox row (app/api/inbox/[id]/save).
+ * Owner and buy admins only — never sales.
+ */
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import { useParams, useRouter } from 'next/navigation';
+import { useAuth } from '@/hooks/useAuth';
+import { useT } from '@/hooks/useT';
+import { usePageTitle } from '@/hooks/usePageTitle';
+import { ROLE_PERMISSIONS } from '@/constants/roles';
+import { canOpenPath } from '@/constants/navigation';
+import { createSupabaseClient } from '@/lib/supabase';
+import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON, BAR_BTN_ON_SKY, BAR_BOX, BAR_INPUT, BAR_SELECT, ROW_BTN } from '@/constants/controls';
+import BrandMenu from '@/components/ui/BrandMenu';
+import { fetchAllRows, fetchAllComponents, type PageResult } from '@/lib/fetchAllRows';
+import { canImport } from '@/lib/importAccess';
+import { reviewFlags, blocking, checkTotals, computedLineTotal, STORED_CURRENCIES, type ImportDraft, type DraftLine, type ImportFlag } from '@/lib/importChecks';
+import type { ImportDoc } from '@/lib/importSchema';
+import type { InboxProposal } from '@/lib/inboxMatch';
+import { dupMessage } from '@/lib/inboxDuplicates';
+
+interface Row {
+  item_id: string; file_path: string; file_name: string; mime_type: string; status: string; error: string | null;
+  reader: string | null; doc_type_requested: string | null; text_method: string | null; source_text: string | null;
+  extracted: ({ draft?: ImportDraft; mira?: ImportDoc; mira_raw?: string[]; mira_errors?: string[] } & Record<string, unknown>) | null;
+  proposal: InboxProposal | null; quote_id: string | null; po_id: string | null; file_cleared_at: string | null;
+}
+interface Comp { component_id: string; supplier_model: string | null; internal_description: string | null; brand: string | null }
+
+const CELL = `h-8 px-2 ${BAR_BOX} text-white text-base sm:text-[12.5px] w-full`;
+const mark = (lvl?: 'block' | 'warn') => (lvl === 'block' ? ' !border-red-500/70' : lvl === 'warn' ? ' !border-amber-500/70' : '');
+const fmt = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('id-ID', { maximumFractionDigits: 2 }));
+const METHOD: Record<string, string> = { pdf_text: 'Text from the PDF', ocr: 'Text by OCR (scan or photo)', excel: 'Rows from the Excel file', csv: 'Rows from the CSV file', paste: 'Pasted text' };
+
+/** A number field that keeps what is being typed ("12.") and hands up a number or null. */
+function NumInput({ value, onChange, className, label }: { value: number | null; onChange: (n: number | null) => void; className: string; label: string }) {
+  const [txt, setTxt] = useState(value == null ? '' : String(value));
+  const [seen, setSeen] = useState(value);
+  // A new value from above (Read again, a fix elsewhere) replaces the text;
+  // the value this field itself handed up does not.
+  if (seen !== value) {
+    setSeen(value);
+    if ((txt === '' ? null : Number(txt)) !== value) setTxt(value == null ? '' : String(value));
+  }
+  return (
+    <input inputMode="decimal" aria-label={label} value={txt} className={`${className} tabular-nums text-right`}
+      onChange={(e) => {
+        const v = e.target.value.replace(/\s/g, '');
+        if (!/^-?\d*\.?\d*$/.test(v)) return;
+        setTxt(v);
+        onChange(v === '' || v === '-' || v === '.' ? null : Number(v));
+      }} />
+  );
+}
+
+function ItemPicker({ comps, value, onPick, flag }: { comps: Comp[]; value: string | null; onPick: (id: string | null) => void; flag?: 'block' | 'warn' }) {
+  const { t } = useT();
+  const [q, setQ] = useState('');
+  const [open, setOpen] = useState(false);
+  const current = value ? comps.find((c) => String(c.component_id) === value) : null;
+  const hits = useMemo(() => {
+    const words = q.toLowerCase().split(/\s+/).filter(Boolean);
+    if (!words.length) return [];
+    return comps.filter((c) => { const h = `${c.supplier_model ?? ''} ${c.internal_description ?? ''} ${c.brand ?? ''}`.toLowerCase(); return words.every((w) => h.includes(w)); }).slice(0, 8);
+  }, [q, comps]);
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className={`${ROW_BTN} px-2 w-full justify-start ${BAR_BTN_OFF}${mark(flag)} ${current ? '!text-emerald-300' : '!text-amber-300'}`}>
+        <span className="truncate">{current ? `✓ ${current.supplier_model || current.internal_description}` : value ? `✓ ${t('Archived item')}` : t('Pick item')}</span>
+      </button>
+    );
+  }
+  return (
+    <div className="relative">
+      <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search the catalogue')} className={CELL}
+        onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); }} />
+      <div className="absolute z-20 mt-1 w-72 max-w-[80vw] rounded-lg border border-slate-700 bg-slate-900 shadow-xl">
+        {hits.map((c) => (
+          <button key={c.component_id} type="button" onClick={() => { onPick(String(c.component_id)); setOpen(false); setQ(''); }}
+            className="block w-full text-left px-3 py-1.5 text-[12px] hover:bg-slate-800">
+            <span className="text-slate-100">{c.supplier_model || '—'}</span> <span className="text-slate-400">{c.internal_description}</span>
+          </button>
+        ))}
+        {q && !hits.length && <p className="px-3 py-1.5 text-[12px] text-slate-500">{t('No catalogue item found.')}</p>}
+        <div className="flex border-t border-slate-800">
+          {value && <button type="button" onClick={() => { onPick(null); setOpen(false); }} className="px-3 py-1.5 text-[12px] text-slate-400 hover:text-white">{t('Clear')}</button>}
+          <button type="button" onClick={() => setOpen(false)} className="ml-auto px-3 py-1.5 text-[12px] text-slate-400 hover:text-white">{t('Close')}</button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+export default function InboxReviewPage() {
+  const { t, tf } = useT();
+  const router = useRouter();
+  const { id } = useParams<{ id: string }>();
+  const supabase = createSupabaseClient();
+  const { user, profile, loading: authLoading } = useAuth();
+
+  useEffect(() => { if (!authLoading && !user) router.replace(`/login?next=/inbox/${id}`); }, [authLoading, user, router, id]);
+  // The Inbox's own gate (buy side), and the import gate on top: owner and buy_admin only.
+  useEffect(() => {
+    if (profile && (!canOpenPath(ROLE_PERMISSIONS[profile.role], '/inbox') || !canImport(profile.role))) router.replace('/unauthorized');
+  }, [profile, router]);
+
+  const [row, setRow] = useState<Row | null | undefined>(undefined);
+  const [suppliers, setSuppliers] = useState<{ supplier_id: string; supplier_name: string | null }[]>([]);
+  const [companies, setCompanies] = useState<{ company_id: string; legal_name: string | null }[]>([]);
+  const [comps, setComps] = useState<Comp[]>([]);
+  const [fx, setFx] = useState<Record<string, number>>({});
+  const [draft, setDraft] = useState<ImportDraft | null>(null);
+  const [fileUrl, setFileUrl] = useState<string | null>(null);
+  const [showText, setShowText] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [msg, setMsg] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);
+  usePageTitle(row?.file_name ?? null, [row?.file_name]);
+
+  const load = useCallback(async () => {
+    const all = <T,>(table: string, cols: string) => fetchAllRows<T>((f, to) =>
+      supabase.from(table).select(cols).range(f, to) as unknown as PromiseLike<PageResult<T>>).then((r) => r.rows);
+    const [{ data }, sup, com, cs, rates] = await Promise.all([
+      supabase.from('43.0_inbox_items').select('*').eq('item_id', id).maybeSingle(),
+      all<{ supplier_id: string; supplier_name: string | null }>('2.0_suppliers', 'supplier_id, supplier_name'),
+      all<{ company_id: string; legal_name: string | null }>('1.0_companies', 'company_id, legal_name'),
+      // Only live items are offered for a new quote or PO.
+      fetchAllComponents<Comp>(supabase, 'component_id, supplier_model, internal_description, brand', { activeOnly: true }),
+      supabase.from('9.1_fx_benchmark_rates').select('currency, rate, set_at').order('set_at', { ascending: false }),
+    ]);
+    const r = (data ?? null) as Row | null;
+    setRow(r);
+    setSuppliers([...sup].sort((a, b) => String(a.supplier_name).localeCompare(String(b.supplier_name))));
+    setCompanies(com);
+    setComps(cs);
+    const latest: Record<string, number> = {};
+    for (const x of (rates.data ?? []) as { currency: string; rate: number }[]) if (!(x.currency in latest)) latest[x.currency] = Number(x.rate);
+    setFx(latest);
+    const d0 = r?.extracted?.draft;
+    if (d0) setDraft({ ...d0, exchange_rate: d0.exchange_rate ?? (d0.currency && d0.currency !== 'IDR' ? latest[d0.currency] ?? null : null) });
+    if (r && !r.file_cleared_at && r.file_path) {
+      const { data: s } = await supabase.storage.from('inbox').createSignedUrl(r.file_path, 3600);
+      setFileUrl(s?.signedUrl ?? null);
+    }
+  }, [supabase, id]);
+  useEffect(() => { if (user && profile && canImport(profile.role)) void load(); }, [user, profile, load]);
+
+  const uncertain = useMemo(() => row?.extracted?.mira?.uncertain_fields ?? [], [row]);
+  const flags = useMemo(() => (draft ? reviewFlags(draft, uncertain) : []), [draft, uncertain]);
+  const blocks = blocking(flags);
+  const levelOf = (field: string): 'block' | 'warn' | undefined => {
+    const f = flags.filter((x) => x.field === field);
+    return f.some((x) => x.level === 'block') ? 'block' : f.length ? 'warn' : undefined;
+  };
+  const checks = useMemo(() => (draft ? checkTotals(draft) : []), [draft]);
+  const say = (f: ImportFlag) => (f.vars ? tf(f.text, f.vars) : t(f.text));
+
+  const set = <K extends keyof ImportDraft>(k: K, v: ImportDraft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
+  const setLine = (i: number, patch: Partial<DraftLine>) => setDraft((d) => (d ? { ...d, items: d.items.map((l, j) => (j === i ? { ...l, ...patch } : l)) } : d));
+  const addLine = () => setDraft((d) => (d ? { ...d, items: [...d.items, { description: '', part_number: '', brand: '', qty: null, unit: '', unit_price: null, discount: null, line_total: null, component_id: null }] } : d));
+  const dropLine = (i: number) => setDraft((d) => (d ? { ...d, items: d.items.filter((_, j) => j !== i) } : d));
+
+  const token = async () => (await supabase.auth.getSession()).data.session?.access_token ?? '';
+
+  async function save() {
+    if (!draft || blocks.length) return;
+    setSaving(true); setMsg(null);
+    try {
+      const res = await fetch(`/api/inbox/${id}/save`, { method: 'POST', headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ draft }) });
+      const j = await res.json().catch(() => ({}));
+      if (!res.ok) { setMsg({ kind: 'error', text: j.error || `HTTP ${res.status}` }); return; }
+      setMsg({ kind: 'ok', text: j.warning || (draft.doc_type === 'po' ? t('Saved: the PO is a Draft, under an Accepted quote.') : t('Saved: the quote is Open.')) });
+      await load();
+    } finally { setSaving(false); }
+  }
+
+  async function readAgain() {
+    setReading(true); setMsg(null);
+    try {
+      const res = await fetch(`/api/inbox/${id}/read`, { method: 'POST', headers: { Authorization: `Bearer ${await token()}` } });
+      if (!res.ok) { const j = await res.json().catch(() => ({})); setMsg({ kind: 'error', text: j.error || `HTTP ${res.status}` }); }
+      await load();
+    } finally { setReading(false); }
+  }
+
+  const isPdf = row?.mime_type === 'application/pdf';
+  const isImage = !!row?.mime_type?.startsWith('image/');
+  const raw = row?.extracted?.mira_raw ?? [];
+  const dupNotes = (row?.proposal?.duplicates ?? []).map(dupMessage);
+
+  return (
+    <div className="min-h-screen bg-chrome text-slate-200 font-sans text-sm">
+      <div className="border-b border-slate-800/60 bg-chrome/80 backdrop-blur-md sticky top-0 z-30">
+        <div className="max-w-[1760px] mx-auto px-3 sm:px-4 md:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2.5">
+          <BrandMenu wordmarkClass="text-xl md:text-2xl font-extrabold" subtitle={t('Check MIRA’s draft, then save')} />
+          <Link href="/inbox" className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('← Back to the Inbox')}</Link>
+        </div>
+      </div>
+
+      <main className="max-w-[1760px] mx-auto px-3 sm:px-4 md:px-6 py-4 grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        {row === undefined ? <p className="text-slate-500">{t('Loading…')}</p> : row === null || row.reader !== 'mira' ? (
+          <p className="text-slate-400">{t('This document is not a MIRA import, or your role cannot see it.')}</p>
+        ) : (
+          <>
+            {/* The source */}
+            <section className="rounded-2xl border border-slate-800 bg-slate-900/40 p-3 space-y-2 lg:sticky lg:top-20 lg:self-start">
+              <div className="flex flex-wrap items-center gap-2">
+                <span className="font-semibold text-slate-100 truncate">{row.file_name}</span>
+                {row.text_method && <span className="text-[11px] text-slate-500">{t(METHOD[row.text_method] ?? row.text_method)}</span>}
+                <div className="ml-auto flex gap-1.5">
+                  {(isPdf || isImage) && row.source_text && (
+                    <button type="button" onClick={() => setShowText((s) => !s)} className={`${ROW_BTN} px-2 ${showText ? BAR_BTN_ON_SKY : BAR_BTN_OFF}`}>{t('Text sent to MIRA')}</button>
+                  )}
+                  {fileUrl && <a href={fileUrl} target="_blank" rel="noopener" className={`${ROW_BTN} px-2 ${BAR_BTN_OFF}`}>{t('Open file')} ↗</a>}
+                </div>
+              </div>
+              {!showText && isPdf && fileUrl ? <iframe src={fileUrl} title={row.file_name} className="w-full h-[75vh] rounded-lg bg-white" />
+                : !showText && isImage && fileUrl ? <img src={fileUrl} alt={row.file_name} className="w-full rounded-lg" /> // eslint-disable-line @next/next/no-img-element
+                  : <pre className="max-h-[75vh] overflow-auto whitespace-pre-wrap text-[12px] text-slate-300 bg-slate-950/60 rounded-lg p-3 font-mono">{row.source_text || t('No text yet.')}</pre>}
+            </section>
+
+            {/* The draft */}
+            <section className="space-y-3">
+              {row.status === 'failed' && (
+                <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 space-y-2">
+                  <p className="text-red-200 font-semibold">{row.error || t('MIRA could not read this document.')}</p>
+                  {!!row.extracted?.mira_errors?.length && (
+                    <ul className="text-[12px] text-red-200/80 list-disc pl-5">{row.extracted.mira_errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+                  )}
+                  <button type="button" disabled={reading} onClick={() => void readAgain()} className={`${BAR_BTN} px-4 ${BAR_BTN_ON} disabled:opacity-50`}>{reading ? t('Reading…') : t('Read again')}</button>
+                </div>
+              )}
+              {row.status === 'done' && (
+                <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex flex-wrap items-center gap-3">
+                  <span className="text-emerald-200 font-semibold">{t('Saved. This document is Done in the Inbox, linked to the deal.')}</span>
+                  {draft?.doc_number && <Link href={`/purchasing?tab=lookup&q=${encodeURIComponent(draft.doc_number)}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Open the deal')}</Link>}
+                </div>
+              )}
+              {msg && <p className={`text-[13px] ${msg.kind === 'error' ? 'text-red-300' : 'text-emerald-300'}`}>{msg.text}</p>}
+
+              {draft && row.status === 'proposed' && (
+                <>
+                  {/* Header */}
+                  <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                    <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap gap-2" role="group" aria-label={t('Document type')}>
+                      <button type="button" aria-pressed={draft.doc_type === 'quote'} onClick={() => set('doc_type', 'quote')} className={`${BAR_BTN} px-3 ${draft.doc_type === 'quote' ? BAR_BTN_ON_SKY : BAR_BTN_OFF}`}>{t('Quote')}</button>
+                      <button type="button" aria-pressed={draft.doc_type === 'po'} onClick={() => set('doc_type', 'po')} className={`${BAR_BTN} px-3 ${draft.doc_type === 'po' ? BAR_BTN_ON_SKY : BAR_BTN_OFF}`}>{t('PO')}</button>
+                      <span className="text-[12px] text-slate-500 self-center">{draft.doc_type === 'po' ? t('Saves a PO as Draft, under an Accepted quote.') : t('Saves a quote as Open.')}</span>
+                    </div>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-slate-500">{t('Supplier')}</span>
+                      <select value={draft.supplier_id ?? ''} onChange={(e) => set('supplier_id', e.target.value || null)} className={`${BAR_SELECT} w-full${mark(levelOf('supplier_id'))}`}>
+                        <option value="">{draft.supplier_name ? tf('Not matched: {name}', { name: draft.supplier_name }) : t('Pick a supplier')}</option>
+                        {suppliers.map((s) => <option key={s.supplier_id} value={s.supplier_id}>{s.supplier_name}</option>)}
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-slate-500">{t('Our company')}</span>
+                      <select value={draft.company_id ?? ''} onChange={(e) => set('company_id', e.target.value || null)} className={`${BAR_SELECT} w-full${mark(levelOf('company_id'))}`}>
+                        <option value="">{t('Pick a company')}</option>
+                        {companies.map((c) => <option key={c.company_id} value={c.company_id}>{c.legal_name}</option>)}
+                      </select>
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-slate-500">{draft.doc_type === 'po' ? t('PO number') : t('Quote / PI number')}</span>
+                      <input value={draft.doc_number} onChange={(e) => set('doc_number', e.target.value)} className={`${BAR_INPUT} w-full font-mono${mark(levelOf('doc_number'))}`} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-slate-500">{t('Date')}</span>
+                      <input type="date" value={draft.doc_date} onChange={(e) => set('doc_date', e.target.value)} className={`${BAR_INPUT} w-full${mark(levelOf('doc_date'))}`} />
+                    </label>
+                    <label className="space-y-1">
+                      <span className="text-[11px] text-slate-500">{t('Currency')}</span>
+                      <select value={draft.currency} onChange={(e) => { const c = e.target.value; setDraft((d) => (d ? { ...d, currency: c, exchange_rate: c === 'IDR' ? null : d.exchange_rate ?? fx[c] ?? null } : d)); }}
+                        className={`${BAR_SELECT} w-full${mark(levelOf('currency'))}`}>
+                        {!(STORED_CURRENCIES as readonly string[]).includes(draft.currency) && <option value={draft.currency}>{draft.currency || '—'}</option>}
+                        {STORED_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
+                      </select>
+                    </label>
+                    {draft.doc_type === 'po' && draft.currency && draft.currency !== 'IDR' && (
+                      <label className="space-y-1">
+                        <span className="text-[11px] text-slate-500">{tf('Exchange rate, IDR per {currency}', { currency: draft.currency })}</span>
+                        <NumInput label={t('Exchange rate')} value={draft.exchange_rate} onChange={(n) => set('exchange_rate', n)} className={`${BAR_INPUT} w-full${mark(levelOf('exchange_rate'))}`} />
+                      </label>
+                    )}
+                  </div>
+
+                  {/* Lines */}
+                  <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-3 overflow-x-auto">
+                    <table className="w-full min-w-[900px] text-[12px]">
+                      <thead className="text-slate-500 text-left">
+                        <tr>
+                          <th className="p-1 w-6">#</th><th className="p-1">{t('Description')}</th><th className="p-1 w-32">{t('Part number')}</th>
+                          <th className="p-1 w-44">{t('Catalogue item')}</th><th className="p-1 w-16">{t('Qty')}</th><th className="p-1 w-14">{t('Unit')}</th>
+                          <th className="p-1 w-24">{t('Unit price')}</th><th className="p-1 w-20">{t('Discount')}</th><th className="p-1 w-28">{t('Line total')}</th><th className="p-1 w-6" />
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {draft.items.map((l, i) => {
+                          const p = `items[${i}]`;
+                          const calc = computedLineTotal(l);
+                          return (
+                            <tr key={i} className="align-top">
+                              <td className="p-1 pt-2 text-slate-500">{i + 1}</td>
+                              <td className="p-1"><input aria-label={t('Description')} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} className={`${CELL}${mark(levelOf(`${p}.description`))}`} /></td>
+                              <td className="p-1"><input aria-label={t('Part number')} value={l.part_number} onChange={(e) => setLine(i, { part_number: e.target.value })} className={`${CELL} font-mono${mark(levelOf(`${p}.part_number`))}`} /></td>
+                              <td className="p-1"><ItemPicker comps={comps} value={l.component_id} onPick={(cid) => setLine(i, { component_id: cid })} flag={levelOf(`${p}.component_id`)} /></td>
+                              <td className="p-1"><NumInput label={t('Qty')} value={l.qty} onChange={(n) => setLine(i, { qty: n })} className={`${CELL}${mark(levelOf(`${p}.qty`))}`} /></td>
+                              <td className="p-1"><input aria-label={t('Unit')} value={l.unit} onChange={(e) => setLine(i, { unit: e.target.value })} className={CELL} /></td>
+                              <td className="p-1"><NumInput label={t('Unit price')} value={l.unit_price} onChange={(n) => setLine(i, { unit_price: n })} className={`${CELL}${mark(levelOf(`${p}.unit_price`))}`} /></td>
+                              <td className="p-1"><NumInput label={t('Discount')} value={l.discount} onChange={(n) => setLine(i, { discount: n })} className={`${CELL}${mark(levelOf(`${p}.discount`))}`} /></td>
+                              <td className="p-1">
+                                <NumInput label={t('Line total')} value={l.line_total} onChange={(n) => setLine(i, { line_total: n })} className={`${CELL}${mark(levelOf(`${p}.line_total`))}`} />
+                                {calc != null && l.line_total != null && levelOf(`${p}.line_total`) && <span className="block text-[10px] text-amber-300 text-right">= {fmt(calc)}</span>}
+                              </td>
+                              <td className="p-1 pt-2"><button type="button" onClick={() => dropLine(i)} aria-label={t('Remove line')} className="text-slate-500 hover:text-red-300">✕</button></td>
+                            </tr>
+                          );
+                        })}
+                      </tbody>
+                    </table>
+                    <button type="button" onClick={addLine} className={`${ROW_BTN} px-3 mt-2 ${BAR_BTN_OFF}`}>{t('+ Add line')}</button>
+                  </div>
+
+                  {/* Totals and terms */}
+                  <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                    {([['subtotal', 'Subtotal'], ['tax', 'Tax'], ['freight', 'Freight'], ['total', 'Total']] as const).map(([k, label]) => (
+                      <label key={k} className="space-y-1">
+                        <span className="text-[11px] text-slate-500">{t(label)}</span>
+                        <NumInput label={t(label)} value={draft[k]} onChange={(n) => set(k, n)} className={`${BAR_INPUT} w-full${mark(levelOf(k))}`} />
+                      </label>
+                    ))}
+                    {([['payment_terms', 'Payment terms'], ['delivery_terms', 'Delivery terms'], ['validity', 'Validity'], ['notes', 'Notes']] as const).map(([k, label]) => (
+                      <label key={k} className="space-y-1 sm:col-span-2">
+                        <span className="text-[11px] text-slate-500">{t(label)}</span>
+                        <input value={draft[k]} onChange={(e) => set(k, e.target.value)} className={`${BAR_INPUT} w-full${mark(levelOf(k))}`} />
+                      </label>
+                    ))}
+                  </div>
+
+                  {/* Checks */}
+                  <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 space-y-2">
+                    <p className="text-slate-100 font-semibold">{t('Checks')}</p>
+                    <ul className="space-y-0.5 text-[12px]">
+                      {checks.filter((c) => c.kind !== 'line').map((c) => (
+                        <li key={c.kind} className={c.ok ? 'text-emerald-300' : 'text-amber-300'}>
+                          {c.ok ? '✓' : '⚠'} {c.kind === 'subtotal'
+                            ? tf('Lines {expected} · subtotal {stated}', { expected: fmt(c.expected), stated: fmt(c.stated) })
+                            : tf('Subtotal + tax + freight {expected} · total {stated}', { expected: fmt(c.expected), stated: fmt(c.stated) })}
+                        </li>
+                      ))}
+                      {checks.some((c) => c.kind === 'line') && (
+                        <li className={checks.every((c) => c.kind !== 'line' || c.ok) ? 'text-emerald-300' : 'text-amber-300'}>
+                          {checks.every((c) => c.kind !== 'line' || c.ok) ? `✓ ${t('Every line total equals qty × price − discount.')}` : `⚠ ${t('Some line totals do not equal qty × price − discount.')}`}
+                        </li>
+                      )}
+                      {dupNotes.map((n, i) => <li key={`d${i}`} className="text-amber-300">⚠ {tf(n.text, n.vars)}</li>)}
+                      {flags.filter((f) => !f.field.endsWith('line_total') && f.field !== 'subtotal' && f.field !== 'total').map((f, i) => (
+                        <li key={`f${i}`} className={f.level === 'block' ? 'text-red-300' : 'text-amber-300'}>{f.level === 'block' ? '✕' : '⚠'} {say(f)}</li>
+                      ))}
+                    </ul>
+                    <div className="flex flex-wrap items-center gap-2 pt-1">
+                      <button type="button" disabled={saving || blocks.length > 0} onClick={() => void save()} className={`${BAR_BTN} px-5 ${BAR_BTN_ON} disabled:opacity-50`}>
+                        {saving ? t('Saving…') : draft.doc_type === 'po' ? t('Save as draft PO') : t('Save as quote')}
+                      </button>
+                      {blocks.length > 0 && <span className="text-[12px] text-red-300">{tf('Fix {n} marked fields to save.', { n: blocks.length })}</span>}
+                      <button type="button" disabled={reading} onClick={() => void readAgain()} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF} ml-auto disabled:opacity-50`}>{reading ? t('Reading…') : t('Read again')}</button>
+                    </div>
+                  </div>
+                </>
+              )}
+
+              {raw.length > 0 && (
+                <details className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4" open={row.status === 'failed'}>
+                  <summary className="cursor-pointer text-slate-300">{t('MIRA’s raw answer')}</summary>
+                  <pre className="mt-2 max-h-[50vh] overflow-auto whitespace-pre-wrap text-[11.5px] text-slate-400 font-mono">{raw.join('\n\n— — —\n\n')}</pre>
+                </details>
+              )}
+            </section>
+          </>
+        )}
+      </main>
+    </div>
+  );
+}
