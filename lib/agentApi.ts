@@ -20,6 +20,8 @@ export interface AgentCaller {
   client: SupabaseClient;
   email: string;
   role: string;
+  /** The signed-in user's id (auth.uid()) — the MIRA chat's own folder is named after it. */
+  userId?: string;
 }
 
 /** Which capability each attention signal needs. Mirrors the SQL view's gates. */
@@ -103,5 +105,5 @@ export async function callerFromRequest(request: Request): Promise<AgentCaller> 
     .from('user_profiles').select('email, role').eq('id', user.id).maybeSingle();
   if (!profile?.role) throw new AgentAuthError(403, 'This account has no ICAPROC profile');
 
-  return { client, email: profile.email ?? user.email ?? '', role: profile.role };
+  return { client, email: profile.email ?? user.email ?? '', role: profile.role, userId: user.id };
 }

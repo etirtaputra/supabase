@@ -41,7 +41,12 @@ export function miraConfigFromEnv(env: Record<string, string | undefined> = proc
   return { url, key };
 }
 
-export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string }
+/** A part of a chat message, OpenAI style: text, or a picture as a data URL. */
+export type ChatPart = { type: 'text'; text: string } | { type: 'image_url'; image_url: { url: string } };
+export interface ChatMessage { role: 'system' | 'user' | 'assistant'; content: string | ChatPart[] }
+
+export const hasImages = (messages: ChatMessage[]) =>
+  messages.some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url'));
 
 /** One chat call. Returns her text; throws MiraError with a message a buyer can act on. */
 export async function askMira(cfg: MiraConfig, messages: ChatMessage[]): Promise<string> {
@@ -108,4 +113,21 @@ export async function readWithMira(cfg: MiraConfig, text: string, docType: Impor
   const p2 = parseMiraReply(second, docType);
   if (p2.ok) return { ok: true, doc: p2.doc, replies, tries: 2 };
   return { ok: false, errors: p2.errors, replies, tries: 2 };
+}
+
+/**
+ * One turn of the Ask MIRA chat (owner, 2026-12-10: "in the chat i can
+ * usually paste image and upload any files into the telegram chat. Can i do
+ * the same?"). Pictures go as pictures. If her API refuses them (HTTP 400,
+ * 413, 415 or 422 — not every OpenAI-compatible server takes images), the
+ * same turn is sent once more as `textOnly`: the picture's text and a link.
+ */
+export async function chatWithMira(cfg: MiraConfig, messages: ChatMessage[], textOnly: () => Promise<ChatMessage[]>): Promise<{ reply: string; imagesSent: boolean }> {
+  try {
+    return { reply: await askMira(cfg, messages), imagesSent: hasImages(messages) };
+  } catch (e) {
+    const refused = e instanceof MiraError && e.code === 'http' && [400, 413, 415, 422].includes(Number(e.status));
+    if (!refused || !hasImages(messages)) throw e;
+    return { reply: await askMira(cfg, await textOnly()), imagesSent: false };
+  }
 }

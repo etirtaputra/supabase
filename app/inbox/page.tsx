@@ -12,9 +12,13 @@
  * pre-filled from it (/purchasing?inbox=…); saving there marks it Done and
  * links the deal. Statuses: lifecycle `inbox_item` (lib/lifecycles.ts).
  *
- * Send to MIRA (owner, 2026-12-10, Document Import): the owner and buy admins
- * can also send a quote or PO (file or pasted text) to MIRA through her API.
- * Her draft is reviewed next to the file at /inbox/<id> and saved from there.
+ * One upload box (owner, 2026-12-10: "now we have multiple upload and this is
+ * confusing the user of which to use"): a PI, quote, PO, payment slip, BL or
+ * AWB — PDF, photo, Excel or CSV. The type is found by the reader and can be
+ * changed on the review page (/inbox/<id>), where the owner and buy admins
+ * check every field and save: a quote, a PO, or a payment on its PO.
+ * Ask MIRA (/inbox/mira): a chat with MIRA. When she enters data, it comes
+ * back here as a draft, reviewed and saved on the same page.
  */
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
@@ -35,7 +39,7 @@ import { clearAfter } from '@/lib/inboxFiling';
 import { sendToInbox } from '@/lib/inboxClient';
 import { fetchAllRows, type PageResult } from '@/lib/fetchAllRows';
 import { canImport } from '@/lib/importAccess';
-import MiraImportPanel from '@/components/inbox/MiraImportPanel';
+import { UPLOAD_ACCEPT } from '@/lib/uploadAccept';
 
 const STATUS = badgeMap('inbox_item');
 const OPEN = new Set(groupList('inbox_item', 'open'));
@@ -162,21 +166,20 @@ export default function InboxPage() {
         <section className="rounded-2xl border border-dashed border-sky-500/40 bg-sky-500/[0.04] p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center gap-3"
           onDragOver={(e) => e.preventDefault()} onDrop={(e) => { e.preventDefault(); void addFiles(e.dataTransfer.files); }}>
           <div className="flex-1 min-w-0">
-            <p className="text-slate-100 font-semibold">{t('Add a supplier document')}</p>
-            <p className="text-[12px] text-slate-400 mt-0.5">{t('A PI, quote or PO — PDF or a photo. ICAPROC reads it and proposes the deal; you check and save.')}</p>
-            <p className="text-[12px] text-slate-400">{t('A BL or AWB becomes the shipment tracking of its PO.')}</p>
+            <p className="text-slate-100 font-semibold">{t('Add a document')}</p>
+            <p className="text-[12px] text-slate-400 mt-0.5">{t('A PI, quote, PO, payment slip, BL or AWB — PDF, photo, Excel or CSV. Drop it here.')}</p>
+            <p className="text-[12px] text-slate-400">{t('ICAPROC finds the type and makes a draft. You check it and save.')}</p>
           </div>
-          <div className="flex gap-2 flex-shrink-0">
+          <div className="flex flex-wrap gap-2 flex-shrink-0">
             <button type="button" onClick={() => fileRef.current?.click()} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>{t('Choose file')}</button>
             <button type="button" onClick={() => camRef.current?.click()} className={`${BAR_BTN} px-4 ${BAR_BTN_OFF} sm:hidden`}>{t('Take photo')}</button>
+            {mayImport && <Link href="/inbox/mira" className={`${BAR_BTN} px-4 ${BAR_BTN_OFF}`}>{t('Ask MIRA')}</Link>}
           </div>
-          <input ref={fileRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" multiple className="hidden"
+          <input ref={fileRef} type="file" accept={UPLOAD_ACCEPT} multiple className="hidden"
             onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
           <input ref={camRef} type="file" accept="image/*" capture="environment" className="hidden"
             onChange={(e) => { void addFiles(e.target.files); e.target.value = ''; }} />
         </section>
-
-        {mayImport && <MiraImportPanel onDone={load} />}
 
         {uploads.map((u) => (
           <div key={u.key} className={`flex items-center gap-3 rounded-xl border px-4 py-3 ${u.state === 'error' ? 'border-red-500/30 bg-red-500/10' : 'border-slate-700 bg-slate-800/40'}`}>
@@ -204,7 +207,7 @@ export default function InboxPage() {
           <p className="text-slate-500">{t('Loading…')}</p>
         ) : shown.length === 0 ? (
           <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-8 text-center text-slate-400">
-            {view === 'open' ? t('Nothing waiting. Add a document above, or forward it to MIRA.') : t('No documents yet.')}
+            {view === 'open' ? t('Nothing waiting. Add a document above, or ask MIRA.') : t('No documents yet.')}
           </div>
         ) : (
           <div className="space-y-3">
@@ -228,7 +231,7 @@ export default function InboxPage() {
                     {st && <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${st.cls}`}>{t(st.label)}</span>}
                     <span className="font-semibold text-slate-100">{d?.summary || it.file_name}</span>
                     <span className="text-[11px] text-slate-500 ml-auto">
-                      {fmtDayTime(it.received_at)}{it.received_by_email ? ` · ${it.received_by_email.split('@')[0]}` : ''}{it.source === 'agent' || byMira ? ' · MIRA' : ''}
+                      {fmtDayTime(it.received_at)}{it.received_by_email ? ` · ${it.received_by_email.split('@')[0]}` : ''}{it.source === 'chat' ? ` · ${t('Ask MIRA')}` : it.source === 'agent' || byMira ? ' · MIRA' : ''}
                     </span>
                   </div>
 
@@ -260,8 +263,32 @@ export default function InboxPage() {
                     </div>
                   )}
 
+                  {/* A payment slip: who was paid, how much, for which PO */}
+                  {p?.action === 'record_payment' && (
+                    <div className="grid gap-x-6 gap-y-1 text-[12px] sm:grid-cols-2 lg:grid-cols-4">
+                      <div>
+                        <span className="text-slate-500">{t('Payee')} </span>
+                        {p.supplier.id
+                          ? <span className="text-emerald-300">✓ {p.supplier.matchedName}</span>
+                          : <span className="text-amber-300">{p.supplier.name || '—'}</span>}
+                      </div>
+                      <div>
+                        <span className="text-slate-500">{t('Date')} </span>
+                        <span className="text-slate-200">{p.docDate ? fmtDay(p.docDate) : '—'}</span>
+                      </div>
+                      <div>
+                        <span className="text-slate-500">{t('Amount')} </span>
+                        <span className="text-slate-100 font-semibold tabular-nums">{money(p.total, p.currency)}</span>
+                      </div>
+                      <div className="truncate">
+                        <span className="text-slate-500">{t('PO paid')} </span>
+                        <span className="text-slate-200 font-mono">{d?.references?.length ? d.references.join(', ') : t('pick the PO on review')}</span>
+                      </div>
+                    </div>
+                  )}
+
                   {/* What the system proposes */}
-                  {p && !p.shipment && (
+                  {p && !p.shipment && p.action !== 'record_payment' && (
                     <div className="grid gap-x-6 gap-y-1 text-[12px] sm:grid-cols-2 lg:grid-cols-4">
                       <div>
                         <span className="text-slate-500">{t('Supplier')} </span>
@@ -311,14 +338,17 @@ export default function InboxPage() {
 
                   {/* What to do next — one tap each */}
                   <div className="flex flex-wrap items-center gap-2 pt-0.5">
-                    {byMira && (it.status === 'proposed' || it.status === 'failed') && mayImport && (
+                    {mayImport && it.status === 'proposed' && p?.action !== 'track_shipment' && (
                       <Link href={`/inbox/${it.item_id}`} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>
-                        {it.status === 'failed' ? t('See MIRA’s answer') : it.doc_type_requested === 'po' ? t('Review the PO draft') : t('Review the quote draft')} →
+                        {dealHit ? t('Review anyway') : t('Review and save')} →
                       </Link>
                     )}
+                    {mayImport && byMira && it.status === 'failed' && (
+                      <Link href={`/inbox/${it.item_id}`} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>{t('See MIRA’s answer')} →</Link>
+                    )}
                     {!byMira && it.status === 'proposed' && p?.action === 'create_deal' && (
-                      <Link href={`/purchasing?tab=quoting&inbox=${it.item_id}`} className={`${BAR_BTN} px-4 ${BAR_BTN_ON}`}>
-                        {dealHit ? t('Create deal anyway') : p.withPo ? t('Create deal (quote + PO)') : t('Create deal (quote)')} →
+                      <Link href={`/purchasing?tab=quoting&inbox=${it.item_id}`} className={`${BAR_BTN} ${mayImport ? `px-3 ${BAR_BTN_OFF}` : `px-4 ${BAR_BTN_ON}`}`}>
+                        {mayImport ? t('Open in New Deal') : <>{dealHit ? t('Create deal anyway') : p.withPo ? t('Create deal (quote + PO)') : t('Create deal (quote)')} →</>}
                       </Link>
                     )}
                     {it.status === 'proposed' && p?.action === 'track_shipment' && (
@@ -334,7 +364,10 @@ export default function InboxPage() {
                         {tf('Open {label}', { label: dealHit.label })}
                       </Link>
                     )}
-                    {it.status === 'done' && p?.docNumber && p.action !== 'track_shipment' && (
+                    {it.status === 'done' && p?.action === 'record_payment' && it.po_id && (
+                      <Link href={`/purchasing?tab=lookup&po=${it.po_id}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Open the deal')}</Link>
+                    )}
+                    {it.status === 'done' && p?.docNumber && p.action !== 'track_shipment' && p.action !== 'record_payment' && (
                       <Link href={`/purchasing?tab=lookup&q=${encodeURIComponent(p.docNumber)}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Open the deal')}</Link>
                     )}
                     {!it.file_cleared_at && (

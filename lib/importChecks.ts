@@ -28,7 +28,10 @@ export interface DraftLine {
 
 export interface ImportDraft {
   doc_type: ImportDocType;
+  /** The supplier's document number: the quote or PI number (the PO number on a PO MIRA read). */
   doc_number: string;
+  /** Our PO number, when it differs from the document number (a PI saved as quote + PO). Empty: the document number is used. */
+  po_number?: string;
   doc_date: string;
   /** The name as MIRA read it (shown when no supplier is matched). */
   supplier_name: string;
@@ -152,7 +155,7 @@ export function reviewFlags(d: ImportDraft, uncertain: string[] = []): ImportFla
 
   if (!d.supplier_id) add('supplier_id', 'block', d.supplier_name ? 'Supplier "{name}" is not in ICAPROC — pick the right one or add it first.' : 'No supplier — pick one.', d.supplier_name ? { name: d.supplier_name } : undefined);
   if (!d.company_id) add('company_id', 'block', 'Pick which of our companies this is for.');
-  if (!d.doc_number) add('doc_number', d.doc_type === 'po' ? 'block' : 'warn', d.doc_type === 'po' ? 'A PO needs its number.' : 'No document number was read.');
+  if (!d.doc_number && !(d.doc_type === 'po' && s(d.po_number))) add('doc_number', d.doc_type === 'po' ? 'block' : 'warn', d.doc_type === 'po' ? 'A PO needs its number.' : 'No document number was read.');
   if (!d.doc_date) add('doc_date', 'block', 'No date — type it in.');
   else if (!/^\d{4}-\d{2}-\d{2}$/.test(d.doc_date)) add('doc_date', 'block', 'Write the date as YYYY-MM-DD.');
   if (!d.currency) add('currency', 'block', 'No currency — set it.');
@@ -195,7 +198,7 @@ const same = (a: unknown, b: unknown) => (a ?? '') === (b ?? '') || (a != null &
 /** Field-by-field difference between MIRA's first draft and what was saved. */
 export function diffDraft(before: ImportDraft, after: ImportDraft): DraftChange[] {
   const out: DraftChange[] = [];
-  const head: (keyof ImportDraft)[] = ['doc_type', 'doc_number', 'doc_date', 'supplier_id', 'company_id', 'currency', 'exchange_rate', 'subtotal', 'tax', 'freight', 'total', 'payment_terms', 'delivery_terms', 'validity', 'notes'];
+  const head: (keyof ImportDraft)[] = ['doc_type', 'doc_number', 'po_number', 'doc_date', 'supplier_id', 'company_id', 'currency', 'exchange_rate', 'subtotal', 'tax', 'freight', 'total', 'payment_terms', 'delivery_terms', 'validity', 'notes'];
   for (const k of head) if (!same(before[k], after[k])) out.push({ field: k, from: before[k] ?? null, to: after[k] ?? null });
   const lineKeys: (keyof DraftLine)[] = ['description', 'part_number', 'brand', 'qty', 'unit', 'unit_price', 'discount', 'line_total', 'component_id'];
   const n = Math.max(before.items.length, after.items.length);
@@ -243,7 +246,7 @@ export function planImportWrite(d: ImportDraft, ctx: WriteContext): { errors: Im
     status: isPo ? 'Accepted' : 'Open',
     total_value: total,
     currency: d.currency,
-    pi_number: textOrNull(d.doc_number) ?? `MIRA import ${ctx.itemId.slice(0, 8)}`,
+    pi_number: textOrNull(d.doc_number) ?? `Inbox import ${ctx.itemId.slice(0, 8)}`,
     supplier_id: d.supplier_id,
     company_id: d.company_id,
     freight_charges_intl: d.freight ?? null,
@@ -259,7 +262,7 @@ export function planImportWrite(d: ImportDraft, ctx: WriteContext): { errors: Im
   const po: Record<string, unknown> = {
     supplier_id: d.supplier_id, company_id: d.company_id,
     pi_number: quote.pi_number, pi_date: d.doc_date,
-    po_number: s(d.doc_number), po_date: d.doc_date,
+    po_number: s(d.po_number) || s(d.doc_number), po_date: d.doc_date,
     currency: d.currency, exchange_rate: d.currency === 'IDR' ? null : d.exchange_rate,
     total_value: null, status: 'Draft',
     incoterms: textOrNull(d.delivery_terms),

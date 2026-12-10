@@ -1,7 +1,8 @@
 /**
  * Read one Inbox document with MIRA (reader = 'mira') and store her draft —
- * shared by POST /api/inbox/import (a new document) and POST
- * /api/inbox/:id/read (read again). Runs AS THE CALLER: RLS limits MIRA rows
+ * POST /api/inbox/:id/read (read again) of a document sent to MIRA before the
+ * one upload box (2026-12-10; the Send to MIRA panel and its route are gone:
+ * new documents are read by the Inbox reader, MIRA works through Ask MIRA). Runs AS THE CALLER: RLS limits MIRA rows
  * and files to owner + buy_admin (migrations/inbox_mira_import.sql).
  *
  *   file → text (lib/importText; OCR only for a scan)

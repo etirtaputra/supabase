@@ -51,12 +51,13 @@ test('no screen starts a drag of its own — every grip comes from the one hook'
  *   • the sales end zone    — "move this line past the last one"
  *   • the CSV import box    — a file from the desktop, not a row at all
  *   • the Inbox drop box    — a supplier's PI from the desktop (2026-11-22)
- * Anything beyond those four is a row drag that escaped the hook.
+ *   • the Ask MIRA chat     — files dropped into the chat (2026-12-10)
+ * Anything beyond those five is a row drag that escaped the hook.
  */
-test('only the four container drop zones handle a drag themselves', () => {
+test('only the five container drop zones handle a drag themselves', () => {
   const zones = appFiles()
     .flatMap((f) => (readFileSync(f, 'utf8').match(/onDragOver=/g) ?? []).map(() => f));
-  assert.equal(zones.length, 4, `unexpected drag handlers outside ${MODULE}: ${zones.join(', ')}`);
+  assert.equal(zones.length, 5, `unexpected drag handlers outside ${MODULE}: ${zones.join(', ')}`);
 });
 
 test('the landing line is a line, in the app colour, on either side of a row', () => {

@@ -1,12 +1,14 @@
 'use client';
 /**
- * Review a MIRA draft next to its source file (owner, 2026-12-10: Document
- * Import → Inbox). Left: the document (PDF, picture, or the text sent to
- * MIRA). Right: her draft, every field editable, supplier and items matched to
- * ICAPROC, unmatched or unsure fields marked, line totals and the grand total
- * checked. Nothing is saved until Save: then the quote (Open) or PO (Draft) is
- * created and linked to this Inbox row (app/api/inbox/[id]/save).
- * Owner and buy admins only — never sales.
+ * Review a draft next to its source file — ONE page for every document the
+ * Inbox reads (owner, 2026-12-10: one upload box, one review page; first built
+ * the same day for MIRA's drafts). Left: the document (PDF, picture, or the
+ * text). Right: the draft, every field editable, supplier and items matched to
+ * ICAPROC, unmatched or unsure fields marked, totals checked. The type is the
+ * reader's guess and can be changed here: Quote, PO, or Payment.
+ * Nothing is saved until Save (app/api/inbox/[id]/save): a quote (Open), a PO
+ * (Draft) under an Accepted quote, or a payment on its PO (6.0_po_costs) —
+ * linked to this Inbox row. Owner and buy admins only — never sales.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -21,16 +23,29 @@ import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON, BAR_BTN_ON_SKY, BAR_BOX, BAR_INPUT, B
 import BrandMenu from '@/components/ui/BrandMenu';
 import { fetchAllRows, fetchAllComponents, type PageResult } from '@/lib/fetchAllRows';
 import { canImport } from '@/lib/importAccess';
-import { reviewFlags, blocking, checkTotals, computedLineTotal, STORED_CURRENCIES, type ImportDraft, type DraftLine, type ImportFlag } from '@/lib/importChecks';
-import type { ImportDoc } from '@/lib/importSchema';
-import type { InboxProposal } from '@/lib/inboxMatch';
+import { reviewFlags, blocking, checkTotals, computedLineTotal, draftFromImport, STORED_CURRENCIES, type ImportDraft, type DraftLine, type ImportFlag } from '@/lib/importChecks';
+import { importDocFromRead, type ImportDoc } from '@/lib/importSchema';
+import type { InboxProposal, ReadDocument } from '@/lib/inboxMatch';
 import { dupMessage } from '@/lib/inboxDuplicates';
+import { paymentDraftFrom, paymentFlags, type PaymentDraft, type PaymentLookups } from '@/lib/paymentImport';
+import { PRINCIPAL_CATS } from '@/constants/costCategories';
+import { fetchBankAccounts, fetchAccountCompanies, type BankAccount } from '@/lib/banks';
+import PaymentReview from '@/components/inbox/PaymentReview';
+import NumInput from '@/components/inbox/NumInput';
 
 interface Row {
   item_id: string; file_path: string; file_name: string; mime_type: string; status: string; error: string | null;
-  reader: string | null; doc_type_requested: string | null; text_method: string | null; source_text: string | null;
-  extracted: ({ draft?: ImportDraft; mira?: ImportDoc; mira_raw?: string[]; mira_errors?: string[] } & Record<string, unknown>) | null;
+  reader: string | null; source: string | null; doc_type_requested: string | null; text_method: string | null; source_text: string | null;
+  extracted: (ReadDocument & { draft?: ImportDraft; payment_draft?: PaymentDraft; mira?: ImportDoc; mira_raw?: string[]; mira_errors?: string[] }) | null;
   proposal: InboxProposal | null; quote_id: string | null; po_id: string | null; file_cleared_at: string | null;
+}
+type Mode = 'quote' | 'po' | 'payment';
+
+/** What the page opens on: the draft that is there, else the reader's guess. */
+function firstMode(r: Row): Mode {
+  if (r.extracted?.payment_draft || r.proposal?.action === 'record_payment' || r.doc_type_requested === 'payment') return 'payment';
+  if (r.extracted?.draft) return r.extracted.draft.doc_type;
+  return r.proposal?.withPo || r.doc_type_requested === 'po' ? 'po' : 'quote';
 }
 interface Comp { component_id: string; supplier_model: string | null; internal_description: string | null; brand: string | null }
 
@@ -38,27 +53,6 @@ const CELL = `h-8 px-2 ${BAR_BOX} text-white text-base sm:text-[12.5px] w-full`;
 const mark = (lvl?: 'block' | 'warn') => (lvl === 'block' ? ' !border-red-500/70' : lvl === 'warn' ? ' !border-amber-500/70' : '');
 const fmt = (n: number | null | undefined) => (n == null ? '—' : n.toLocaleString('id-ID', { maximumFractionDigits: 2 }));
 const METHOD: Record<string, string> = { pdf_text: 'Text from the PDF', ocr: 'Text by OCR (scan or photo)', excel: 'Rows from the Excel file', csv: 'Rows from the CSV file', paste: 'Pasted text' };
-
-/** A number field that keeps what is being typed ("12.") and hands up a number or null. */
-function NumInput({ value, onChange, className, label }: { value: number | null; onChange: (n: number | null) => void; className: string; label: string }) {
-  const [txt, setTxt] = useState(value == null ? '' : String(value));
-  const [seen, setSeen] = useState(value);
-  // A new value from above (Read again, a fix elsewhere) replaces the text;
-  // the value this field itself handed up does not.
-  if (seen !== value) {
-    setSeen(value);
-    if ((txt === '' ? null : Number(txt)) !== value) setTxt(value == null ? '' : String(value));
-  }
-  return (
-    <input inputMode="decimal" aria-label={label} value={txt} className={`${className} tabular-nums text-right`}
-      onChange={(e) => {
-        const v = e.target.value.replace(/\s/g, '');
-        if (!/^-?\d*\.?\d*$/.test(v)) return;
-        setTxt(v);
-        onChange(v === '' || v === '-' || v === '.' ? null : Number(v));
-      }} />
-  );
-}
 
 function ItemPicker({ comps, value, onPick, flag }: { comps: Comp[]; value: string | null; onPick: (id: string | null) => void; flag?: 'block' | 'warn' }) {
   const { t } = useT();
@@ -117,7 +111,13 @@ export default function InboxReviewPage() {
   const [comps, setComps] = useState<Comp[]>([]);
   const [fx, setFx] = useState<Record<string, number>>({});
   const [draft, setDraft] = useState<ImportDraft | null>(null);
+  const [mode, setMode] = useState<Mode>('quote');
+  const [pay, setPay] = useState<PaymentDraft | null>(null);
+  const [payDb, setPayDb] = useState<PaymentLookups | null>(null);
+  const [accounts, setAccounts] = useState<BankAccount[]>([]);
+  const [accountCompanies, setAccountCompanies] = useState<Map<string, string>>(new Map());
   const [fileUrl, setFileUrl] = useState<string | null>(null);
+  const [fileText, setFileText] = useState<string | null>(null);
   const [showText, setShowText] = useState(false);
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(false);
@@ -144,17 +144,59 @@ export default function InboxReviewPage() {
     for (const x of (rates.data ?? []) as { currency: string; rate: number }[]) if (!(x.currency in latest)) latest[x.currency] = Number(x.rate);
     setFx(latest);
     const d0 = r?.extracted?.draft;
-    if (d0) setDraft({ ...d0, exchange_rate: d0.exchange_rate ?? (d0.currency && d0.currency !== 'IDR' ? latest[d0.currency] ?? null : null) });
+    setDraft(d0 ? { ...d0, exchange_rate: d0.exchange_rate ?? (d0.currency && d0.currency !== 'IDR' ? latest[d0.currency] ?? null : null) } : null);
+    setPay(r?.extracted?.payment_draft ?? null);
+    if (r) setMode(firstMode(r));
     if (r && !r.file_cleared_at && r.file_path) {
       const { data: s } = await supabase.storage.from('inbox').createSignedUrl(r.file_path, 3600);
       setFileUrl(s?.signedUrl ?? null);
+      // A text file (a CSV, or the chat MIRA's draft came from) is shown as text.
+      if (s?.signedUrl && /^text\//.test(r.mime_type) && !r.source_text) {
+        setFileText(await fetch(s.signedUrl).then((x) => (x.ok ? x.text() : null)).catch(() => null));
+      }
     }
   }, [supabase, id]);
+
+  // The payment side: POs, what is paid on them, the accounts — loaded when a payment is on screen.
+  const loadPayments = useCallback(async () => {
+    const all = <T,>(table: string, cols: string, cats?: string[]) => fetchAllRows<T>((f, to) => {
+      const q = supabase.from(table).select(cols);
+      return (cats ? q.in('cost_category', cats) : q).range(f, to) as unknown as PromiseLike<PageResult<T>>;
+    }).then((x) => x.rows);
+    const [pos, costs, acc, accCo] = await Promise.all([
+      all<PaymentLookups['pos'][number]>('5.0_purchases', 'po_id, po_number, pi_number, supplier_id, company_id, currency, total_value, exchange_rate, status'),
+      all<PaymentLookups['costs'][number]>('6.0_po_costs', 'cost_id, po_id, cost_category, amount, currency, exchange_rate, payment_date, notes', [...PRINCIPAL_CATS]),
+      fetchBankAccounts(supabase),
+      fetchAccountCompanies(supabase),
+    ]);
+    setAccounts(acc);
+    setAccountCompanies(accCo);
+    setPayDb({ pos, costs, suppliers, accounts: acc });
+  }, [supabase, suppliers]);
+  useEffect(() => {
+    if (mode === 'payment' && !payDb && suppliers.length) void loadPayments();
+  }, [mode, payDb, suppliers.length, loadPayments]);
+
+  /** Change the type: keep what was edited, build a first draft from the read when there is none. */
+  function pickMode(m: Mode) {
+    setMode(m);
+    if (!row?.extracted) return;
+    if (m === 'payment') return;
+    if (draft) { set('doc_type', m); return; }
+    const doc = row.extracted.mira ? { ...row.extracted.mira, doc_type: m } : importDocFromRead(row.extracted, m === 'po');
+    const d = draftFromImport({ ...doc, doc_type: m }, { suppliers, companies, components: comps });
+    setDraft({ ...d, ...(m === 'po' ? { po_number: (row.extracted.po_number ?? '').trim() } : {}),
+      exchange_rate: d.currency && d.currency !== 'IDR' ? fx[d.currency] ?? null : null });
+  }
+  // A payment draft, built once the POs are in, when the row has none.
+  const payNeeded = mode === 'payment' && !pay && !!payDb && !!row?.extracted;
+  if (payNeeded) setPay(paymentDraftFrom(row!.extracted!, payDb!));
   useEffect(() => { if (user && profile && canImport(profile.role)) void load(); }, [user, profile, load]);
 
   const uncertain = useMemo(() => row?.extracted?.mira?.uncertain_fields ?? [], [row]);
   const flags = useMemo(() => (draft ? reviewFlags(draft, uncertain) : []), [draft, uncertain]);
-  const blocks = blocking(flags);
+  const payFlags = useMemo(() => (pay && payDb ? paymentFlags(pay, payDb) : []), [pay, payDb]);
+  const blocks = blocking(mode === 'payment' ? payFlags : flags);
   const levelOf = (field: string): 'block' | 'warn' | undefined => {
     const f = flags.filter((x) => x.field === field);
     return f.some((x) => x.level === 'block') ? 'block' : f.length ? 'warn' : undefined;
@@ -170,13 +212,14 @@ export default function InboxReviewPage() {
   const token = async () => (await supabase.auth.getSession()).data.session?.access_token ?? '';
 
   async function save() {
-    if (!draft || blocks.length) return;
+    const body = mode === 'payment' ? (pay ? { payment: pay } : null) : (draft ? { draft: { ...draft, doc_type: mode } } : null);
+    if (!body || blocks.length) return;
     setSaving(true); setMsg(null);
     try {
-      const res = await fetch(`/api/inbox/${id}/save`, { method: 'POST', headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ draft }) });
+      const res = await fetch(`/api/inbox/${id}/save`, { method: 'POST', headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
       const j = await res.json().catch(() => ({}));
       if (!res.ok) { setMsg({ kind: 'error', text: j.error || `HTTP ${res.status}` }); return; }
-      setMsg({ kind: 'ok', text: j.warning || (draft.doc_type === 'po' ? t('Saved: the PO is a Draft, under an Accepted quote.') : t('Saved: the quote is Open.')) });
+      setMsg({ kind: 'ok', text: j.warning || (mode === 'payment' ? t('Saved: the payment is recorded on its PO.') : mode === 'po' ? t('Saved: the PO is a Draft, under an Accepted quote.') : t('Saved: the quote is Open.')) });
       await load();
     } finally { setSaving(false); }
   }
@@ -193,20 +236,25 @@ export default function InboxReviewPage() {
   const isPdf = row?.mime_type === 'application/pdf';
   const isImage = !!row?.mime_type?.startsWith('image/');
   const raw = row?.extracted?.mira_raw ?? [];
+  const byMira = row?.reader === 'mira';
+  const isShipping = row?.proposal?.action === 'track_shipment';
+  const shownText = row?.source_text || fileText;
   const dupNotes = (row?.proposal?.duplicates ?? []).map(dupMessage);
 
   return (
     <div className="min-h-screen bg-chrome text-slate-200 font-sans text-sm">
       <div className="border-b border-slate-800/60 bg-chrome/80 backdrop-blur-md sticky top-0 z-30">
         <div className="max-w-[1760px] mx-auto px-3 sm:px-4 md:px-6 py-2.5 sm:py-3 flex items-center justify-between gap-2.5">
-          <BrandMenu wordmarkClass="text-xl md:text-2xl font-extrabold" subtitle={t('Check MIRA’s draft, then save')} />
+          <BrandMenu wordmarkClass="text-xl md:text-2xl font-extrabold" subtitle={t('Check the draft, then save')} />
           <Link href="/inbox" className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('← Back to the Inbox')}</Link>
         </div>
       </div>
 
       <main className="max-w-[1760px] mx-auto px-3 sm:px-4 md:px-6 py-4 grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-        {row === undefined ? <p className="text-slate-500">{t('Loading…')}</p> : row === null || row.reader !== 'mira' ? (
-          <p className="text-slate-400">{t('This document is not a MIRA import, or your role cannot see it.')}</p>
+        {row === undefined ? <p className="text-slate-500">{t('Loading…')}</p> : row === null ? (
+          <p className="text-slate-400">{t('This document is not in the Inbox, or your role cannot see it.')}</p>
+        ) : isShipping ? (
+          <p className="text-slate-400">{t('This is a shipping document (BL or AWB). Track it from the Inbox.')}</p>
         ) : (
           <>
             {/* The source */}
@@ -214,6 +262,7 @@ export default function InboxReviewPage() {
               <div className="flex flex-wrap items-center gap-2">
                 <span className="font-semibold text-slate-100 truncate">{row.file_name}</span>
                 {row.text_method && <span className="text-[11px] text-slate-500">{t(METHOD[row.text_method] ?? row.text_method)}</span>}
+                {row.source === 'chat' && <span className="text-[11px] text-sky-300">{t('From the Ask MIRA chat')}</span>}
                 <div className="ml-auto flex gap-1.5">
                   {(isPdf || isImage) && row.source_text && (
                     <button type="button" onClick={() => setShowText((s) => !s)} className={`${ROW_BTN} px-2 ${showText ? BAR_BTN_ON_SKY : BAR_BTN_OFF}`}>{t('Text sent to MIRA')}</button>
@@ -223,14 +272,14 @@ export default function InboxReviewPage() {
               </div>
               {!showText && isPdf && fileUrl ? <iframe src={fileUrl} title={row.file_name} className="w-full h-[75vh] rounded-lg bg-white" />
                 : !showText && isImage && fileUrl ? <img src={fileUrl} alt={row.file_name} className="w-full rounded-lg" /> // eslint-disable-line @next/next/no-img-element
-                  : <pre className="max-h-[75vh] overflow-auto whitespace-pre-wrap text-[12px] text-slate-300 bg-slate-950/60 rounded-lg p-3 font-mono">{row.source_text || t('No text yet.')}</pre>}
+                  : <pre className="max-h-[75vh] overflow-auto whitespace-pre-wrap text-[12px] text-slate-300 bg-slate-950/60 rounded-lg p-3 font-mono">{shownText || t('No text to show. Open the file.')}</pre>}
             </section>
 
             {/* The draft */}
             <section className="space-y-3">
               {row.status === 'failed' && (
                 <div className="rounded-2xl border border-red-500/30 bg-red-500/10 p-4 space-y-2">
-                  <p className="text-red-200 font-semibold">{row.error || t('MIRA could not read this document.')}</p>
+                  <p className="text-red-200 font-semibold">{row.error || (byMira ? t('MIRA could not read this document.') : t('This document could not be read.'))}</p>
                   {!!row.extracted?.mira_errors?.length && (
                     <ul className="text-[12px] text-red-200/80 list-disc pl-5">{row.extracted.mira_errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
                   )}
@@ -240,20 +289,53 @@ export default function InboxReviewPage() {
               {row.status === 'done' && (
                 <div className="rounded-2xl border border-emerald-500/30 bg-emerald-500/10 p-4 flex flex-wrap items-center gap-3">
                   <span className="text-emerald-200 font-semibold">{t('Saved. This document is Done in the Inbox, linked to the deal.')}</span>
-                  {draft?.doc_number && <Link href={`/purchasing?tab=lookup&q=${encodeURIComponent(draft.doc_number)}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Open the deal')}</Link>}
+                  {row.po_id
+                    ? <Link href={`/purchasing?tab=lookup&po=${row.po_id}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Open the deal')}</Link>
+                    : draft?.doc_number && <Link href={`/purchasing?tab=lookup&q=${encodeURIComponent(draft.doc_number)}`} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF}`}>{t('Open the deal')}</Link>}
                 </div>
               )}
               {msg && <p className={`text-[13px] ${msg.kind === 'error' ? 'text-red-300' : 'text-emerald-300'}`}>{msg.text}</p>}
 
-              {draft && row.status === 'proposed' && (
+              {row.status === 'proposed' && row.extracted && (
+                <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('Document type')}>
+                  {(['quote', 'po', 'payment'] as const).map((m) => (
+                    <button key={m} type="button" aria-pressed={mode === m} onClick={() => pickMode(m)} className={`${BAR_BTN} px-3 ${mode === m ? BAR_BTN_ON_SKY : BAR_BTN_OFF}`}>
+                      {m === 'quote' ? t('Quote / PI') : m === 'po' ? t('PO') : t('Payment')}
+                    </button>
+                  ))}
+                  <span className="text-[12px] text-slate-500">
+                    {mode === 'payment' ? t('Records the payment on its PO.') : mode === 'po' ? t('Saves a PO as Draft, under an Accepted quote.') : t('Saves a quote as Open.')}
+                  </span>
+                </div>
+              )}
+
+              {mode === 'payment' && row.status === 'proposed' && (
+                !pay || !payDb ? <p className="text-slate-500">{t('Loading…')}</p> : (
+                  <>
+                    <PaymentReview draft={pay} setDraft={setPay} db={payDb} suppliers={suppliers} accounts={accounts} accountCompanies={accountCompanies} flags={payFlags} />
+                    <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 space-y-2">
+                      <p className="text-slate-100 font-semibold">{t('Checks')}</p>
+                      <ul className="space-y-0.5 text-[12px]">
+                        {payFlags.length === 0 && <li className="text-emerald-300">✓ {t('All checks pass.')}</li>}
+                        {payFlags.map((f, i) => (
+                          <li key={i} className={f.level === 'block' ? 'text-red-300' : 'text-amber-300'}>{f.level === 'block' ? '✕' : '⚠'} {say(f)}</li>
+                        ))}
+                      </ul>
+                      <div className="flex flex-wrap items-center gap-2 pt-1">
+                        <button type="button" disabled={saving || blocks.length > 0} onClick={() => void save()} className={`${BAR_BTN} px-5 ${BAR_BTN_ON} disabled:opacity-50`}>
+                          {saving ? t('Saving…') : t('Save the payment')}
+                        </button>
+                        {blocks.length > 0 && <span className="text-[12px] text-red-300">{tf('Fix {n} marked fields to save.', { n: blocks.length })}</span>}
+                      </div>
+                    </div>
+                  </>
+                )
+              )}
+
+              {mode !== 'payment' && draft && row.status === 'proposed' && (
                 <>
                   {/* Header */}
                   <div className="rounded-2xl border border-slate-800 bg-slate-900/40 p-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                    <div className="sm:col-span-2 lg:col-span-3 flex flex-wrap gap-2" role="group" aria-label={t('Document type')}>
-                      <button type="button" aria-pressed={draft.doc_type === 'quote'} onClick={() => set('doc_type', 'quote')} className={`${BAR_BTN} px-3 ${draft.doc_type === 'quote' ? BAR_BTN_ON_SKY : BAR_BTN_OFF}`}>{t('Quote')}</button>
-                      <button type="button" aria-pressed={draft.doc_type === 'po'} onClick={() => set('doc_type', 'po')} className={`${BAR_BTN} px-3 ${draft.doc_type === 'po' ? BAR_BTN_ON_SKY : BAR_BTN_OFF}`}>{t('PO')}</button>
-                      <span className="text-[12px] text-slate-500 self-center">{draft.doc_type === 'po' ? t('Saves a PO as Draft, under an Accepted quote.') : t('Saves a quote as Open.')}</span>
-                    </div>
                     <label className="space-y-1">
                       <span className="text-[11px] text-slate-500">{t('Supplier')}</span>
                       <select value={draft.supplier_id ?? ''} onChange={(e) => set('supplier_id', e.target.value || null)} className={`${BAR_SELECT} w-full${mark(levelOf('supplier_id'))}`}>
@@ -269,9 +351,15 @@ export default function InboxReviewPage() {
                       </select>
                     </label>
                     <label className="space-y-1">
-                      <span className="text-[11px] text-slate-500">{draft.doc_type === 'po' ? t('PO number') : t('Quote / PI number')}</span>
+                      <span className="text-[11px] text-slate-500">{t('Quote / PI number')}</span>
                       <input value={draft.doc_number} onChange={(e) => set('doc_number', e.target.value)} className={`${BAR_INPUT} w-full font-mono${mark(levelOf('doc_number'))}`} />
                     </label>
+                    {mode === 'po' && (
+                      <label className="space-y-1">
+                        <span className="text-[11px] text-slate-500">{t('PO number (empty: the PI number)')}</span>
+                        <input value={draft.po_number ?? ''} onChange={(e) => set('po_number', e.target.value)} className={`${BAR_INPUT} w-full font-mono`} />
+                      </label>
+                    )}
                     <label className="space-y-1">
                       <span className="text-[11px] text-slate-500">{t('Date')}</span>
                       <input type="date" value={draft.doc_date} onChange={(e) => set('doc_date', e.target.value)} className={`${BAR_INPUT} w-full${mark(levelOf('doc_date'))}`} />
@@ -284,7 +372,7 @@ export default function InboxReviewPage() {
                         {STORED_CURRENCIES.map((c) => <option key={c} value={c}>{c}</option>)}
                       </select>
                     </label>
-                    {draft.doc_type === 'po' && draft.currency && draft.currency !== 'IDR' && (
+                    {mode === 'po' && draft.currency && draft.currency !== 'IDR' && (
                       <label className="space-y-1">
                         <span className="text-[11px] text-slate-500">{tf('Exchange rate, IDR per {currency}', { currency: draft.currency })}</span>
                         <NumInput label={t('Exchange rate')} value={draft.exchange_rate} onChange={(n) => set('exchange_rate', n)} className={`${BAR_INPUT} w-full${mark(levelOf('exchange_rate'))}`} />
@@ -368,7 +456,7 @@ export default function InboxReviewPage() {
                     </ul>
                     <div className="flex flex-wrap items-center gap-2 pt-1">
                       <button type="button" disabled={saving || blocks.length > 0} onClick={() => void save()} className={`${BAR_BTN} px-5 ${BAR_BTN_ON} disabled:opacity-50`}>
-                        {saving ? t('Saving…') : draft.doc_type === 'po' ? t('Save as draft PO') : t('Save as quote')}
+                        {saving ? t('Saving…') : mode === 'po' ? t('Save as draft PO') : t('Save as quote')}
                       </button>
                       {blocks.length > 0 && <span className="text-[12px] text-red-300">{tf('Fix {n} marked fields to save.', { n: blocks.length })}</span>}
                       <button type="button" disabled={reading} onClick={() => void readAgain()} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF} ml-auto disabled:opacity-50`}>{reading ? t('Reading…') : t('Read again')}</button>

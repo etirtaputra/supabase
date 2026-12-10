@@ -20,6 +20,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-10T23:41:00Z",
+    title: "Kotak Masuk: satu kotak unggah, pembayaran, dan obrolan Tanya MIRA",
+    details: [
+      "Satu kotak unggah: Tambah dokumen. Taruh PI, penawaran, PO, bukti bayar, BL atau AWB — PDF, foto, Excel atau CSV. ICAPROC mengenali jenisnya sendiri. Kirim ke MIRA dan Tempel teks dihapus.",
+      "Satu halaman periksa untuk semua jenis, di samping file asli. Jenisnya bisa diganti: Penawaran / PI, PO atau Pembayaran.",
+      "Bukti bayar menjadi draf pembayaran yang dicocokkan ke PO-nya. Simpan mencatat pembayaran: jumlah per PO, biaya bank dan rekening.",
+      "Baru: Tanya MIRA. Ngobrol dengan MIRA langsung di ICAPROC, tanpa bolak-balik ke Telegram. Tempel gambar, taruh atau lampirkan file (sampai 10 file, masing-masing 20 MB).",
+      "Kalau MIRA mengisi data, isiannya kembali sebagai draf di Kotak Masuk. Tidak ada yang tersimpan sampai Anda memeriksa dan menekan Simpan.",
+      "Hanya owner dan buy_admin. Sales tidak bisa membukanya. Setiap obrolan dan setiap draf dicatat.",
+    ],
+  },
+  {
     at: "2026-12-10T22:48:00Z",
     title: "Kotak Masuk: kirim penawaran atau PO ke MIRA, periksa drafnya, lalu simpan",
     details: [

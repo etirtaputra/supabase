@@ -3,8 +3,10 @@
  *
  * The same door for every channel: the Inbox screen (upload / phone photo)
  * and agents like MIRA (source=agent). Multipart form: `file` (PDF, JPEG,
- * PNG, WebP; ≤ 20 MB), optional `note`, optional `source` ('upload' |
- * 'agent'). Authorization: Bearer <access_token>.
+ * PNG, WebP, Excel .xlsx, CSV or text; ≤ 20 MB), optional `note`, optional
+ * `source` ('upload' | 'agent'). Authorization: Bearer <access_token>.
+ * The type is found by the reader: PI, quote, PO, payment proof, BL, AWB
+ * (owner, 2026-12-10: one upload box for every document).
  *
  * Stores the file in the private `inbox` bucket, records the row, reads it
  * (lib/inboxRead, Claude) and stores the proposal (lib/inboxMatch) — all as
@@ -17,7 +19,7 @@
 import { NextResponse } from 'next/server';
 import { createHash, randomUUID } from 'node:crypto';
 import { callerFromRequest, AgentAuthError } from '@/lib/agentApi';
-import { READABLE_TYPES, type ReadableType } from '@/lib/inboxRead';
+import { readableType } from '@/lib/inboxRead';
 import { processInboxItem, INBOX_TABLE, INBOX_BUCKET } from '@/lib/inboxProcess';
 
 export const runtime = 'nodejs';
@@ -36,8 +38,8 @@ export async function POST(request: Request) {
   const form = await request.formData().catch(() => null);
   const file = form?.get('file');
   if (!(file instanceof File)) return fail(400, 'Send the document as `file` (multipart form).');
-  const mime = (file.type || '').toLowerCase();
-  if (!(READABLE_TYPES as readonly string[]).includes(mime)) return fail(415, 'PDF, JPEG, PNG or WebP only.');
+  const mime = readableType(file.type, file.name);
+  if (!mime) return fail(415, 'Send a PDF, a picture (JPG, PNG, WebP), an Excel file (.xlsx) or a CSV.');
   if (file.size > MAX_BYTES) return fail(413, 'That file is over 20 MB.');
   const note = String(form?.get('note') ?? '').trim() || null;
   const source = form?.get('source') === 'agent' ? 'agent' : 'upload';
@@ -64,7 +66,7 @@ export async function POST(request: Request) {
 
   const { data: row, error } = await db.from(INBOX_TABLE).insert({
     received_by_email: caller.email || null, source, note,
-    file_path: path, file_name: file.name || safe, mime_type: mime as ReadableType, file_bytes: file.size, file_sha256: sha, file_md5: md5,
+    file_path: path, file_name: file.name || safe, mime_type: mime, file_bytes: file.size, file_sha256: sha, file_md5: md5,
   }).select('*').single();
   if (error?.code === '23505') {
     // Two uploads of one file at the same moment: the other won. Keep its row, drop our copy.

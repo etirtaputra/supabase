@@ -35,9 +35,13 @@ The easiest way to deploy your Next.js app is to use the [Vercel Platform](https
 
 Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
 
-## Document import with MIRA
+## Document import and Ask MIRA
 
-The Inbox can send a supplier quote or a PO to MIRA (the Hermes agent) and turn her reading into an ICAPROC draft. Only the **owner** and **buy_admin** roles can use it. Sales never sees these imports, their files or supplier names.
+The Inbox has **one upload box**, "Add a document". It takes a PI, quote, PO, payment slip, BL or AWB as a PDF, photo, Excel or CSV file. ICAPROC's own reader (Claude, server only) finds the type and makes a draft. The person checks the draft beside the file and presses Save. Nothing is written before Save.
+
+**Ask MIRA** (`/inbox/mira`) is a chat with MIRA, the Hermes agent, so nobody has to go back and forth between Telegram and ICAPROC. Ask her anything (for example what a supplier said in a Basecamp channel). Paste a picture, drop files or attach them (up to 10 files, 20 MB each). When she enters data, it comes back as a draft in the Inbox and goes through the same review and Save. She has no direct write into ICAPROC.
+
+Only the **owner** and **buy_admin** roles can import, review, save or chat. Sales never sees these drafts, their files or supplier names. A person sees their own chats; the owner sees all of them.
 
 ### Environment variables (server only)
 
@@ -48,21 +52,22 @@ The Inbox can send a supplier quote or a PO to MIRA (the Hermes agent) and turn 
 
 Set both in Vercel → project **supabase** → Settings → Environment Variables → Production (and Preview if you test there), then redeploy. Do **not** give them a `NEXT_PUBLIC_` prefix: the key must never reach the browser. Locally, put them in `.env.local`, which git ignores.
 
-If a variable is missing, the import fails with a message that names the variable. MIRA has 120 seconds to answer.
+If a variable is missing, the chat answers with a message that names the variable. MIRA has 120 seconds to answer.
 
 ### Database
 
-Apply `migrations/inbox_mira_import.sql` before the code goes live. It adds the `reader`, `doc_type_requested`, `text_method` and `source_text` columns to `43.0_inbox_items`, the audit table `43.1_inbox_audit`, the `can_import_documents()` rule and the storage rules for the `mira/` folder.
+Apply, in this order, before the code that needs them goes live:
+
+1. `migrations/inbox_mira_import.sql` (+ `_grants`): MIRA rows, the audit table `43.1_inbox_audit`, `can_import_documents()`, storage rules for `mira/`.
+2. `migrations/inbox_payments_mira_chat.sql`: `43.0.cost_ids`, source `chat`, document type `payment`, the chat table `43.2_mira_chat` and the private bucket `mira-chat` with its rules.
 
 ### How to use it
 
-1. Open **Inbox**. Find **Send to MIRA**.
-2. Pick **Quote** or **PO**.
-3. Choose a PDF, a photo, an Excel or CSV file, or paste the text.
-4. Wait while MIRA reads it (up to two minutes). The review screen opens.
-5. Check the draft next to the source file. Fields marked red block Save; amber ones need a look. Pick the supplier, our company and the catalogue item for each line if they did not match.
-6. Press **Save as quote** or **Save as draft PO**. Nothing is written before this. A quote is saved as Open; a PO is saved as Draft under an Accepted quote. The Inbox row becomes Done and links to the deal.
+1. Open **Inbox** and drop the file in **Add a document**, or open **Ask MIRA** and ask her.
+2. Open the draft (**Review and save**). Change the type (Quote / PI, PO, Payment) if it is wrong.
+3. Check every field beside the file. Red fields block Save; amber ones need a look.
+4. Press Save. A quote is saved as Open; a PO as Draft under an Accepted quote; a payment is recorded on its PO (amount per PO, bank fee, account). The Inbox row becomes Done and links to the deal.
 
-How it works: the server pulls the text out of the file (OCR only for a PDF with no text layer, or a photo), sends it to MIRA with a read-only instruction, and checks her JSON. If the JSON is wrong it asks her once more, then shows her raw answer. Every import, read and save is written to `43.1_inbox_audit`: who, when, the file, MIRA's raw answer and what the user changed before Save.
+How the chat works: files go to the person's own folder in the private `mira-chat` bucket. The server sends pictures to MIRA as pictures; if her API refuses pictures, it sends their OCR text and a download link valid for one hour instead. Other files go as their text and a link. MIRA writes an entry as an `icaproc-draft` block; the server checks it and makes the Inbox draft. Every message is kept in `43.2_mira_chat`; every draft, read and save is in `43.1_inbox_audit`.
 
 Tests use a local mock of MIRA's API (`lib/dev/miraMock.ts`) and never call the real one: `npm test`.

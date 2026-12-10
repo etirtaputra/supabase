@@ -24,8 +24,8 @@ test('the request: POST /chat/completions, model hermes-agent, Bearer key, syste
     assert.equal(req.auth, `Bearer ${KEY}`);
     assert.equal(req.body.model, MIRA_MODEL);
     assert.equal(req.body.messages?.[0].role, 'system');
-    assert.match(req.body.messages?.[0].content ?? '', /Do NOT create, change or delete anything in ICAPROC/);
-    assert.match(req.body.messages?.[1].content ?? '', /QUOTATION Q-9/);
+    assert.match(String(req.body.messages?.[0].content ?? ''), /Do NOT create, change or delete anything in ICAPROC/);
+    assert.match(String(req.body.messages?.[1].content ?? ''), /QUOTATION Q-9/);
   } finally { await mira.close(); }
 });
 
@@ -38,7 +38,7 @@ test('a bad answer is retried once with the errors; a good second answer is used
     assert.equal(r.replies.length, 2);
     const retry = mira.requests[1].body.messages ?? [];
     assert.equal(retry[2].role, 'assistant');
-    assert.match(retry[3].content, /cannot be used/);
+    assert.match(String(retry[3].content), /cannot be used/);
   } finally { await mira.close(); }
 });
 

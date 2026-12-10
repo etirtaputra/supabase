@@ -23,9 +23,11 @@ export interface MiraMockStep {
   delayMs?: number;
   /** Close the connection without an answer. */
   hangUp?: boolean;
+  /** Refuse (HTTP 400) a request that carries a picture, like a text-only server would. */
+  rejectImages?: boolean;
 }
 
-export interface MiraMockRequest { auth: string | null; body: { model?: string; messages?: { role: string; content: string }[] } & Record<string, unknown> }
+export interface MiraMockRequest { auth: string | null; body: { model?: string; messages?: { role: string; content: string | { type: string; text?: string; image_url?: { url: string } }[] }[] } & Record<string, unknown> }
 
 export interface MiraMock {
   /** Base URL, like MIRA_API_URL: http://127.0.0.1:PORT/v1 */
@@ -56,6 +58,8 @@ export async function startMiraMock(opts: { key: string; steps: MiraMockStep[] }
     if (step.delayMs) await new Promise((r) => setTimeout(r, step.delayMs));
     if (step.hangUp) { req.socket.destroy(); return; }
     if (step.status && step.status !== 200) return send(step.status, { error: { message: `mock status ${step.status}` } });
+    const pictures = (body.messages ?? []).some((m) => Array.isArray(m.content) && m.content.some((p) => p.type === 'image_url'));
+    if (step.rejectImages && pictures) return send(400, { error: { message: 'image input is not supported' } });
     send(200, {
       id: `chatcmpl-mock-${i}`, object: 'chat.completion', model: 'hermes-agent',
       choices: [{ index: 0, finish_reason: 'stop', message: { role: 'assistant', content: step.reply ?? '' } }],

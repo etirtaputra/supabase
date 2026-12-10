@@ -61,9 +61,13 @@ test('what needs a person: new supplier, unmatched line, totals that do not add 
 });
 
 test('not a supplier deal document → review, never a deal', () => {
-  const p = buildProposal({ document_type: 'payment_proof', is_supplier_document: true }, db);
+  const p = buildProposal({ document_type: 'other', is_supplier_document: true }, db);
   assert.equal(p.action, 'review');
   assert.equal(p.withPo, false);
+  // A payment slip is no deal either: it becomes a payment draft (2026-12-10).
+  const pay = buildProposal({ document_type: 'payment_proof', is_supplier_document: true }, db);
+  assert.equal(pay.action, 'record_payment');
+  assert.equal(pay.withPo, false);
   const q = buildProposal({ document_type: 'proforma_invoice', is_supplier_document: false }, db);
   assert.equal(q.action, 'review');
 });

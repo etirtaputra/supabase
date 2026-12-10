@@ -1,9 +1,14 @@
 /**
- * POST /api/inbox/:id/save — Save on the MIRA review screen (owner,
+ * POST /api/inbox/:id/save — Save on the Inbox review page (owner,
  * 2026-12-10: "Nothing is saved until the user presses Save. Then create the
- * quote or PO as a draft, with the source file attached.").
+ * quote or PO as a draft, with the source file attached." — and later the
+ * same day: one review page for every document, payments included).
  *
- * Body: { draft: ImportDraft } — what the person checked and edited.
+ * Body: { draft: ImportDraft } — a quote or PO the person checked and edited,
+ *    or { payment: PaymentDraft } — a payment proof (lib/paymentImport):
+ *   6.0_po_costs per PO (+ the bank fee), and a payment_batches row when one
+ *   transfer pays several POs. The row keeps the cost ids (cost_ids).
+ * Read by Claude or by MIRA, the same page and the same rules.
  * Owner and buy_admin only. Writes AS THE CALLER (RLS as on every screen):
  *   quote → 4.0 (Open) + 4.1
  *   PO    → 4.0 (Accepted) + 4.1, then 5.0 (Draft) + 5.1, total stamped last
@@ -18,6 +23,7 @@ import { canImport } from '@/lib/importAccess';
 import { INBOX_TABLE } from '@/lib/inboxProcess';
 import { writeAudit } from '@/lib/inboxMiraProcess';
 import { planImportWrite, diffDraft, draftNote, type ImportDraft } from '@/lib/importChecks';
+import { planPaymentWrite, diffPayment, type PaymentDraft } from '@/lib/paymentImport';
 
 export const runtime = 'nodejs';
 export const dynamic = 'force-dynamic';
@@ -31,18 +37,21 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   let caller;
   try { caller = await callerFromRequest(request); }
   catch (e) { return e instanceof AgentAuthError ? fail(e.status, e.message) : fail(500, 'Sign-in check failed'); }
-  if (!canImport(caller.role)) return fail(403, 'Only the owner and buy admins can save MIRA imports.');
+  if (!canImport(caller.role)) return fail(403, 'Only the owner and buy admins can save from the review page.');
   const db = caller.client;
 
-  const body = await request.json().catch(() => null) as { draft?: ImportDraft } | null;
+  const body = await request.json().catch(() => null) as { draft?: ImportDraft; payment?: PaymentDraft } | null;
   const draft = body?.draft;
-  if (!draft || !Array.isArray(draft.items)) return fail(400, 'Send the reviewed draft.');
+  const payment = body?.payment;
+  if (!(draft && Array.isArray(draft.items)) && !(payment && Array.isArray(payment.allocations))) return fail(400, 'Send the reviewed draft.');
 
   const { data: row } = await db.from(INBOX_TABLE).select('item_id, status, reader, file_name, file_sha256, extracted').eq('item_id', id).maybeSingle();
   if (!row) return fail(404, 'No such inbox item (or not visible to your role).');
-  if (row.reader !== 'mira') return fail(400, 'This document was not read by MIRA. Use Create deal in the Inbox.');
   if (row.status === 'done') return fail(409, 'This document is already saved.');
-  if (row.status !== 'proposed') return fail(409, 'MIRA has no draft for this document yet. Read it again first.');
+  if (row.status !== 'proposed') return fail(409, 'There is no draft for this document yet. Read it again first.');
+
+  if (payment) return savePayment(db, id, row, payment, caller.email || null);
+  if (!draft) return fail(400, 'Send the reviewed draft.');
 
   const plan = planImportWrite(draft, { itemId: id, email: caller.email || null });
   if (!('write' in plan)) return fail(422, 'Fix the marked fields first.', { flags: plan.errors });
@@ -97,4 +106,46 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
     changes: original ? diffDraft(original, draft) : null, quote_id: quoteId, po_id: poId,
   });
   return NextResponse.json({ item: done.data, quote_id: quoteId, po_id: poId, ...(auditError ? { warning: `Saved, but the audit line was not written: ${auditError}` } : {}) });
+}
+
+type Db = Awaited<ReturnType<typeof callerFromRequest>>['client'];
+
+/** A payment proof → 6.0_po_costs (+ payment_batches), as the caller. Anything this call wrote is removed again on a failure. */
+async function savePayment(db: Db, id: string, row: { file_name: string; file_sha256: string | null; extracted: unknown }, payment: PaymentDraft, email: string | null) {
+  const plan = planPaymentWrite(payment);
+  if (!('write' in plan)) return fail(422, 'Fix the marked fields first.', { flags: plan.errors });
+  const w = plan.write;
+  const poIds = [...new Set(payment.allocations.map((a) => String(a.po_id)))];
+  const { data: seen } = await db.from('5.0_purchases').select('po_id').in('po_id', poIds);
+  if ((seen ?? []).length !== poIds.length) return fail(422, 'A PO picked for this payment is not in ICAPROC (or not visible to your role).');
+
+  let batchId: string | null = null;
+  let costIds: string[] = [];
+  const undo = async () => {
+    if (costIds.length) await db.from('6.0_po_costs').delete().in('cost_id', costIds);
+    if (batchId) await db.from('payment_batches').delete().eq('batch_id', batchId);
+  };
+  const stop = async (msg: string) => { await undo(); return fail(/row-level security/i.test(msg) ? 403 : 500, `Nothing was saved: ${msg}`); };
+
+  if (w.batch) {
+    const b = await db.from('payment_batches').insert(w.batch).select('batch_id').single();
+    if (b.error || !b.data) return stop(b.error?.message ?? 'the payment batch was not created');
+    batchId = String(b.data.batch_id);
+  }
+  const c = await db.from('6.0_po_costs').insert(w.costs.map((r) => (batchId ? { ...r, batch_id: batchId } : r))).select('cost_id');
+  if (c.error) return stop(c.error.message);
+  costIds = (c.data ?? []).map((r) => String(r.cost_id));
+
+  const done = await db.from(INBOX_TABLE).update({
+    status: 'done', po_id: payment.allocations[0]?.po_id ?? null, cost_ids: costIds,
+    done_at: new Date().toISOString(), done_by_email: email,
+  }).eq('item_id', id).select('*').single();
+  if (done.error) return stop(done.error.message);
+
+  const original = (row.extracted as { payment_draft?: PaymentDraft } | null)?.payment_draft;
+  const auditError = await writeAudit(db, {
+    item_id: id, event: 'saved', file_name: row.file_name, file_sha256: row.file_sha256, doc_type: 'payment',
+    changes: original ? diffPayment(original, payment) : null, po_id: payment.allocations[0]?.po_id ?? null,
+  });
+  return NextResponse.json({ item: done.data, cost_ids: costIds, batch_id: batchId, ...(auditError ? { warning: `Saved, but the audit line was not written: ${auditError}` } : {}) });
 }

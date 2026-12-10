@@ -48,7 +48,7 @@ test('a good read: draft stored on the row, audit line with the raw reply, no qu
     const row = await processMiraItem(f.db, item, { cfg: { url: mira.url, key: KEY } });
     assert.equal(row.status, 'proposed');
     assert.equal(row.text_method, 'pdf_text');
-    assert.match(mira.requests[0].body.messages?.[1].content ?? '', /Q-118/, 'MIRA got the PDF text');
+    assert.match(String(mira.requests[0].body.messages?.[1].content ?? ''), /Q-118/, 'MIRA got the PDF text');
     const ex = row.extracted as { draft: { supplier_id: string; company_id: string; items: { component_id: string }[] }; mira_raw: string[] };
     assert.equal(ex.draft.supplier_id, 's1');
     assert.equal(ex.draft.company_id, 'c1');

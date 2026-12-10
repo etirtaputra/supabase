@@ -12,6 +12,7 @@ import { dealsFrom, findDuplicates, dupMessage, type DupHit, type DupInboxItem }
 import { checkPoTotal, totalDisagrees } from './poTotals.ts';
 import { matchShipmentPo, docName, parseContainers, type ShipMode } from './shipments.ts';
 import { groupSet } from './lifecycles.ts';
+import type { ReadPayment } from './paymentImport.ts';
 
 /** What the reader returns (lib/inboxRead.ts) — the shape New Deal's pre-fill reads. */
 export interface ReadDocument {
@@ -35,8 +36,10 @@ export interface ReadDocument {
   containers?: string[] | string | null;
   port_loading?: string | null; port_discharge?: string | null;
   etd?: string | null; eta?: string | null;
-  /** Every PI / PO / invoice number printed on it — how a BL finds its PO. */
+  /** Every PI / PO / invoice number printed on it — how a BL finds its PO, and a payment its PO. */
   references?: string[] | null;
+  /** A payment proof (2026-12-10) — lib/paymentImport paymentDraftFrom reads this. */
+  payment?: ReadPayment | null;
 }
 
 export interface InboxLookups<C extends CatalogueItem = CatalogueItem> {
@@ -54,8 +57,8 @@ export interface InboxLookups<C extends CatalogueItem = CatalogueItem> {
 export interface ProposedLine { description: string; quantity: number | null; unit_price: number | null; component_id: string | null; component_name: string | null }
 
 export interface InboxProposal {
-  /** create_deal: a supplier's PI / quote / PO. track_shipment: a BL / AWB, onto its PO's shipment. review: anything else — a person decides. */
-  action: 'create_deal' | 'review' | 'track_shipment';
+  /** create_deal: a supplier's PI / quote / PO. track_shipment: a BL / AWB, onto its PO's shipment. record_payment: a payment proof, onto its PO. review: anything else — a person decides. */
+  action: 'create_deal' | 'review' | 'track_shipment' | 'record_payment';
   /** A PI or PO goes in as quote + PO; a quote alone as a quote. */
   withPo: boolean;
   docType: string;
@@ -152,9 +155,34 @@ function buildShipmentProposal<C extends CatalogueItem>(doc: ReadDocument, db: I
   };
 }
 
+/**
+ * A payment proof: what the card shows. Which PO it pays, at what rate and as
+ * what kind of payment is the payment draft's job (lib/paymentImport) — it
+ * needs the payments already recorded, which these lookups do not carry.
+ */
+function buildPaymentProposal<C extends CatalogueItem>(doc: ReadDocument, db: InboxLookups<C>): InboxProposal {
+  const p = doc.payment ?? {};
+  const name = p.beneficiary_name ?? doc.supplier_name ?? null;
+  const sup = matchByName(name, db.suppliers, (s) => s.supplier_name);
+  const com = matchByName(p.payer_name ?? doc.company_name, db.companies, (c) => c.legal_name);
+  const notes: NonNullable<InboxProposal['notes']> = [];
+  const warnings: string[] = [];
+  if (num(p.amount) == null) { notes.push({ text: 'No amount was read — type it in before saving.' }); warnings.push('No amount was read — type it in before saving.'); }
+  return {
+    action: 'record_payment', withPo: false, docType: 'payment_proof',
+    docNumber: p.reference ?? null, docDate: p.payment_date ?? null,
+    supplier: { name, id: sup ? String(sup.supplier_id) : null, matchedName: sup?.supplier_name ?? null },
+    company: { name: p.payer_name ?? doc.company_name ?? null, id: com ? String(com.company_id) : null, matchedName: com?.legal_name ?? null },
+    currency: p.currency ?? doc.currency ?? null,
+    total: num(p.amount) ?? num(doc.total_value), itemsSum: 0, freight: 0, lines: [], matchedLines: 0,
+    duplicate: null, duplicates: [], warnings, notes,
+  };
+}
+
 export function buildProposal<C extends CatalogueItem>(doc: ReadDocument, db: InboxLookups<C>): InboxProposal {
   const docType = String(doc.document_type || 'other');
   if (SHIPPING_TYPES.has(docType)) return buildShipmentProposal(doc, db);
+  if (docType === 'payment_proof') return buildPaymentProposal(doc, db);
   const isDeal = DEAL_TYPES.has(docType) && doc.is_supplier_document !== false;
   const docNumber = doc.pi_number || doc.quote_number || doc.po_number || null;
   const docDate = doc.pi_date || doc.quote_date || doc.po_date || null;

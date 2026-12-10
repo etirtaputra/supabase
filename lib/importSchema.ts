@@ -249,3 +249,39 @@ export function toReadDocument(doc: ImportDoc): ReadDocument & { mira: ImportDoc
     mira: doc,
   };
 }
+
+/**
+ * The Inbox reader's answer (lib/inboxRead, Claude) as an import document, so
+ * a PI, quote or PO read by Claude is reviewed and saved on the same page as
+ * one read by MIRA (owner, 2026-12-10: one upload box, one review page).
+ * `asPo`: a PI or PO goes in as quote + PO (lib/inboxMatch `withPo`).
+ */
+export function importDocFromRead(doc: ReadDocument, asPo: boolean): ImportDoc {
+  const n = (v: unknown): number | null => { const x = Number(v); return v == null || v === '' || !Number.isFinite(x) ? null : x; };
+  const t = (v: unknown): string | null => (v == null || String(v).trim() === '' ? null : String(v).trim());
+  const number = asPo ? t(doc.pi_number) ?? t(doc.po_number) ?? t(doc.quote_number) : t(doc.quote_number) ?? t(doc.pi_number) ?? t(doc.po_number);
+  const lead = n((doc as { lead_time_days?: unknown }).lead_time_days);
+  return {
+    doc_type: asPo ? 'po' : 'quote',
+    doc_number: number,
+    doc_date: t(doc.pi_date) ?? t(doc.quote_date) ?? t(doc.po_date),
+    supplier_name: t(doc.supplier_name),
+    buyer_name: t(doc.company_name),
+    currency: t(doc.currency)?.toUpperCase() ?? null,
+    items: (doc.line_items ?? []).map((l) => ({
+      description: t(l.description), part_number: t(l.model_sku), brand: t(l.brand),
+      qty: n(l.quantity), unit: t(l.unit), unit_price: n(l.unit_price), discount: 0,
+      // The reader gives no line amount of its own; qty × price is computed on the page.
+      line_total: null,
+    })),
+    subtotal: null,
+    tax: null,
+    freight: n(doc.freight_charges_intl),
+    total: n(doc.total_value),
+    payment_terms: t((doc as { payment_terms?: unknown }).payment_terms),
+    delivery_terms: t((doc as { incoterms?: unknown }).incoterms),
+    validity: null,
+    notes: lead != null ? `Lead time ${lead} days` : null,
+    uncertain_fields: [],
+  };
+}
