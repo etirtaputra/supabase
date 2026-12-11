@@ -43,6 +43,14 @@ export interface BomRow {
   componentId: string | null;
   brand: string;
   remarks: string;
+  /**
+   * A typed quantity someone checked against the drawings (who, when, and the
+   * value they checked). A typed value that changes after it was confirmed
+   * reads as unconfirmed again. Absent = not confirmed. Linked rows need none.
+   */
+  confirmed?: { by: string; at: string; value: number | null } | null;
+  /** Flagged as an open item (waiting on a drawing, a quote, a decision). Never changes a number. */
+  open?: boolean;
 }
 
 export interface BomCategory { key: string; label: string }

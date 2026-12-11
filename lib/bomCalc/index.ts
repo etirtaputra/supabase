@@ -20,6 +20,7 @@ import { calculateRaceway, newRacewayDoc, type RacewayDoc, type RacewayResult } 
 import { calculateCivil, newCivilDoc, type CivilDoc, type CivilResult } from './civil.ts';
 import { calculateWorks, crossCheckLabour, newWorksDoc, priceWorksPercent, type WorksDoc, type WorksResult } from './works.ts';
 import { describeKey, unusedKeys, isCostKey, type SourceTab } from './links.ts';
+import type { ReviewSignOff } from './steps.ts';
 import { crossCheckPvsyst, type PvsystReport } from './pvsyst.ts';
 import { calculateMounting, mountingValues, newMountingDoc, MOUNTING_DEFAULTS, type MountingDoc, type MountingResult } from './mounting.ts';
 
@@ -58,6 +59,8 @@ export interface BomCalcDoc {
    * the proposal changes only when someone presses Update and confirms.
    */
   proposal?: ProposalLink | null;
+  /** The second engineer's sign-off on the Review step (lib/bomCalc/steps). Absent = not checked. */
+  review?: ReviewSignOff | null;
 }
 
 export interface BomCalcResult {

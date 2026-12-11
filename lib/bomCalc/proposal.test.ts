@@ -156,3 +156,17 @@ test('quote numbers: a revision of a revision counts up', () => {
   assert.equal(nextRevisionNumber('Q-20261203-AB12-REV2'), 'Q-20261203-AB12-REV3');
   assert.match(newQuoteNumber('2026-12-03'), /^Q-20261203-[A-Z0-9]{1,4}$/);
 });
+
+test('linking an existing proposal matches lines only when the match is unique', async () => {
+  const { matchExistingLines } = await import('./proposal.ts');
+  const ls: ProposalLine[] = [
+    { key: 'row:a', group: 'bos', section: 'Cable', description: 'Solar cable 6 mm²', brand: '', quantity: 1, unit: 'm', cost: 1, sell: 1, componentId: 'C1', note: '' },
+    { key: 'row:b', group: 'bos', section: 'Cable', description: 'Solar cable 4 mm²', brand: '', quantity: 1, unit: 'm', cost: 1, sell: 1, componentId: null, note: '' },
+    { key: 'row:c', group: 'bos', section: 'Cable', description: 'Gland', brand: '', quantity: 1, unit: 'pcs', cost: 1, sell: 1, componentId: 'C9', note: '' },
+    { key: 'row:d', group: 'bos', section: 'Cable', description: 'Gland', brand: '', quantity: 1, unit: 'pcs', cost: 1, sell: 1, componentId: 'C9', note: '' },
+  ];
+  const it = (item_id: string, description: string, component_id: string | null, parent_item_id: string | null = null): LiveItem =>
+    ({ item_id, section_id: 's', parent_item_id, component_id, description, brand: null, quantity: 1, unit: 'm', cost_price: 1, sell_price: 1, sort_order: 0 });
+  const m = matchExistingLines(ls, [it('i1', 'PV cable', 'C1'), it('i2', '  solar CABLE 4 mm² ', null), it('i3', 'Gland', 'C9'), it('i4', 'Solar cable 4 mm²', null, 'i1')]);
+  assert.deepEqual(m, { 'row:a': 'i1', 'row:b': 'i2' });   // C9 twice on the calculation side → not matched; the sub-line never
+});

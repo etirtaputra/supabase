@@ -326,3 +326,37 @@ export function headerPatch(changes: HeaderChange[], now: LiveHeader): { system_
   if (specsChanged) out.system_specs = specs;
   return out;
 }
+
+// ── Link a calculation to a proposal that already exists ────────────────────
+/**
+ * Which lines of an EXISTING proposal (made by hand, or from an older
+ * calculation) are the calculation's lines — so a first Update changes them
+ * instead of adding them a second time. A match must be unique on both sides:
+ * first the same catalogue item, then the same description (case and spacing
+ * ignored). Sub-lines are never matched. Anything unmatched is left alone:
+ * the calculation's line is added by the Update, the proposal's line stays
+ * hand-typed. Nothing is written here.
+ */
+export function matchExistingLines(lines: ProposalLine[], items: LiveItem[]): Record<string, string> {
+  const top = items.filter((i) => !i.parent_item_id);
+  const out: Record<string, string> = {};
+  const taken = new Set<string>();
+  const uniq = <T, K>(xs: T[], key: (x: T) => K | null) => {
+    const m = new Map<K, T[]>();
+    for (const x of xs) { const k = key(x); if (k == null) continue; m.set(k, [...(m.get(k) ?? []), x]); }
+    return m;
+  };
+  const pass = <K>(lk: (l: ProposalLine) => K | null, ik: (i: LiveItem) => K | null) => {
+    const ls = uniq(lines.filter((l) => !out[l.key]), lk);
+    const is = uniq(top.filter((i) => !taken.has(i.item_id)), ik);
+    for (const [k, l] of ls) {
+      const i = is.get(k);
+      if (l.length !== 1 || !i || i.length !== 1) continue;
+      out[l[0].key] = i[0].item_id; taken.add(i[0].item_id);
+    }
+  };
+  pass((l) => l.componentId || null, (i) => i.component_id || null);
+  const norm = (s: string | null | undefined) => { const t = (s ?? '').trim().toLowerCase().replace(/\s+/g, ' '); return t || null; };
+  pass((l) => norm(l.description), (i) => norm(i.description));
+  return out;
+}

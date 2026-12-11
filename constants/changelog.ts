@@ -20,6 +20,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-11T00:48:00Z",
+    title: "Kalkulator BOM: enam langkah, panel masalah dan diagram satu garis",
+    details: [
+      "Dua belas tab menjadi enam langkah sesuai urutan desain.",
+      "Panel masalah di samping pekerjaan, dengan tombol Buka dan Perbaiki. Usulan ganti ukuran kabel dan tray dicek lewat perhitungan dan bisa dilihat dulu sebelum Terapkan.",
+      "Diagram satu garis bisa diklik.",
+      "Tabel BOM: tanda hitung/ketik, konfirmasi, catatan, tanda item terbuka, filter dan rumus =.",
+      "Langkah Tinjau: kesiapan, tanda tangan engineer kedua, dan pilihan membuat, memperbarui atau menautkan EPC Proposal.",
+      "Undo/redo. Cara hitung tidak berubah.",
+    ],
+  },
+  {
     at: "2026-12-11T00:21:00Z",
     title: "Cegah data ganda: Kotak Masuk, MIRA dan input manual",
     details: [

@@ -12,7 +12,7 @@
  * Update proposal (components/bomCalc/ProposalButton), after the user has
  * seen what will change.
  */
-import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { createSupabaseClient } from '@/lib/supabase';
@@ -24,7 +24,6 @@ import { useSupabaseData } from '@/hooks/useSupabaseData';
 import { useSettings } from '@/hooks/useSettings';
 import { fmtRp } from '@/lib/formatters';
 import { isOfferable } from '@/lib/itemVisibility';
-import { catalogMatches } from '@/lib/catalogSearch';
 import { computeTUCMap, pickCost, fxFromHistory } from '@/lib/computeTUC';
 import { useEpcCostBase } from '@/hooks/useEpcCostBase';
 import { deriveExchangeRates } from '@/lib/exchangeRates';
@@ -36,27 +35,32 @@ import { cableTypeFromName } from '@/lib/bomCalc/cables';
 import { segmentCatalogue, segmentR20 } from '@/lib/bomCalc/ac';
 import { pvR20, pvAmpacity, type ModuleSpec, type InverterSpec, type PvSize } from '@/lib/bomCalc/dc';
 import { CatNum, StringsPerMpptField, CatalogueSelect, Readiness, CatalogueChanged, SourceTag, type CatRef } from '@/components/bomCalc/CatalogueBits';
-import { STANDARD_CATEGORIES, typedRow } from '@/lib/bomCalc/template';
 import { CABLE_TYPES, AC_SIZES_MM2, type CableType } from '@/lib/bomCalc/cables';
 import { bomExportHtml } from '@/lib/bomCalc/exportHtml';
-import { explainKey, usageByKey, type Explanation } from '@/lib/bomCalc/links';
+import { explainKey, usageByKey } from '@/lib/bomCalc/links';
+import { STEPS, SECTION_STEP, placeChecks, stepStates, type Issue, type Section, type StepId } from '@/lib/bomCalc/steps';
+import { suggestFixes, type Fix } from '@/lib/bomCalc/fixes';
 import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN } from '@/components/bomCalc/Fields';
-import { TAB_LABEL, fmtN, UsedBy, LinkLines, LinkSelect } from '@/components/bomCalc/LinkBits';
+import { TAB_LABEL, fmtN, UsedBy, LinkLines } from '@/components/bomCalc/LinkBits';
 import { RacewayTab } from '@/components/bomCalc/RacewayTab';
 import { CivilTab } from '@/components/bomCalc/CivilTab';
 import { MountingTab } from '@/components/bomCalc/MountingTab';
 import { WorksTab } from '@/components/bomCalc/WorksTab';
 import { DeleteCalc } from '@/components/bomCalc/DeleteCalc';
 import { ProposalButton } from '@/components/bomCalc/ProposalButton';
+import { StepRail } from '@/components/bomCalc/StepRail';
+import { IssuesPanel } from '@/components/bomCalc/IssuesPanel';
+import { SingleLine } from '@/components/bomCalc/SingleLine';
+import { ReviewStep } from '@/components/bomCalc/ReviewStep';
+import { BomTable } from '@/components/bomCalc/BomTable';
+import DocumentPresence from '@/components/ui/DocumentPresence';
 import type { ProposalLink } from '@/lib/bomCalc/proposal';
 import { ParamsTab } from '@/components/bomCalc/ParamsTab';
 import { PvsystTab } from '@/components/bomCalc/PvsystTab';
-import { BOM_PARAMS, differs } from '@/lib/bomCalc/params';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
 import { PvsystImport } from '@/components/ui/PvsystImport';
 import type { Component } from '@/types/database';
 
-type Tab = 'strings' | 'dc' | 'ac' | 'mounting' | 'raceway' | 'civil' | 'works' | 'bom' | 'links' | 'params' | 'pvsyst' | 'checks';
 interface SpecItem { component_id: string; supplier_model: string; internal_description: string | null; category: string; specifications: Record<string, unknown> | null }
 
 /** Results that must land in a BOM row (the same list unusedKeys checks). */
@@ -80,7 +84,16 @@ export default function BomCalcEditorPage() {
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notFound, setNotFound] = useState(false);
-  const [tab, setTab] = useState<Tab>('strings');
+  // The six steps (lib/bomCalc/steps). Each shows its sections one under the other.
+  const [step, setStep] = useState<StepId>('project');
+  const show = (sec: Section) => SECTION_STEP[sec] === step;
+  const [flash, setFlash] = useState<string | null>(null);
+  /** Open the step that holds a section and bring it, or one line in it, into view. */
+  const goSection = (sec: Section, anchor?: string) => {
+    setStep(SECTION_STEP[sec]);
+    setFlash(anchor ?? null);
+    setTimeout(() => document.getElementById(anchor ?? `sec-${sec}`)?.scrollIntoView({ behavior: 'smooth', block: anchor ? 'center' : 'start' }), 60);
+  };
 
   // ── Load ──
   useEffect(() => {
@@ -127,9 +140,26 @@ export default function BomCalcEditorPage() {
   // Both directions of every link: a key's explanation, and the BOM rows that read it.
   const usage = useMemo(() => usageByKey(doc?.rows ?? []), [doc]);
   const explain = useCallback((key: string) => (doc && res ? explainKey(doc, res.values, res.dc, res.ac, key, res.raceway, res.civil, res.works, res.mounting) : null), [doc, res]);
+  // Where each open check belongs, and the changes that would clear it or
+  // save money (lib/bomCalc/steps, lib/bomCalc/fixes). The fixes try every
+  // candidate size through the whole calculation, so they run on a deferred
+  // copy and never slow the typing.
+  const issues = useMemo(() => (doc && res ? placeChecks(doc, res) : []), [doc, res]);
+  const states = useMemo(() => stepStates(issues), [issues]);
+  const rowProblems = useMemo(() => {
+    const m = new Map<string, string>();
+    for (const i of issues) if (i.rowId && !m.has(i.rowId)) m.set(i.rowId, i.message);
+    return m;
+  }, [issues]);
+  const acCables = useMemo(() => specItems.filter((s) => s.category === 'ac_cable').map((s) => cableFromSpecs(s.component_id, s.supplier_model, s.specifications)), [specItems]);
+  const lazyDoc = useDeferredValue(doc);
+  const fixes = useMemo(() => {
+    if (!lazyDoc) return [];
+    try { return suggestFixes(lazyDoc, computeBomCalc(lazyDoc), { acCables }); } catch { return []; }
+  }, [lazyDoc, acCables]);
   const [focusRow, setFocusRow] = useState<string | null>(null);
   const goToRow = (rowId: string) => {
-    setTab('bom'); setFocusRow(rowId);
+    setStep('bom'); setFocusRow(rowId);
     setTimeout(() => document.getElementById(`row-${rowId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
   };
   /** BOM rows that take a segment's cable, directly or through the per-cable total. */
@@ -137,7 +167,40 @@ export default function BomCalcEditorPage() {
     [...(usage.get(`ac.seg.${segId}.${part}`) ?? []), ...(cable ? usage.get(`ac.cable.${cable}`) ?? [] : [])];
 
   // ── Edit helpers ──
-  const edit = (fn: (d: BomCalcDoc) => BomCalcDoc) => { setDoc((d) => (d ? fn(d) : d)); setDirty(true); };
+  // Every change goes through edit(), so every change can be undone. Typing
+  // in one field within a second is one step, not one per key.
+  const docRef = useRef(doc);
+  docRef.current = doc;
+  const [hist, setHist] = useState<{ past: BomCalcDoc[]; future: BomCalcDoc[] }>({ past: [], future: [] });
+  const lastEdit = useRef(0);
+  const edit = (fn: (d: BomCalcDoc) => BomCalcDoc, checkpoint = false) => {
+    const d = docRef.current;
+    if (!d) return;
+    const next = fn(d);
+    const now = Date.now();
+    if (checkpoint || now - lastEdit.current > 1000) setHist((h) => ({ past: [...h.past.slice(-99), d], future: [] }));
+    else setHist((h) => (h.future.length ? { ...h, future: [] } : h));
+    lastEdit.current = checkpoint ? 0 : now;
+    docRef.current = next;
+    setDoc(next); setDirty(true);
+  };
+  const undo = () => {
+    const d = docRef.current;
+    if (!d || !hist.past.length) return;
+    const prev = hist.past[hist.past.length - 1];
+    setHist({ past: hist.past.slice(0, -1), future: [d, ...hist.future] });
+    lastEdit.current = 0; docRef.current = prev; setDoc(prev); setDirty(true);
+  };
+  const redo = () => {
+    const d = docRef.current;
+    if (!d || !hist.future.length) return;
+    const [nx, ...rest] = hist.future;
+    setHist({ past: [...hist.past, d], future: rest });
+    lastEdit.current = 0; docRef.current = nx; setDoc(nx); setDirty(true);
+  };
+  const undoRef = useRef(undo); undoRef.current = undo;
+  const redoRef = useRef(redo); redoRef.current = redo;
+  const applyFix = (f: Fix) => edit((d) => f.apply(d), true);
   const setProject = (p: Partial<BomCalcDoc['project']>) => edit((d) => ({ ...d, project: { ...d.project, ...p } }));
   const setModule = (m: Partial<BomCalcDoc['module']>) => edit((d) => ({ ...d, module: { ...d.module, ...m } }));
   const setGroup = (gid: string, p: Partial<BomCalcDoc['inverterGroups'][number]>) =>
@@ -147,6 +210,15 @@ export default function BomCalcEditorPage() {
   const setRoof = (rid: string, p: Partial<RoofRun>) => edit((d) => ({ ...d, roofs: d.roofs.map((r) => (r.id === rid ? { ...r, ...p } : r)) }));
   const setSeg = (sid: string, p: Partial<AcSegment>) => edit((d) => ({ ...d, acSegments: d.acSegments.map((s) => (s.id === sid ? { ...s, ...p } : s)) }));
   const setRow = (rid: string, p: Partial<BomRow>) => edit((d) => ({ ...d, rows: d.rows.map((r) => (r.id === rid ? { ...r, ...p } : r)) }));
+
+  // A colleague saved this calculation while it is open here (components/ui/DocumentPresence).
+  const [peerSaved, setPeerSaved] = useState(false);
+  const loadTheirs = async () => {
+    const { data, error: e } = await supabase.from('10.6_bom_calcs').select('title, doc, updated_at').eq('calc_id', id).maybeSingle();
+    if (e || !data) { setError(e?.message ?? t('This calculation does not exist or was deleted.')); return; }
+    setTitle(data.title ?? ''); setDoc(data.doc as BomCalcDoc); setSavedAt(data.updated_at);
+    setDirty(false); setPeerSaved(false); setHist({ past: [], future: [] });
+  };
 
   // ── Save ──
   const save = useCallback(async () => {
@@ -181,7 +253,15 @@ export default function BomCalcEditorPage() {
   const dirtyRef = useRef(dirty);
   dirtyRef.current = dirty;
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => { if ((e.ctrlKey || e.metaKey) && e.key === 's') { e.preventDefault(); saveRef.current(); } };
+    const onKey = (e: KeyboardEvent) => {
+      if (!(e.ctrlKey || e.metaKey)) return;
+      if (e.key === 's') { e.preventDefault(); saveRef.current(); return; }
+      // Undo / redo of the calculation — not inside a field, where the browser undoes the typing.
+      const el = e.target as HTMLElement | null;
+      if (el && (el.tagName === 'INPUT' || el.tagName === 'TEXTAREA' || el.tagName === 'SELECT' || el.isContentEditable)) return;
+      if (e.key.toLowerCase() === 'z' && !e.shiftKey) { e.preventDefault(); undoRef.current(); }
+      else if ((e.key.toLowerCase() === 'z' && e.shiftKey) || e.key.toLowerCase() === 'y') { e.preventDefault(); redoRef.current(); }
+    };
     const onUnload = (e: BeforeUnloadEvent) => { if (dirtyRef.current) { e.preventDefault(); e.returnValue = ''; } };
     window.addEventListener('keydown', onKey);
     window.addEventListener('beforeunload', onUnload);
@@ -197,6 +277,15 @@ export default function BomCalcEditorPage() {
     a.click();
   };
 
+  /** Go to where an open problem is: its BOM row, its roof or segment, or its section. */
+  const goIssue = (i: Issue) => {
+    if (i.rowId) { goToRow(i.rowId); return; }
+    if (doc && i.section === 'ac') { const sg = doc.acSegments.find((x) => x.label === i.where); if (sg) { goSection('ac', `seg-${sg.id}`); return; } }
+    if (doc && i.section === 'dc') { const rf = doc.roofs.find((x) => x.label === i.where); if (rf) { goSection('dc', `roof-${rf.id}`); return; } }
+    if (doc && i.section === 'strings') { const g = doc.inverterGroups.find((x) => x.label === i.where || x.inverter.model === i.where); if (g) { goSection('strings', `grp-${g.id}`); return; } }
+    goSection(i.section);
+  };
+
   if (!ready) return null;
   if (notFound) return <div className="max-w-3xl mx-auto px-4 py-10 text-sm text-slate-400">{t('This calculation does not exist or was deleted.')} <Link href="/proposals/bom" className="text-emerald-300">{t('Back to the list')}</Link></div>;
   if (!doc || !res) return <div className="max-w-3xl mx-auto px-4 py-10 text-xs text-slate-500">{error ?? t('Loading…')}</div>;
@@ -204,20 +293,6 @@ export default function BomCalcEditorPage() {
   const errors = res.checks.filter((c) => c.level === 'error').length;
   const unpriced = res.checks.filter((c) => c.tag === 'unpriced').length;
   const warns = res.checks.filter((c) => c.level === 'warn' && !c.tag).length;
-  const TABS: { key: Tab; label: string }[] = [
-    { key: 'strings', label: t('Strings & inverters') },
-    { key: 'dc', label: t('DC cable') },
-    { key: 'ac', label: t('AC cable') },
-    { key: 'mounting', label: (() => { const n = res.mounting.checks.filter((c) => c.level === 'error').length; return n ? tf('Mounting ({n})', { n }) : t('Mounting'); })() },
-    { key: 'raceway', label: t('Cable raceway') },
-    { key: 'civil', label: t('Civil & O&M') },
-    { key: 'works', label: t('Project works & manpower') },
-    { key: 'bom', label: 'Bill of Material' },
-    { key: 'links', label: t('Links') },
-    { key: 'pvsyst', label: (() => { const n = res.checks.filter((c) => c.where === 'PVsyst' && c.level !== 'ok').length; return n ? `PVsyst (${n})` : 'PVsyst'; })() },
-    { key: 'params', label: (() => { const n = BOM_PARAMS.filter((p) => differs(p, doc, bomDefaults)).length; return n ? tf('Parameters ({n} differ)', { n }) : t('Parameters'); })() },
-    { key: 'checks', label: errors ? tf('Checks ({n})', { n: errors }) : t('Checks') },
-  ];
   const modules = specItems.filter((s) => s.category === 'pv_module');
   const inverters = specItems.filter((s) => s.category === 'on_grid_inverter');
   const pvCableItems = specItems.filter((s) => s.category === 'pv_cable');
@@ -295,11 +370,22 @@ export default function BomCalcEditorPage() {
         <span className="text-[11px] text-slate-500">{dirty ? t('Unsaved changes') : savedAt ? tf('Saved {when}', { when: new Date(savedAt).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }) }) : ''}</span>
         <DeleteCalc bar calcId={id} name={title} onError={setError}
           onDeleted={() => { dirtyRef.current = false; router.push('/proposals/bom'); }} />
-        <ProposalButton doc={doc} res={res} errors={errors} userEmail={user?.email ?? ''} onLinked={linkProposal} />
+        <DocumentPresence channelId={`bomcalc:${id}`} email={user?.email ?? ''} name={profile?.display_name || user?.email || ''} editing={dirty}
+          onPeerSaved={() => setPeerSaved(true)} />
+        <button onClick={undo} disabled={!hist.past.length} title={t('Undo (Ctrl+Z)')} className={`${BAR_BTN} ${BAR_BTN_OFF} px-2.5 disabled:opacity-40`}>↶</button>
+        <button onClick={redo} disabled={!hist.future.length} title={t('Redo (Ctrl+Shift+Z)')} className={`${BAR_BTN} ${BAR_BTN_OFF} px-2.5 disabled:opacity-40`}>↷</button>
+        {doc.proposal && <ProposalButton doc={doc} res={res} errors={errors} userEmail={user?.email ?? ''} onLinked={linkProposal} />}
         <button onClick={exportXls} className={`${BAR_BTN} ${BAR_BTN_OFF} px-3`}>{t('Export Excel')}</button>
         <button onClick={save} disabled={!dirty || saving} className={`${BAR_BTN} ${BAR_BTN_ON} px-3 disabled:opacity-40`}>{saving ? t('Saving…') : t('Save')}</button>
       </div>
       {error && <div className="px-3 py-2 bg-red-500/10 border border-red-500/25 rounded-lg text-xs text-red-300">{error}</div>}
+      {peerSaved && (
+        <div className="flex flex-wrap items-center gap-2 px-3 py-2 bg-sky-500/10 border border-sky-500/25 rounded-lg text-xs text-sky-200">
+          <span className="flex-1">{dirty ? t('A colleague saved this calculation. Your unsaved changes and theirs cannot be merged: load theirs, or save yours over it.') : t('A colleague saved this calculation.')}</span>
+          <button onClick={loadTheirs} className="px-2 py-0.5 rounded-md border border-sky-400/40 hover:text-white">{t('Load their version')}</button>
+          <button onClick={() => setPeerSaved(false)} className="px-2 py-0.5 text-sky-300/70 hover:text-white">{t('Keep mine')}</button>
+        </div>
+      )}
 
       {/* ── Summary — always in view ── */}
       <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
@@ -311,7 +397,7 @@ export default function BomCalcEditorPage() {
           ['Rp/Wp', res.totals.perWp == null ? '—' : fmtN(res.totals.perWp)],
           [t('Checks'), errors || warns || unpriced ? tf('{e} problems · {w} warnings · {u} not priced', { e: errors, w: warns, u: unpriced }) : t('All clear')],
         ].map(([k, v], i) => (
-          <button key={k} onClick={i === 5 ? () => setTab('checks') : undefined}
+          <button key={k} onClick={i === 5 ? () => setStep('review') : undefined}
             className={`text-left rounded-xl border px-3 py-2 ${i === 5 && errors ? 'border-red-500/40 bg-red-500/5' : 'border-slate-800 bg-slate-900/40'}`}>
             <div className="text-[10px] uppercase tracking-wider text-slate-500">{k}</div>
             <div className={`text-sm font-semibold tabular-nums ${i === 5 && errors ? 'text-red-300' : 'text-white'}`}>{v}</div>
@@ -319,15 +405,21 @@ export default function BomCalcEditorPage() {
         ))}
       </div>
 
-      <div className="flex flex-wrap gap-1.5">
-        {TABS.map((x) => (
-          <button key={x.key} onClick={() => setTab(x.key)} className={`${BAR_BTN} px-3 ${tab === x.key ? BAR_BTN_ON : BAR_BTN_OFF}`}>{x.label}</button>
-        ))}
+      <div className="grid gap-4 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)_300px] items-start">
+      <StepRail step={step} states={states} onStep={(s) => { setStep(s); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+      <main className="space-y-4 min-w-0">
+      <div>
+        <h2 className="text-base font-bold text-white">{t(STEPS.find((x) => x.id === step)!.label)}</h2>
+        <p className="text-[11px] text-slate-500">{t(STEPS.find((x) => x.id === step)!.hint)}</p>
       </div>
+      {(step === 'array' || step === 'cables') && (
+        <SingleLine doc={doc} res={res} issues={issues}
+          onRoof={(rid) => goSection('dc', `roof-${rid}`)} onGroup={(gid) => goSection('strings', `grp-${gid}`)} onSegment={(sid) => goSection('ac', `seg-${sid}`)} />
+      )}
 
       {/* ── Strings & inverters ── */}
-      {tab === 'strings' && (
-        <div className="space-y-4">
+      {show('project') && (
+        <div id="sec-project" className="scroll-mt-4">
           <Card title={t('Project')}>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <Labeled label={t('Customer')}><TextField value={doc.project.customer} onChange={(v) => setProject({ customer: v })} /></Labeled>
@@ -341,7 +433,12 @@ export default function BomCalcEditorPage() {
               </Labeled>
             </div>
           </Card>
+        </div>
+      )}
 
+      {show('strings') && <div id="sec-strings" className="scroll-mt-4" />}
+      {show('strings') && (
+        <div className="space-y-4">
           <Card title={t('PV module')} action={
             <CatalogueSelect items={modules} value={doc.module.componentId} onPick={pickModule}
               placeholder={t('Fill from the catalogue…')} className="!w-auto max-w-[320px]" />}>
@@ -388,7 +485,7 @@ export default function BomCalcEditorPage() {
             <p className="text-[11px] text-slate-500">{t('One group per identical set of inverters. The strings here are the only string count in the calculation — the roofs on the DC tab must add up to them.')}</p>
             {doc.inverterGroups.length === 0 && <p className="text-xs text-slate-500 italic">{t('No inverters yet.')}</p>}
             {doc.inverterGroups.map((g) => (
-              <div key={g.id} className="rounded-xl border border-slate-800 p-3 space-y-2">
+              <div key={g.id} id={`grp-${g.id}`} className={`scroll-mt-24 rounded-xl border p-3 space-y-2 ${flash === `grp-${g.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
                 <div className="flex flex-wrap items-end gap-2">
                   <Labeled label={t('Group name')} className="w-40"><TextField value={g.label} placeholder="INV 1–9" onChange={(v) => setGroup(g.id, { label: v })} /></Labeled>
                   <Labeled label={t('Inverter type')} className="flex-1 min-w-[200px]">
@@ -439,7 +536,8 @@ export default function BomCalcEditorPage() {
       )}
 
       {/* ── DC cable ── */}
-      {tab === 'dc' && (
+      {show('dc') && <div id="sec-dc" className="scroll-mt-4" />}
+      {show('dc') && (
         <Card title={t('String cable per roof')} action={
           <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, roofs: [...d.roofs, { id: newId('f'), label: '', strings: 0, modulesPerString: null, distanceM: 0, runM: 0, size: 'auto' }] }))}>{t('+ Roof')}</button>}>
           <p className="text-[11px] text-slate-500">{t('Cable to buy per roof = (distance to the first string + average string run) × 2 × strings — the workbook rule. The voltage drop is taken over the electrical path, 2 × distance + run. Size "auto" picks the smallest cable within the limit.')}</p>
@@ -459,7 +557,7 @@ export default function BomCalcEditorPage() {
                 {doc.roofs.map((r) => {
                   const rr = res.dc.roofs.find((x) => x.id === r.id);
                   return (
-                    <tr key={r.id}>
+                    <tr key={r.id} id={`roof-${r.id}`} className={`scroll-mt-24 ${flash === `roof-${r.id}` ? 'bg-sky-500/10' : ''}`}>
                       <td className="py-1 pr-2"><TextField value={r.label} onChange={(v) => setRoof(r.id, { label: v })} /></td>
                       <td className="px-1 w-20"><NumField value={r.strings} onChange={(v) => setRoof(r.id, { strings: v ?? 0 })} /></td>
                       <td className="px-1 w-24"><NumField value={r.modulesPerString} placeholder={String(doc.inverterGroups[0]?.modulesPerString ?? '')} onChange={(v) => setRoof(r.id, { modulesPerString: v })} /></td>
@@ -548,7 +646,8 @@ export default function BomCalcEditorPage() {
       )}
 
       {/* ── AC cable ── */}
-      {tab === 'ac' && (
+      {show('ac') && <div id="sec-ac" className="scroll-mt-4" />}
+      {show('ac') && (
         <Card title={t('AC cable segments')} action={
           <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, acSegments: [...d.acSegments, { ...d.acSegments[0], id: newId('s'), label: '' }] }))}>{t('+ Segment')}</button>}>
           <p className="text-[11px] text-slate-500">{t('A segment is a set of identical circuits — e.g. 5 inverters at 18 m each. The rating is the catalogue figure for ONE conductor as laid; the calculator applies the derating and the 125 % factor and checks it. Voltage drop uses √3·I·(R·cosφ + X·sinφ)·L.')}</p>
@@ -556,7 +655,7 @@ export default function BomCalcEditorPage() {
             const sr = res.ac.segments.find((x) => x.id === s.id);
             const sumInv = doc.inverterGroups.reduce((a, g) => a + g.count * (g.inverter.acCurrentA ?? 0), 0);
             return (
-              <div key={s.id} className="rounded-xl border border-slate-800 p-3 space-y-2">
+              <div key={s.id} id={`seg-${s.id}`} className={`scroll-mt-24 rounded-xl border p-3 space-y-2 ${flash === `seg-${s.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
                 <div className="flex flex-wrap items-end gap-2">
                   <Labeled label={t('Segment')} className="flex-1 min-w-[200px]"><TextField value={s.label} onChange={(v) => setSeg(s.id, { label: v })} /></Labeled>
                   <Labeled label={t('Circuits')} className="w-20"><NumField value={s.circuits} onChange={(v) => setSeg(s.id, { circuits: v ?? 0 })} /></Labeled>
@@ -657,25 +756,48 @@ export default function BomCalcEditorPage() {
       )}
 
       {/* ── Mounting ── */}
-      {tab === 'mounting' && <MountingTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} companySets={bomMountingSets} />}
+      {show('mounting') && <div id="sec-mounting" className="scroll-mt-4" />}
+      {show('mounting') && <MountingTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} companySets={bomMountingSets} />}
 
       {/* ── Cable raceway ── */}
-      {tab === 'raceway' && <RacewayTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} />}
+      {show('raceway') && <div id="sec-raceway" className="scroll-mt-4" />}
+      {show('raceway') && <RacewayTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} />}
 
       {/* ── Civil works and O&M ── */}
-      {tab === 'civil' && <CivilTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} />}
+      {show('civil') && <div id="sec-civil" className="scroll-mt-4" />}
+      {show('civil') && <CivilTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} />}
 
       {/* ── Project works and manpower ── */}
-      {tab === 'works' && <WorksTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} />}
+      {show('works') && <div id="sec-works" className="scroll-mt-4" />}
+      {show('works') && <WorksTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} />}
 
       {/* ── Bill of Material ── */}
-      {tab === 'bom' && (
+      {show('bom') && (
         <BomTable doc={doc} res={res} links={links} setRow={setRow} edit={edit}
-          offerable={offerable} costFor={costFor} explain={explain} onGoTab={setTab} focusRow={focusRow} />
+          offerable={offerable} costFor={costFor} explain={explain} onGoTab={(tb) => goSection(tb)} focusRow={focusRow} rowProblems={rowProblems} userEmail={user?.email ?? ''} />
+      )}
+
+      {/* ── PVsyst: the simulation against this calculation ── */}
+      {show('pvsyst') && <div id="sec-pvsyst" className="scroll-mt-4" />}
+      {show('pvsyst') && <PvsystTab doc={doc} res={res} edit={edit} />}
+
+      {/* ── Parameters: this calculation against the company's figures ── */}
+      {show('params') && <div id="sec-params" className="scroll-mt-4" />}
+      {show('params') && (
+        <ParamsTab doc={doc} res={res} defaults={bomDefaults} edit={edit} onGoTab={(tb) => goSection(tb as Section)}
+          canEditDefaults={!!profile && ROLE_PERMISSIONS[profile.role].canManageUsers} />
+      )}
+
+      {/* ── Review & proposal ── */}
+      {show('checks') && (
+        <div id="sec-checks" className="scroll-mt-4">
+          <ReviewStep doc={doc} res={res} issues={issues} userEmail={user?.email ?? ''} calcId={id} edit={edit} onLinked={linkProposal} onGo={goIssue} />
+        </div>
       )}
 
       {/* ── Links: what is linked to what, and how ── */}
-      {tab === 'links' && (
+      {show('links') && <div id="sec-links" className="scroll-mt-4" />}
+      {show('links') && (
         <Card title={t('What is linked to what')}>
           <p className="text-[11px] text-slate-500">{t('Every result the calculation produces: the tab it is calculated on, the rule, the value now, and the Bill of Material rows that use it. Click a tab or a row to go there.')}</p>
           <div className="overflow-x-auto">
@@ -690,7 +812,7 @@ export default function BomCalcEditorPage() {
                   return (
                     <tr key={l.key} className="align-top">
                       <td className="py-1.5 pr-2 text-slate-200">{l.label}</td>
-                      <td className="px-2 whitespace-nowrap"><button onClick={() => setTab(l.tab)} className="text-sky-300 hover:text-sky-200">{t(TAB_LABEL[l.tab])}</button></td>
+                      <td className="px-2 whitespace-nowrap"><button onClick={() => goSection(l.tab)} className="text-sky-300 hover:text-sky-200">{t(TAB_LABEL[l.tab])}</button></td>
                       <td className="px-2 text-slate-400">{ex ? t(ex.rule) : ''}</td>
                       <td className="px-2 text-right tabular-nums text-white whitespace-nowrap">{fmtN(l.value, l.value % 1 ? 2 : 0)} {l.unit}</td>
                       <td className="px-2"><UsedBy rows={usage.get(l.key) ?? []} onGo={goToRow} quiet={!MUST_USE.test(l.key)} /></td>
@@ -719,247 +841,22 @@ export default function BomCalcEditorPage() {
         </Card>
       )}
 
-      {/* ── PVsyst: the simulation against this calculation ── */}
-      {tab === 'pvsyst' && <PvsystTab doc={doc} res={res} edit={edit} />}
-
-      {/* ── Parameters: this calculation against the company's figures ── */}
-      {tab === 'params' && (
-        <ParamsTab doc={doc} res={res} defaults={bomDefaults} edit={edit} onGoTab={(tb) => setTab(tb as Tab)}
-          canEditDefaults={!!profile && ROLE_PERMISSIONS[profile.role].canManageUsers} />
-      )}
-
-      {/* ── Checks ── */}
-      {tab === 'checks' && (
-        <Card title={t('Checks')}>
-          {res.checks.filter((c) => c.level !== 'ok').length === 0 && <p className="text-xs text-emerald-300">{t('Nothing to fix.')}</p>}
-          <ul className="space-y-1.5">
-            {res.checks.map((c, i) => (
-              <li key={i} className={`text-xs rounded-lg px-3 py-1.5 border ${c.level === 'error' ? 'border-red-500/30 bg-red-500/5 text-red-200' : c.level === 'warn' ? 'border-amber-500/30 bg-amber-500/5 text-amber-200' : 'border-slate-800 text-slate-400'}`}>
-                <span className="font-semibold">{c.where}</span> — {c.message}
-              </li>
-            ))}
-          </ul>
-        </Card>
-      )}
-    </div>
-  );
-}
-
-// ── The priced BOM ───────────────────────────────────────────────────────────
-function BomTable({ doc, res, links, setRow, edit, offerable, costFor, explain, onGoTab, focusRow }: {
-  doc: BomCalcDoc; res: ReturnType<typeof computeBomCalc>; links: ReturnType<typeof linkOptions>;
-  setRow: (id: string, p: Partial<BomRow>) => void; edit: (fn: (d: BomCalcDoc) => BomCalcDoc) => void;
-  offerable: Component[]; costFor: (componentId: string) => { cost: number } | null;
-  explain: (key: string) => Explanation | null; onGoTab: (tab: Tab) => void; focusRow: string | null;
-}) {
-  const { t, tf } = useT();
-  const [howOpen, setHowOpen] = useState<Set<string>>(new Set());
-  const toggleHow = (id: string) => setHowOpen((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
-  const priced = new Map(res.rows.map((r) => [r.id, r]));
-  const rowChecks = new Map<string, string>();
-  for (const c of res.checks) if (c.level !== 'ok') { const r = doc.rows.find((x) => x.description === c.where); if (r && !rowChecks.has(r.id)) rowChecks.set(r.id, c.message); }
-  const [pickFor, setPickFor] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const matches = useMemo(() => (pickFor && query.trim().length >= 2 ? catalogMatches(offerable, query, { limit: 8 }).shown : []), [pickFor, query, offerable]);
-
-  const pick = (rowId: string, c: Component) => {
-    const cost = costFor(String(c.component_id));
-    setRow(rowId, { componentId: String(c.component_id), description: c.internal_description || c.supplier_model, brand: c.brand ?? '', cost: cost ? Math.round(cost.cost) : null, costKey: null });
-    setPickFor(null); setQuery('');
-  };
-
-  return (
-    <div className="space-y-4">
-      {STANDARD_CATEGORIES.map((cat) => {
-        const rows = doc.rows.filter((r) => r.category === cat.key);
-        const tot = res.totals.byCategory[cat.key];
-        return (
-          <Card key={cat.key} title={cat.label} action={
-            <div className="flex items-center gap-3">
-              {tot && <span className="text-xs tabular-nums text-slate-300">{fmtRp(tot.total)}{tot.perWp != null && <span className="text-slate-500"> · {fmtN(tot.perWp)} Rp/Wp</span>}</span>}
-              <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, rows: [...d.rows, typedRow(cat.key, '', 'pcs')] }))}>{t('+ Row')}</button>
-            </div>}>
-            <div className="overflow-x-auto">
-              <table className="w-full text-xs min-w-[1100px]">
-                <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                  <th className="text-left py-1 pr-2">{t('Description')}</th><th className="text-right px-1 w-36">{t('Qty')}</th><th className="px-1 w-16">{t('Unit')}</th>
-                  <th className="text-right px-1 w-28">{t('Cost / unit')}</th><th className="text-right px-1 w-16">{t('Margin (%)')}</th>
-                  <th className="text-right px-1 w-28">{t('Material price / unit')}</th><th className="text-right px-1 w-24">{t('Install / unit')}</th>
-                  <th className="text-right px-1 w-32">{t('Total')}</th><th className="text-right px-1 w-16">Rp/Wp</th><th className="w-6" />
-                </tr></thead>
-                <tbody>
-                  {rows.map((r) => {
-                    const p = priced.get(r.id);
-                    const problem = rowChecks.get(r.id);
-                    return (
-                      <React.Fragment key={r.id}>
-                        <tr id={`row-${r.id}`} className={`align-top ${focusRow === r.id ? 'bg-sky-500/10' : ''}`}>
-                          <td className="py-1 pr-2 relative">
-                            <TextField value={r.description} title={r.componentId ? t('Linked to a catalogue item') : undefined}
-                              onChange={(v) => { setRow(r.id, { description: v }); setPickFor(r.id); setQuery(v); }} />
-                            {pickFor === r.id && matches.length > 0 && (
-                              <div className="absolute z-20 left-0 right-2 mt-1 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl overflow-hidden">
-                                {matches.map((c) => (
-                                  <button key={c.component_id} onMouseDown={(e) => { e.preventDefault(); pick(r.id, c); }}
-                                    className="w-full text-left px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-white/10 border-b border-white/[0.04] last:border-0">
-                                    {c.internal_description || c.supplier_model} <span className="text-slate-500">· {c.supplier_model}</span>
-                                  </button>
-                                ))}
-                                <button onMouseDown={(e) => { e.preventDefault(); setPickFor(null); }} className="w-full text-left px-2.5 py-1 text-[10px] text-slate-500 hover:text-slate-300">{t('Keep as typed')}</button>
-                              </div>
-                            )}
-                            {problem && <div className="text-[10px] text-amber-300 mt-0.5">{problem}</div>}
-                          </td>
-                          <td className="px-1">
-                            {r.qty.mode === 'typed' ? (
-                              <div className="flex gap-1">
-                                <NumField value={r.qty.value} onChange={(v) => setRow(r.id, { qty: { mode: 'typed', value: v } })} />
-                                <LinkSelect links={links} value="" placeholder="↔" title={t('Link the quantity to the calculation')} className="!w-8 !px-0.5 text-slate-500"
-                                  onChange={(k) => k && setRow(r.id, { qty: { mode: 'link', key: k, factor: 1, add: 0, roundUp: false } })} />
-                              </div>
-                            ) : (() => {
-                              const ex = explain(r.qty.key);
-                              return (
-                                <div className="space-y-0.5 text-right">
-                                  <div className="flex items-center gap-1 justify-end">
-                                    <span className="tabular-nums text-sky-300 font-semibold">{fmtN(p?.qty ?? 0, (p?.qty ?? 0) % 1 ? 2 : 0)}</span>
-                                    <button className="text-[10px] text-slate-500 hover:text-white" title={t('Type the quantity instead')} onClick={() => setRow(r.id, { qty: { mode: 'typed', value: p?.qty ?? null } })}>✎</button>
-                                  </div>
-                                  {ex ? (
-                                    <button onClick={() => onGoTab(ex.tab)} title={tf('Calculated on the {tab} tab', { tab: t(TAB_LABEL[ex.tab]) })}
-                                      className="block ml-auto max-w-[9rem] text-right text-[10px] text-sky-400/90 hover:text-sky-300 truncate">← {ex.label}</button>
-                                  ) : <span className="block text-[10px] text-red-300">{r.qty.key}</span>}
-                                  <button onClick={() => toggleHow(r.id)} className="text-[10px] text-slate-500 hover:text-white">{howOpen.has(r.id) ? t('Hide') : t('How?')}</button>
-                                </div>
-                              );
-                            })()}
-                          </td>
-                          <td className="px-1"><TextField value={r.unit} onChange={(v) => setRow(r.id, { unit: v })} /></td>
-                          <td className="px-1">
-                            {r.costKey ? (() => {
-                              const ex = explain(r.costKey);
-                              return (
-                                <div className="text-right space-y-0.5">
-                                  <div className="flex items-center gap-1 justify-end">
-                                    <span className="tabular-nums text-sky-300 font-semibold">{fmtN(res.values[r.costKey] ?? 0)}</span>
-                                    <button className="text-[10px] text-slate-500 hover:text-white" title={t('Type the cost instead')} onClick={() => setRow(r.id, { costKey: null, cost: Math.round(res.values[r.costKey!] ?? 0) || null })}>✎</button>
-                                  </div>
-                                  {ex ? (
-                                    <button onClick={() => onGoTab(ex.tab)} title={`${ex.label} — ${tf('Calculated on the {tab} tab', { tab: t(TAB_LABEL[ex.tab]) })}`}
-                                      className="block ml-auto max-w-[9rem] text-right text-[10px] text-sky-400/90 hover:text-sky-300 truncate">← {ex.label}</button>
-                                  ) : <span className="block text-[10px] text-red-300">{r.costKey}</span>}
-                                </div>
-                              );
-                            })() : (
-                              <div className="flex gap-1">
-                                <NumField value={r.cost} onChange={(v) => setRow(r.id, { cost: v })} />
-                                {links.some((l) => l.cost) && (
-                                  <LinkSelect links={links} costs value="" placeholder="↔" title={t('Link the cost to the calculation')} className="!w-8 !px-0.5 text-slate-500"
-                                    onChange={(k) => k && setRow(r.id, { costKey: k })} />
-                                )}
-                              </div>
-                            )}
-                            {r.componentId && !r.costKey && (
-                              <button className="text-[10px] text-slate-500 hover:text-emerald-300" title={t('Take the cost from the catalogue again (paid POs first, then the latest supplier quote)')}
-                                onClick={() => { const c = costFor(r.componentId!); if (c) setRow(r.id, { cost: Math.round(c.cost) }); }}>
-                                {t('↻ catalogue')}
-                              </button>
-                            )}
-                          </td>
-                          <td className="px-1"><NumField value={r.margin == null ? null : Math.round(r.margin * 10000) / 100} placeholder={String(Math.round(doc.project.defaultMargin * 10000) / 100)} onChange={(v) => setRow(r.id, { margin: v == null ? null : v / 100 })} /></td>
-                          <td className="px-1 text-right tabular-nums text-slate-300 pt-1.5">{p && p.materialUnit ? fmtN(p.materialUnit) : '—'}</td>
-                          <td className="px-1"><NumField value={r.install} onChange={(v) => setRow(r.id, { install: v })} /></td>
-                          <td className="px-1 text-right tabular-nums text-white font-semibold pt-1.5">{p && p.total ? fmtN(p.total) : '—'}</td>
-                          <td className="px-1 text-right tabular-nums text-slate-400 pt-1.5">{p?.perWp ? fmtN(p.perWp, 1) : ''}</td>
-                          <td><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, rows: d.rows.filter((x) => x.id !== r.id) }))}>×</button></td>
-                        </tr>
-                        {r.qty.mode === 'link' && howOpen.has(r.id) && (() => {
-                          const q = r.qty;
-                          const ex = explain(q.key);
-                          return (
-                            <tr><td colSpan={10} className="pb-2">
-                              <div className="rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 space-y-2 text-[11px]">
-                                <div className="flex flex-wrap items-center gap-2">
-                                  <span className="text-slate-400">{t('Source of the quantity')}</span>
-                                  <LinkSelect links={links} value={q.key} className="!w-auto max-w-[360px] text-sky-300" onChange={(k) => k && setRow(r.id, { qty: { ...q, key: k } })} />
-                                  <span className="text-slate-500">×</span>
-                                  <NumField value={q.factor} className="!w-16" onChange={(v) => setRow(r.id, { qty: { ...q, factor: v ?? 1 } })} />
-                                  <span className="text-slate-500">+</span>
-                                  <NumField value={q.add} className="!w-16" onChange={(v) => setRow(r.id, { qty: { ...q, add: v ?? 0 } })} />
-                                  <label className="flex items-center gap-1 text-slate-400">
-                                    <input type="checkbox" checked={q.roundUp} onChange={(e) => setRow(r.id, { qty: { ...q, roundUp: e.target.checked } })} className="accent-sky-500" />
-                                    {t('Round up')}
-                                  </label>
-                                </div>
-                                {ex && <>
-                                  <div className="text-slate-300">
-                                    {tf('Calculated on the {tab} tab: {rule}', { tab: t(TAB_LABEL[ex.tab]), rule: t(ex.rule) })}{' '}
-                                    <button onClick={() => onGoTab(ex.tab)} className="text-sky-300 hover:text-sky-200">{t('Open it')} →</button>
-                                  </div>
-                                  {ex.parts.length > 0 && (
-                                    <table className="text-[11px]">
-                                      <tbody>
-                                        {ex.parts.map((pt, i) => (
-                                          <tr key={i}>
-                                            <td className="pr-3 text-slate-400">{pt.label}</td>
-                                            <td className="pr-3 text-slate-500 tabular-nums">{pt.detail}</td>
-                                            <td className="text-right tabular-nums text-slate-200">{fmtN(pt.value, pt.value % 1 ? 2 : 0)}</td>
-                                          </tr>
-                                        ))}
-                                      </tbody>
-                                    </table>
-                                  )}
-                                  <div className="tabular-nums text-slate-200">
-                                    {`${fmtN(ex.value, ex.value % 1 ? 2 : 0)} ${ex.unit} × ${q.factor} + ${q.add}${q.roundUp ? ' ↑' : ''} = `}
-                                    <b className="text-sky-300">{fmtN(p?.qty ?? 0, (p?.qty ?? 0) % 1 ? 2 : 0)} {r.unit}</b>
-                                  </div>
-                                </>}
-                                {r.costKey && (() => {
-                                  const cx = explain(r.costKey);
-                                  return cx && (
-                                    <div className="pt-2 border-t border-sky-500/15 space-y-1">
-                                      <div className="text-slate-300">
-                                        {tf('Cost per unit, calculated on the {tab} tab: {rule}', { tab: t(TAB_LABEL[cx.tab]), rule: t(cx.rule) })}{' '}
-                                        <button onClick={() => onGoTab(cx.tab)} className="text-sky-300 hover:text-sky-200">{t('Open it')} →</button>
-                                      </div>
-                                      <table className="text-[11px]"><tbody>
-                                        {cx.parts.map((pt, i) => (
-                                          <tr key={i}>
-                                            <td className="pr-3 text-slate-400">{pt.label}</td>
-                                            <td className="pr-3 text-slate-500 tabular-nums">{pt.detail}</td>
-                                            <td className="text-right tabular-nums text-slate-200">{fmtN(pt.value, pt.value % 1 ? 2 : 0)}</td>
-                                          </tr>
-                                        ))}
-                                      </tbody></table>
-                                      <div className="tabular-nums text-slate-200">= <b className="text-sky-300">{fmtN(cx.value, cx.value % 1 ? 2 : 0)} {cx.unit}</b></div>
-                                    </div>
-                                  );
-                                })()}
-                              </div>
-                            </td></tr>
-                          );
-                        })()}
-                      </React.Fragment>
-                    );
-                  })}
-                </tbody>
-              </table>
-            </div>
-          </Card>
+      {(() => {
+        const at = STEPS.findIndex((x) => x.id === step);
+        const next = STEPS[at + 1];
+        return next && (
+          <div className="flex justify-end">
+            <button onClick={() => { setStep(next.id); window.scrollTo({ top: 0, behavior: 'smooth' }); }} className={`${BAR_BTN} ${BAR_BTN_ON} px-4`}>
+              {tf('Next: {step}', { step: t(next.label) })} →
+            </button>
+          </div>
         );
-      })}
-      <Card>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Material total')}</div><div className="tabular-nums text-white">{fmtRp(res.totals.material)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Installation')}</div><div className="tabular-nums text-white">{fmtRp(res.totals.install)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Total (excl. PPN)')}</div><div className="tabular-nums text-white font-bold">{fmtRp(res.totals.total)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{tf('Incl. PPN {p}%', { p: doc.project.ppnPct })}</div><div className="tabular-nums text-white">{fmtRp(res.totals.totalInclPpn)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Material cost')}</div><div className="tabular-nums text-slate-300">{fmtRp(res.totals.cost)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Margin share of total')}</div><div className="tabular-nums text-slate-300">{res.totals.grossMarginPct == null ? '—' : `${res.totals.grossMarginPct} %`}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">Rp/Wp</div><div className="tabular-nums text-white">{res.totals.perWp == null ? '—' : fmtN(res.totals.perWp)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Rp/Wp incl. PPN')}</div><div className="tabular-nums text-slate-300">{res.totals.perWpInclPpn == null ? '—' : fmtN(res.totals.perWpInclPpn)}</div></div>
-        </div>
-      </Card>
+      })()}
+      </main>
+      <div className="lg:col-span-2 xl:col-span-1 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto rounded-2xl border border-slate-800/80 bg-slate-900/40 p-3">
+        <IssuesPanel doc={doc} res={res} issues={issues} fixes={fixes} step={step} onGo={goIssue} onApply={applyFix} />
+      </div>
+      </div>
     </div>
   );
 }

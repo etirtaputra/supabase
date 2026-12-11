@@ -11,7 +11,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BomCalcDoc, BomCalcResult } from './bomCalc/index.ts';
 import {
-  proposalLines, proposalHeader, diffProposal, writePlan, headerPatch,
+  proposalLines, proposalHeader, diffProposal, writePlan, headerPatch, matchExistingLines,
   type LiveHeader, type LiveItem, type LiveSection, type ProposalDiff, type ProposalLink,
 } from './bomCalc/proposal.ts';
 import { isProposalLocked } from './lifecycles.ts';
@@ -176,4 +176,51 @@ export async function createProposal(supabase: SupabaseClient, doc: BomCalcDoc, 
     if (error) throw new Error(`${quote_number} was created, but its lines were not: ${error.message}`);
   }
   return { link: { quoteId: quote_id, quoteNumber: quote_number, at: new Date().toISOString(), by, items: plan.links }, revisedFrom: null };
+}
+
+// ── Link to a proposal that already exists ──────────────────────────────────
+export interface ExistingCandidate {
+  quote_id: string; quote_number: string; customer_name: string; status: string; quote_date: string;
+  /** Other calculations already linked to it (title), so a second link is seen. */
+  linkedFrom: string[];
+}
+
+/** Proposals whose number or customer contains the text, newest first. Archived ones are left out. */
+export async function findProposals(supabase: SupabaseClient, text: string, calcId: string): Promise<ExistingCandidate[]> {
+  const q = text.trim().replace(/[%,()]/g, ' ').trim();
+  if (q.length < 2) return [];
+  const { data, error } = await supabase.from('10.0_project_quotes')
+    .select('quote_id, quote_number, customer_name, status, quote_date, archived_at')
+    .or(`quote_number.ilike.%${q}%,customer_name.ilike.%${q}%`)
+    .is('archived_at', null)
+    .order('quote_date', { ascending: false }).limit(12);
+  if (error) throw error;
+  const rows = (data ?? []) as (Omit<ExistingCandidate, 'linkedFrom'> & { archived_at: string | null })[];
+  const ids = rows.map((r) => r.quote_id);
+  const linked = new Map<string, string[]>();
+  if (ids.length) {
+    const { data: calcs } = await supabase.from('10.6_bom_calcs').select('calc_id, title, project_quote_id').in('project_quote_id', ids);
+    for (const c of (calcs ?? []) as { calc_id: string; title: string | null; project_quote_id: string }[]) {
+      if (c.calc_id === calcId) continue;
+      linked.set(c.project_quote_id, [...(linked.get(c.project_quote_id) ?? []), c.title || 'Untitled calculation']);
+    }
+  }
+  return rows.map((r) => ({ quote_id: r.quote_id, quote_number: r.quote_number, customer_name: r.customer_name, status: r.status, quote_date: r.quote_date, linkedFrom: linked.get(r.quote_id) ?? [] }));
+}
+
+/**
+ * Link the calculation to an existing proposal WITHOUT writing to it: the
+ * lines that match (lib/bomCalc/proposal matchExistingLines) become the
+ * calculation's lines. The proposal changes only when the user then presses
+ * Update and confirms what it shows.
+ */
+export async function linkExisting(supabase: SupabaseClient, doc: BomCalcDoc, res: BomCalcResult, quoteId: string, by: string): Promise<{ link: ProposalLink; matched: number; lines: number } | null> {
+  const live = await loadProposal(supabase, quoteId);
+  if (!live) return null;
+  const lines = proposalLines(doc, res);
+  const items = matchExistingLines(lines, live.items);
+  return {
+    link: { quoteId, quoteNumber: live.header.quote_number, at: new Date().toISOString(), by, items },
+    matched: Object.keys(items).length, lines: lines.length,
+  };
 }
