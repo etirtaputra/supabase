@@ -81,8 +81,15 @@ export function AtField({ children, className = '' }: { children: React.ReactNod
 export const GRID_TABLE = [
   '[&>thead>tr>th]:align-bottom [&>thead>tr>th]:leading-tight [&>thead>tr>th]:pb-1',
   '[&>tbody>tr>td]:align-top [&>tbody>tr>td]:pt-1 [&>tbody>tr>td]:pb-1',
-  '[&>tbody>tr>td:not(:has(input)):not(:has(select)):not(:has(textarea))]:pt-[11px]',
+  '[&>tbody>tr>td:not(:has(input)):not(:has(select)):not(:has(textarea)):not(:has([data-cell]))]:pt-[11px]',
 ].join(' ');
+
+/**
+ * A value the calculation fills, drawn as a box the size of an input (dashed,
+ * so it reads as "not typed") so it lines up with the typed cells beside it.
+ * data-cell keeps GRID_TABLE from padding its cell down to the text line.
+ */
+export const LINKED_BOX = 'h-[30px] flex items-center justify-end gap-1 px-2 rounded-lg border border-dashed border-sky-500/30 bg-sky-500/5';
 
 export function Card({ title, action, children, className = '' }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (

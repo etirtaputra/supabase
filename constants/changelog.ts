@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-11T04:00:00Z",
+    title: "Kalkulator BOM: single line dan tabel BOM lebih rapi",
+    details: [
+      "Single line memakai grid tetap: kotak sama lebar dan tinggi, panah di tengah, chip atap juga dalam grid.",
+      "Tabel BOM muat tanpa geser ke samping di layar biasa. Deskripsi lebih lebar.",
+      "Qty dan biaya dari perhitungan tampil dalam kotak setinggi isian. Sumber dan How? dalam satu baris.",
+      "Tombol ↔ pindah ke kiri angka. Judul kolom pendek dan sejajar. Rp/Wp tampil di bawah Total.",
+    ],
+  },
+  {
     at: "2026-12-11T02:15:00Z",
     title: "Kalkulator BOM: kolom dan tabel rata",
     details: [

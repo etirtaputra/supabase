@@ -20,7 +20,7 @@ import { STANDARD_CATEGORIES, typedRow } from '@/lib/bomCalc/template';
 import type { Explanation, SourceTab } from '@/lib/bomCalc/links';
 import { isConfirmed } from '@/lib/bomCalc/steps';
 import type { Component } from '@/types/database';
-import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE } from './Fields';
+import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, LINKED_BOX } from './Fields';
 import { TAB_LABEL, fmtN, LinkSelect } from './LinkBits';
 import { SuggestInput, useSuggestions } from './Suggest';
 import { rankSuggestions, type Suggestion } from '@/lib/bomCalc/suggest';
@@ -143,12 +143,12 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
               <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, rows: [...d.rows, typedRow(cat.key, '', 'pcs')] }))}>{t('+ Row')}</button>
             </div>}>
             <div className="overflow-x-auto">
-              <table className={`w-full text-xs min-w-[1100px] ${GRID_TABLE}`}>
-                <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                  <th className="text-left py-1 pr-2">{t('Description')}</th><th className="text-right px-1 w-36">{t('Qty')}</th><th className="px-1 w-16">{t('Unit')}</th>
-                  <th className="text-right px-1 w-28">{t('Cost / unit')}</th><th className="text-right px-1 w-16">{t('Margin (%)')}</th>
-                  <th className="text-right px-1 w-28">{t('Material price / unit')}</th><th className="text-right px-1 w-24">{t('Install / unit')}</th>
-                  <th className="text-right px-1 w-32">{t('Total')}</th><th className="text-right px-1 w-16">Rp/Wp</th><th className="w-6" />
+              <table className={`w-full table-fixed text-xs min-w-[900px] ${GRID_TABLE}`}>
+                <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500 whitespace-nowrap">
+                  <th className="text-left py-1 pr-2">{t('Description')}</th><th className="text-right px-1 w-28">{t('Qty')}</th><th className="text-left px-1 w-14">{t('Unit')}</th>
+                  <th className="text-right px-1 w-28">{t('Cost / unit')}</th><th className="text-right px-1 w-14">{t('Margin %')}</th>
+                  <th className="text-right px-1 w-28">{t('Price / unit')}</th><th className="text-right px-1 w-24">{t('Install / unit')}</th>
+                  <th className="text-right px-1 w-28">{t('Total')}</th><th className="w-6" />
                 </tr></thead>
                 <tbody>
                   {rows.map((r) => {
@@ -209,23 +209,25 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                           <td className="px-1">
                             {r.qty.mode === 'typed' ? (
                               <div className="flex gap-1">
-                                <CalcField value={r.qty.value} className={toConfirm(r) ? '!border-amber-500/50 !bg-amber-500/5' : ''} onChange={(v) => setRow(r.id, { qty: { mode: 'typed', value: v } })} />
-                                <LinkSelect links={links} value="" placeholder="↔" title={t('Link the quantity to the calculation')} className="!w-8 !px-0.5 text-slate-500"
+                                <LinkSelect links={links} value="" placeholder="↔" title={t('Link the quantity to the calculation')} className="!w-8 shrink-0 !px-0.5 text-slate-500"
                                   onChange={(k) => k && setRow(r.id, { qty: { mode: 'link', key: k, factor: 1, add: 0, roundUp: false } })} />
+                                <CalcField value={r.qty.value} className={toConfirm(r) ? '!border-amber-500/50 !bg-amber-500/5' : ''} onChange={(v) => setRow(r.id, { qty: { mode: 'typed', value: v } })} />
                               </div>
                             ) : (() => {
                               const ex = explain(r.qty.key);
                               return (
-                                <div className="space-y-0.5 text-right">
-                                  <div className="flex items-center gap-1 justify-end">
+                                <div className="space-y-0.5">
+                                  <div data-cell className={LINKED_BOX}>
                                     <span className="tabular-nums text-sky-300 font-semibold">{fmtN(p?.qty ?? 0, (p?.qty ?? 0) % 1 ? 2 : 0)}</span>
                                     <button className="text-[10px] text-slate-500 hover:text-white" title={t('Type the quantity instead')} onClick={() => setRow(r.id, { qty: { mode: 'typed', value: p?.qty ?? null } })}>✎</button>
                                   </div>
-                                  {ex ? (
-                                    <button onClick={() => onGoTab(ex.tab)} title={tf('Calculated on the {tab} tab', { tab: t(TAB_LABEL[ex.tab]) })}
-                                      className="block ml-auto max-w-[9rem] text-right text-[10px] text-sky-400/90 hover:text-sky-300 truncate">← {ex.label}</button>
-                                  ) : <span className="block text-[10px] text-red-300">{r.qty.key}</span>}
-                                  <button onClick={() => toggleHow(r.id)} className="text-[10px] text-slate-500 hover:text-white">{howOpen.has(r.id) ? t('Hide') : t('How?')}</button>
+                                  <div className="flex items-center justify-end gap-1.5 text-[10px] leading-tight">
+                                    {ex ? (
+                                      <button onClick={() => onGoTab(ex.tab)} title={`${ex.label} — ${tf('Calculated on the {tab} tab', { tab: t(TAB_LABEL[ex.tab]) })}`}
+                                        className="min-w-0 truncate text-sky-400/90 hover:text-sky-300">← {ex.label}</button>
+                                    ) : <span className="min-w-0 truncate text-red-300">{r.qty.key}</span>}
+                                    <button onClick={() => toggleHow(r.id)} className="shrink-0 text-slate-500 hover:text-white">{howOpen.has(r.id) ? t('Hide') : t('How?')}</button>
+                                  </div>
                                 </div>
                               );
                             })()}
@@ -235,28 +237,30 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                             {r.costKey ? (() => {
                               const ex = explain(r.costKey);
                               return (
-                                <div className="text-right space-y-0.5">
-                                  <div className="flex items-center gap-1 justify-end">
+                                <div className="space-y-0.5">
+                                  <div data-cell className={LINKED_BOX}>
                                     <span className="tabular-nums text-sky-300 font-semibold">{fmtN(res.values[r.costKey] ?? 0)}</span>
                                     <button className="text-[10px] text-slate-500 hover:text-white" title={t('Type the cost instead')} onClick={() => setRow(r.id, { costKey: null, cost: Math.round(res.values[r.costKey!] ?? 0) || null })}>✎</button>
                                   </div>
-                                  {ex ? (
-                                    <button onClick={() => onGoTab(ex.tab)} title={`${ex.label} — ${tf('Calculated on the {tab} tab', { tab: t(TAB_LABEL[ex.tab]) })}`}
-                                      className="block ml-auto max-w-[9rem] text-right text-[10px] text-sky-400/90 hover:text-sky-300 truncate">← {ex.label}</button>
-                                  ) : <span className="block text-[10px] text-red-300">{r.costKey}</span>}
+                                  <div className="flex justify-end text-[10px] leading-tight">
+                                    {ex ? (
+                                      <button onClick={() => onGoTab(ex.tab)} title={`${ex.label} — ${tf('Calculated on the {tab} tab', { tab: t(TAB_LABEL[ex.tab]) })}`}
+                                        className="min-w-0 truncate text-sky-400/90 hover:text-sky-300">← {ex.label}</button>
+                                    ) : <span className="min-w-0 truncate text-red-300">{r.costKey}</span>}
+                                  </div>
                                 </div>
                               );
                             })() : (
                               <div className="flex gap-1">
-                                <CalcField value={r.cost} onChange={(v) => setRow(r.id, { cost: v })} />
                                 {links.some((l) => l.cost) && (
-                                  <LinkSelect links={links} costs value="" placeholder="↔" title={t('Link the cost to the calculation')} className="!w-8 !px-0.5 text-slate-500"
+                                  <LinkSelect links={links} costs value="" placeholder="↔" title={t('Link the cost to the calculation')} className="!w-8 shrink-0 !px-0.5 text-slate-500"
                                     onChange={(k) => k && setRow(r.id, { costKey: k })} />
                                 )}
+                                <CalcField value={r.cost} onChange={(v) => setRow(r.id, { cost: v })} />
                               </div>
                             )}
                             {r.componentId && !r.costKey && (
-                              <button className="text-[10px] text-slate-500 hover:text-emerald-300" title={t('Take the cost from the catalogue again (paid POs first, then the latest supplier quote)')}
+                              <button className="block ml-auto mt-0.5 text-[10px] leading-tight text-slate-500 hover:text-emerald-300" title={t('Take the cost from the catalogue again (paid POs first, then the latest supplier quote)')}
                                 onClick={() => { const c = costFor(r.componentId!); if (c) setRow(r.id, { cost: Math.round(c.cost) }); }}>
                                 {t('↻ catalogue')}
                               </button>
@@ -265,15 +269,17 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                           <td className="px-1"><NumField value={r.margin == null ? null : Math.round(r.margin * 10000) / 100} placeholder={String(Math.round(doc.project.defaultMargin * 10000) / 100)} onChange={(v) => setRow(r.id, { margin: v == null ? null : v / 100 })} /></td>
                           <td className="px-1 text-right tabular-nums text-slate-300">{p && p.materialUnit ? fmtN(p.materialUnit) : '—'}</td>
                           <td className="px-1"><NumField value={r.install} onChange={(v) => setRow(r.id, { install: v })} /></td>
-                          <td className="px-1 text-right tabular-nums text-white font-semibold">{p && p.total ? fmtN(p.total) : '—'}</td>
-                          <td className="px-1 text-right tabular-nums text-slate-400">{p?.perWp ? fmtN(p.perWp, 1) : ''}</td>
+                          <td className="px-1 text-right tabular-nums">
+                            <div className="text-white font-semibold">{p && p.total ? fmtN(p.total) : '—'}</div>
+                            {p?.perWp ? <div className="text-[10px] leading-tight text-slate-500">{fmtN(p.perWp, 1)} Rp/Wp</div> : null}
+                          </td>
                           <td><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, rows: d.rows.filter((x) => x.id !== r.id) }))}>×</button></td>
                         </tr>
                         {r.qty.mode === 'link' && howOpen.has(r.id) && (() => {
                           const q = r.qty;
                           const ex = explain(q.key);
                           return (
-                            <tr><td colSpan={10} className="pb-2">
+                            <tr><td colSpan={9} className="pb-2">
                               <div className="rounded-lg border border-sky-500/25 bg-sky-500/5 p-3 space-y-2 text-[11px]">
                                 <div className="flex flex-wrap items-center gap-2">
                                   <span className="text-slate-400">{t('Source of the quantity')}</span>
