@@ -11,7 +11,7 @@
 import type { SupabaseClient } from '@supabase/supabase-js';
 import type { BomCalcDoc, BomCalcResult } from './bomCalc/index.ts';
 import {
-  proposalLines, proposalHeader, diffProposal, writePlan, headerPatch, matchExistingLines,
+  proposalLines, proposalHeader, diffProposal, writePlan, headerPatch, matchExistingLines, writtenFor,
   type LiveHeader, type LiveItem, type LiveSection, type ProposalDiff, type ProposalLink,
 } from './bomCalc/proposal.ts';
 import { isProposalLocked } from './lifecycles.ts';
@@ -122,7 +122,8 @@ export async function applyUpdate(supabase: SupabaseClient, doc: BomCalcDoc, res
     links = Object.fromEntries(Object.entries(links).flatMap(([k, id]) => (itemIds.has(id) ? [[k, itemIds.get(id)!]] : [])));
   }
   const quoteId = live.header.quote_id;
-  const diff = diffProposal(proposalLines(doc, res), links, live.items, { now: live.header, want: proposalHeader(doc, res) });
+  const lines = proposalLines(doc, res);
+  const diff = diffProposal(lines, links, live.items, { now: live.header, want: proposalHeader(doc, res) });
   const plan = writePlan(diff, quoteId, live.sections, live.items, links, () => crypto.randomUUID());
 
   if (plan.newSections.length) {
@@ -146,7 +147,7 @@ export async function applyUpdate(supabase: SupabaseClient, doc: BomCalcDoc, res
   const { error: hErr } = await supabase.from('10.0_project_quotes').update({ ...hp, updated_at: new Date().toISOString() }).eq('quote_id', quoteId);
   if (hErr) throw hErr;
   return {
-    link: { quoteId, quoteNumber: live.header.quote_number, at: new Date().toISOString(), by, items: plan.links },
+    link: { quoteId, quoteNumber: live.header.quote_number, at: new Date().toISOString(), by, items: plan.links, written: writtenFor(lines, plan.links) },
     revisedFrom,
   };
 }
@@ -166,7 +167,8 @@ export async function createProposal(supabase: SupabaseClient, doc: BomCalcDoc, 
     ppn_pct: hdr.ppnPct,
   });
   if (qErr) throw qErr;
-  const plan = writePlan(diffProposal(proposalLines(doc, res), {}, []), quote_id, [], [], {}, () => crypto.randomUUID());
+  const lines = proposalLines(doc, res);
+  const plan = writePlan(diffProposal(lines, {}, []), quote_id, [], [], {}, () => crypto.randomUUID());
   if (plan.newSections.length) {
     const { error } = await supabase.from('10.1_quote_sections').insert(plan.newSections.map((s) => ({ ...s, quote_id })));
     if (error) throw new Error(`${quote_number} was created, but its sections were not: ${error.message}`);
@@ -175,7 +177,7 @@ export async function createProposal(supabase: SupabaseClient, doc: BomCalcDoc, 
     const { error } = await supabase.from('10.2_quote_items').insert(plan.inserts);
     if (error) throw new Error(`${quote_number} was created, but its lines were not: ${error.message}`);
   }
-  return { link: { quoteId: quote_id, quoteNumber: quote_number, at: new Date().toISOString(), by, items: plan.links }, revisedFrom: null };
+  return { link: { quoteId: quote_id, quoteNumber: quote_number, at: new Date().toISOString(), by, items: plan.links, written: writtenFor(lines, plan.links) }, revisedFrom: null };
 }
 
 // ── Link to a proposal that already exists ──────────────────────────────────
@@ -220,7 +222,9 @@ export async function linkExisting(supabase: SupabaseClient, doc: BomCalcDoc, re
   const lines = proposalLines(doc, res);
   const items = matchExistingLines(lines, live.items);
   return {
-    link: { quoteId, quoteNumber: live.header.quote_number, at: new Date().toISOString(), by, items },
+    // The BOM's values for the matched lines: until the first Update, the
+    // proposal shows where it differs from them.
+    link: { quoteId, quoteNumber: live.header.quote_number, at: new Date().toISOString(), by, items, written: writtenFor(lines, items) },
     matched: Object.keys(items).length, lines: lines.length,
   };
 }

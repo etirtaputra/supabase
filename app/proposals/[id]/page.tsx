@@ -44,6 +44,9 @@ import { useSettings } from '@/hooks/useSettings';
 import { useT } from '@/hooks/useT';
 import { usePageTitle } from '@/hooks/usePageTitle';
 import { FlagDialog, FlagIcon, WaitingStrip, PdfGuard, type Person } from '@/components/ui/QuoteFlags';
+import { BomStrip, BomLineMark } from '@/components/bomCalc/BomOrigin';
+import { fetchBomOrigin, type BomOrigin } from '@/lib/bomOrigin';
+import { bomDeviations } from '@/lib/bomCalc/proposal';
 import {
   fetchFlags, raiseFlag, reassignFlag, clearFlag, openFlagByItem, waitingLines, personName, TAGGABLE_ROLES,
   type FlagKind, type QuoteFlag,
@@ -444,15 +447,6 @@ export default function QuoteEditorPage() {
   }, [supabase, id]);
   useEffect(() => { void loadShelf(); }, [loadShelf]);
 
-  // The BOM calculation this proposal was written from (10.6 project_quote_id;
-  // lib/bomCalc/proposal). RLS shows it to the EPC roles only.
-  const [fromCalc, setFromCalc] = useState<{ calc_id: string; title: string }[]>([]);
-  useEffect(() => {
-    if (!id) return;
-    supabase.from('10.6_bom_calcs').select('calc_id, title').eq('project_quote_id', id)
-      .then(({ data }) => setFromCalc((data ?? []) as { calc_id: string; title: string }[]));
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [id]);
   async function toggleShelf() {
     if (!shelf) return;
     setShelfBusy(true); setShelfErr(null);
@@ -1152,6 +1146,20 @@ export default function QuoteEditorPage() {
     .filter((s) => !s._deleted)
     .flatMap((s) => s.items.filter((i) => !i._deleted).map((i) => ({ item_id: i.item_id, description: i.description })))),
   [flags, sections]);
+
+  // Made from a BOM calculation (owner, 2026-12-11): the tag, and a note on
+  // every line that differs from what the BOM wrote. Notes only — the
+  // proposal stays free to edit and nothing waits on a sign-off.
+  const [bomOrigin, setBomOrigin] = useState<BomOrigin | null>(null);
+  useEffect(() => {
+    let live = true;
+    fetchBomOrigin(supabase, id).then((o) => { if (live) setBomOrigin(o); }, () => {});
+    return () => { live = false; };
+  }, [supabase, id]);
+  const bomCheck = useMemo(() => bomOrigin?.link ? bomDeviations(bomOrigin.link, sections
+    .filter((s) => !s._deleted)
+    .flatMap((s) => s.items.filter((i) => !i._deleted)), bomOrigin.fallback) : null,
+  [bomOrigin, sections]);
 
   async function runFlag(fn: () => Promise<void>, close = false) {
     setFlagBusy(true); setFlagErr(null);
@@ -2494,13 +2502,9 @@ export default function QuoteEditorPage() {
         <MobileNotice variant="edit" />
         <MigrationBanner />
 
-        {fromCalc.map((c) => (
-          <div key={c.calc_id} className="bg-slate-900/40 border border-slate-800 rounded-2xl px-4 py-2.5 text-[12px] text-slate-400">
-            {t('Written from the BOM calculation')}{' '}
-            <Link href={`/proposals/bom/${c.calc_id}`} className="text-emerald-300 hover:text-emerald-200 font-semibold">{c.title || t('Untitled')} ↗</Link>
-            {' — '}{t('changes there reach this proposal only through Update proposal, after they have been reviewed.')}
-          </div>
-        ))}
+        {/* Written from a BOM calculation: which one, and how far the lines moved
+            from it (owner, 2026-12-11: tag + a note on every changed line). */}
+        {bomOrigin && <BomStrip origin={bomOrigin} check={bomCheck} onGo={goToLine} />}
 
         {readOnlyForMe && (
           <div className="bg-amber-500/10 border border-amber-500/40 rounded-2xl px-4 py-3 text-sm text-amber-300">
@@ -3416,6 +3420,8 @@ export default function QuoteEditorPage() {
                               </td>
                               <td className="pr-3 py-2">
                                 <div className="flex items-center gap-1.5">
+                                  {/* Differs from the BOM it was made from, or added by hand (notes only). */}
+                                  <BomLineMark itemId={item.item_id} check={bomCheck} />
                                   {/* Waiting on someone: a price or a technical answer (lib/quoteFlags.ts). */}
                                   <button type="button" onClick={() => openFlagFor(item.item_id, item.description)}
                                     aria-pressed={!!flag}

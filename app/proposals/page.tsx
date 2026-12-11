@@ -35,6 +35,8 @@ import { badgeMap, isProposalLocked } from '@/lib/lifecycles';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
 import { proposalChecks } from '@/lib/proposalChecks';
 import { newQuoteNumber, nextRevisionNumber } from '@/lib/quoteNumbers';
+import { BomTag } from '@/components/bomCalc/BomOrigin';
+import { fetchBomSources, matchesBomFilter, type BomFilter, type BomSource } from '@/lib/bomOrigin';
 
 // Declared once in lib/lifecycles.ts (epc_proposal) — the editor reads the same map.
 const PROPOSAL_STATUS = badgeMap('epc_proposal');
@@ -77,6 +79,7 @@ export default function QuotesListPage() {
   const [filterType, setFilterType] = useState('');   // '' = all project types
   const [noteFilter, setNoteFilter] = useState('');    // '' = all · open · none
   const [creator, setCreator] = useState('');          // '' = everyone
+  const [bomFilter, setBomFilter] = useState<BomFilter>('');   // '' = all · bom · manual
   const [scope, setScope] = useState<'active' | 'archive'>('active');
   // Arriving from a dashboard nudge (`?due=followup|outcome|idle`, `?notes=open`):
   // the list opens on exactly what the nudge counted — the same rule
@@ -87,6 +90,7 @@ export default function QuotesListPage() {
     const d = p.get('due');
     if (d === 'followup' || d === 'outcome' || d === 'idle') setDue(d);
     if (p.get('notes') === 'open') setNoteFilter('open');
+    if (p.get('source') === 'bom') setBomFilter('bom');
   }, []);
   const clearDue = () => { setDue(null); window.history.replaceState(null, '', '/proposals'); };
   // Customers showing ALL their proposals, and proposals showing their older versions.
@@ -108,6 +112,15 @@ export default function QuotesListPage() {
       .then(({ data }) => setWaitingRows((data ?? []) as { quote_id: string; assignee_email: string }[]), () => {});
   }, []);   // eslint-disable-line react-hooks/exhaustive-deps
   const waitingByQuote = useMemo(() => openFlagsByQuote(waitingRows), [waitingRows]);
+  // Proposals made from a BOM calculation (owner, 2026-12-11: "tag and filter").
+  const [bomSources, setBomSources] = useState<Map<string, BomSource[]>>(new Map());
+  useEffect(() => {
+    fetchBomSources(supabase).then(setBomSources, () => {});
+  }, []);   // eslint-disable-line react-hooks/exhaustive-deps
+  const bomBadge = (quoteId: string, card: boolean) => {
+    const s = bomSources.get(quoteId);
+    return s ? <BomTag sources={s} card={card} /> : null;
+  };
   const waitingBadge = (quoteId: string, card: boolean) => {
     const w = waitingByQuote.get(quoteId);
     if (!w) return null;
@@ -346,12 +359,13 @@ export default function QuotesListPage() {
     if (noteFilter === 'open' && !noteByQuote.has(q.quote_id)) return false;
     if (noteFilter === 'none' && noteByQuote.has(q.quote_id)) return false;
     if (creator && (q.created_by_email ?? '') !== creator) return false;
+    if (!matchesBomFilter(bomFilter, q.quote_id, bomSources)) return false;
     if (!searchLc) return true;
     const headerHit = [q.quote_number, q.customer_name, q.project_description, q.location,
       PROJECT_TYPES.find((t) => t.key === q.project_type)?.label]
       .filter(Boolean).join(' ').toLowerCase().includes(searchLc);
     return headerHit || itemMatchByQuote.has(q.quote_id);
-  }, [searchLc, filterType, itemMatchByQuote, noteFilter, noteByQuote, creator]);
+  }, [searchLc, filterType, itemMatchByQuote, noteFilter, noteByQuote, creator, bomFilter, bomSources]);
   const visibleQuotes = useMemo(() => quotes.filter(matches), [quotes, matches]);
 
   // Customer → proposal → versions. Built from ALL quotes, so a customer's
@@ -660,6 +674,7 @@ export default function QuotesListPage() {
           ⚠ {driftByQuote.get(q.quote_id)}
         </span>
       )}
+      {bomBadge(q.quote_id, false)}
       {waitingBadge(q.quote_id, false)}
       {/* An OPEN note takes the description's place (owner's
           call, 2026-08-27). A live "waiting on the customer"
@@ -724,6 +739,7 @@ export default function QuotesListPage() {
         ⚠ {driftByQuote.get(q.quote_id)} outdated cost{driftByQuote.get(q.quote_id)! > 1 ? 's' : ''}
       </span>
     )}
+    {bomBadge(q.quote_id, true)}
     {waitingBadge(q.quote_id, true)}
   </div>
   <p className={`truncate max-w-full mb-0.5 ${nested ? 'font-medium text-slate-500 text-[14px]' : 'font-semibold text-white text-base'}`} title={title}>{title}</p>
@@ -968,6 +984,16 @@ export default function QuotesListPage() {
                 <option value="none">{tr('Nothing open')}</option>
               </select>
             )}
+            {/* Only offered once a calculation has made or linked a proposal. */}
+            {bomSources.size > 0 && (
+              <select value={bomFilter} onChange={(e) => setBomFilter(e.target.value as BomFilter)}
+                title={tr('Proposals made from a BOM calculation')}
+                className={BAR_SELECT}>
+                <option value="">{tr('All sources')}</option>
+                <option value="bom">{tf('From BOM ({n})', { n: [...bomSources.keys()].filter((id) => quotes.some((q) => q.quote_id === id)).length })}</option>
+                <option value="manual">{tr('Not from BOM')}</option>
+              </select>
+            )}
             <LayoutToggle value={layout} onChange={setLayout} accent="violet" />
           </div>
         )}
@@ -984,7 +1010,7 @@ export default function QuotesListPage() {
         ) : visibleQuotes.length === 0 ? (
           <div className="flex flex-col items-center justify-center h-40 text-slate-500 gap-2">
             <p className="text-slate-400 font-medium">No proposals match your search</p>
-            <button onClick={() => { setSearch(''); setFilterType(''); setCreator(''); setNoteFilter(''); }} className="text-xs text-violet-400 hover:text-violet-300 transition-colors">{t('Clear filters')}</button>
+            <button onClick={() => { setSearch(''); setFilterType(''); setCreator(''); setNoteFilter(''); setBomFilter(''); }} className="text-xs text-violet-400 hover:text-violet-300 transition-colors">{t('Clear filters')}</button>
           </div>
         ) : (
           <div className="space-y-5">

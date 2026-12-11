@@ -40,6 +40,24 @@ export interface ProposalLink {
   by: string;
   /** Line key (see lineKey) → 10.2_quote_items.item_id. */
   items: Record<string, string>;
+  /**
+   * What the BOM said for each linked line when it was last written or
+   * linked (key → values). The proposal compares its lines with this to show
+   * which ones were changed from the BOM (bomDeviations). Absent on links
+   * saved before 2026-12-11; those compare with the calculation as it is now.
+   */
+  written?: Record<string, WrittenLine>;
+}
+
+/** The values of one proposal line as the BOM put it there. */
+export interface WrittenLine {
+  description: string;
+  brand: string;
+  quantity: number;
+  unit: string;
+  cost: number | null;
+  sell: number | null;
+  componentId: string | null;
 }
 
 export interface ProposalLine {
@@ -359,4 +377,87 @@ export function matchExistingLines(lines: ProposalLine[], items: LiveItem[]): Re
   const norm = (s: string | null | undefined) => { const t = (s ?? '').trim().toLowerCase().replace(/\s+/g, ' '); return t || null; };
   pass((l) => norm(l.description), (i) => norm(i.description));
   return out;
+}
+
+// ── Which proposal lines differ from the BOM (owner, 2026-12-11) ─────────────
+/**
+ * "Just tag and filter. If a line item is changed, it should just note that
+ * it is changed from the original BoM" (owner, 2026-12-11). Nothing is
+ * blocked and nothing needs a sign-off: the proposal stays free to edit, and
+ * these are only the notes it shows.
+ */
+export const writtenOf = (l: ProposalLine): WrittenLine => ({
+  description: l.description, brand: l.brand, quantity: l.quantity, unit: l.unit,
+  cost: l.cost, sell: l.sell, componentId: l.componentId,
+});
+
+/** The BOM's values for every key the link holds — saved with the link on each write. */
+export function writtenFor(lines: ProposalLine[], links: Record<string, string>): Record<string, WrittenLine> {
+  const out: Record<string, WrittenLine> = {};
+  for (const l of lines) if (links[l.key]) out[l.key] = writtenOf(l);
+  return out;
+}
+
+/** A proposal line's fields as the editor holds them (numbers may still be typed text). */
+export interface CheckItem {
+  item_id: string;
+  parent_item_id?: string | null;
+  component_id: string | null;
+  description: string;
+  brand: string | null;
+  quantity: number | string | null;
+  unit: string | null;
+  cost_price: number | string | null;
+  sell_price: number | string | null;
+}
+
+export type DeviationField = 'description' | 'brand' | 'quantity' | 'unit' | 'cost_price' | 'sell_price' | 'component_id';
+export interface Deviation { field: DeviationField; bom: string | number | null; now: string | number | null }
+
+export interface BomCheck {
+  /** item_id → line key, for every line that came from the BOM and is still there. */
+  fromBom: Map<string, string>;
+  /** item_id → what differs from the BOM. Only lines that differ are in it. */
+  changed: Map<string, Deviation[]>;
+  /** Lines that did not come from the BOM (typed in the proposal), top-level and sub-lines. */
+  added: string[];
+  /** BOM lines that are no longer in the proposal. */
+  removed: { key: string; line: WrittenLine | null }[];
+}
+
+const asNum = (v: number | string | null | undefined): number | null => {
+  if (v == null || v === '') return null;
+  const n = typeof v === 'number' ? v : parseFloat(String(v).replace(/,/g, ''));
+  return Number.isFinite(n) ? n : null;
+};
+
+/**
+ * Compare the proposal's lines with what the BOM wrote. `fallback` stands in
+ * for a link saved before `written` existed (the calculation's lines now).
+ */
+export function bomDeviations(link: Pick<ProposalLink, 'items' | 'written'>, items: CheckItem[], fallback?: Record<string, WrittenLine>): BomCheck {
+  const byId = new Map(items.map((i) => [i.item_id, i]));
+  const fromBom = new Map<string, string>();
+  const changed = new Map<string, Deviation[]>();
+  const removed: BomCheck['removed'] = [];
+  for (const [key, itemId] of Object.entries(link.items ?? {})) {
+    const bom = link.written?.[key] ?? fallback?.[key] ?? null;
+    const item = byId.get(itemId);
+    if (!item) { removed.push({ key, line: bom }); continue; }
+    fromBom.set(itemId, key);
+    if (!bom) continue;
+    const out: Deviation[] = [];
+    const s = (field: DeviationField, b: string | null, n: string | null) => { if (!strEq(b, n)) out.push({ field, bom: b ?? '', now: n ?? '' }); };
+    const m = (field: DeviationField, b: number | null, n: number | null) => { if (!numEq(n, b)) out.push({ field, bom: b, now: n }); };
+    s('description', bom.description, item.description);
+    s('brand', bom.brand, item.brand);
+    m('quantity', bom.quantity, asNum(item.quantity));
+    s('unit', bom.unit, item.unit);
+    m('cost_price', bom.cost, asNum(item.cost_price));
+    m('sell_price', bom.sell, asNum(item.sell_price));
+    if ((bom.componentId ?? null) !== (item.component_id ?? null)) out.push({ field: 'component_id', bom: bom.componentId, now: item.component_id });
+    if (out.length) changed.set(itemId, out);
+  }
+  const added = items.filter((i) => !fromBom.has(i.item_id)).map((i) => i.item_id);
+  return { fromBom, changed, added, removed };
 }

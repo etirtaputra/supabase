@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-11T01:23:00Z",
+    title: "Proposal EPC: tanda BOM dan catatan baris yang berubah",
+    details: [
+      "Daftar proposal: tanda BOM pada proposal yang dibuat dari kalkulasi BOM, dan filter Dari BOM / Bukan dari BOM.",
+      "Halaman proposal: strip di atas menyebut kalkulasi BOM asalnya dan jumlah baris yang berubah, tidak ada di BOM, atau dihapus.",
+      "Baris yang diubah dari BOM diberi tanda ≠ BOM. Arahkan kursor untuk melihat nilai BOM dan nilai sekarang.",
+    ],
+  },
+  {
     at: "2026-12-11T01:16:00Z",
     title: "Kalkulator BOM: saran dari isian sebelumnya",
     details: [

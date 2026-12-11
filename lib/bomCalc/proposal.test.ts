@@ -10,6 +10,7 @@ import { computeBomCalc } from './index.ts';
 import { honChuanR2Example } from './examples.ts';
 import {
   proposalLines, proposalHeader, sectionFor, diffProposal, writePlan, headerPatch, lineKey, sectionRank,
+  writtenFor, bomDeviations, matchExistingLines,
   type LiveItem, type LiveSection, type ProposalLine,
 } from './proposal.ts';
 import { newQuoteNumber, nextRevisionNumber } from '../quoteNumbers.ts';
@@ -169,4 +170,73 @@ test('linking an existing proposal matches lines only when the match is unique',
     ({ item_id, section_id: 's', parent_item_id, component_id, description, brand: null, quantity: 1, unit: 'm', cost_price: 1, sell_price: 1, sort_order: 0 });
   const m = matchExistingLines(ls, [it('i1', 'PV cable', 'C1'), it('i2', '  solar CABLE 4 mm² ', null), it('i3', 'Gland', 'C9'), it('i4', 'Solar cable 4 mm²', null, 'i1')]);
   assert.deepEqual(m, { 'row:a': 'i1', 'row:b': 'i2' });   // C9 twice on the calculation side → not matched; the sub-line never
+});
+
+// ── Which lines differ from the BOM (owner, 2026-12-11: "note that it is changed from the original BoM") ──
+test('a proposal just written from the BOM matches it line for line', () => {
+  const plan = writePlan(diffProposal(lines, {}, []), 'q', [], [], {}, newId);
+  const { items } = applyTo([], [], plan);
+  const check = bomDeviations({ items: plan.links, written: writtenFor(lines, plan.links) }, items);
+  assert.equal(check.fromBom.size, lines.length);
+  assert.equal(check.changed.size, 0);
+  assert.deepEqual(check.added, []);
+  assert.deepEqual(check.removed, []);
+});
+
+test('a line edited in the proposal is noted with the BOM value and the new one; typed text counts as its number', () => {
+  const plan = writePlan(diffProposal(lines, {}, []), 'q', [], [], {}, newId);
+  const { items } = applyTo([], [], plan);
+  const link = { items: plan.links, written: writtenFor(lines, plan.links) };
+  const target = lines.find((l) => l.sell != null && l.quantity > 1)!;
+  const id = plan.links[target.key];
+  const edited = items.map((i) => i.item_id === id
+    // The editor holds numbers as typed text; "1,234" style commas are read too.
+    ? { ...i, quantity: String(target.quantity + 2), sell_price: String(target.sell), brand: 'Other brand' }
+    : { ...i, quantity: String(i.quantity ?? ''), sell_price: i.sell_price == null ? '' : String(i.sell_price), cost_price: i.cost_price == null ? '' : String(i.cost_price) });
+  const check = bomDeviations(link, edited);
+  assert.deepEqual([...check.changed.keys()], [id], 'only the edited line, and an empty typed price equals a BOM line not priced yet');
+  assert.deepEqual(check.changed.get(id)!.map((d) => [d.field, d.bom, d.now]), [
+    ['brand', target.brand, 'Other brand'],
+    ['quantity', target.quantity, target.quantity + 2],
+  ]);
+});
+
+test('lines typed by hand, and BOM lines deleted in the proposal, are both listed', () => {
+  const plan = writePlan(diffProposal(lines, {}, []), 'q', [], [], {}, newId);
+  const { items } = applyTo([], [], plan);
+  const gone = lines[0];
+  const kept = items.filter((i) => i.item_id !== plan.links[gone.key]);
+  const typed: LiveItem = { item_id: 'typed', section_id: kept[0].section_id, component_id: null, description: 'Extra scaffolding', brand: '', quantity: 1, unit: 'ls', cost_price: 5, sell_price: 6, sort_order: 99 };
+  const check = bomDeviations({ items: plan.links, written: writtenFor(lines, plan.links) }, [...kept, typed]);
+  assert.deepEqual(check.added, ['typed']);
+  assert.deepEqual(check.removed.map((r) => [r.key, r.line?.description]), [[gone.key, gone.description]]);
+  assert.equal(check.changed.size, 0);
+});
+
+test('after the BOM changes and Update runs, the new values are the reference — the note is about the proposal, not the BOM’s history', () => {
+  const plan = writePlan(diffProposal(lines, {}, []), 'q', [], [], {}, newId);
+  let { sections, items } = applyTo([], [], plan);
+  const moved = lines.map((l, i) => i === 1 ? { ...l, quantity: l.quantity + 10 } : l);
+  const plan2 = writePlan(diffProposal(moved, plan.links, items), 'q', sections, items, plan.links, newId);
+  ({ sections, items } = applyTo(sections, items, plan2));
+  assert.equal(bomDeviations({ items: plan2.links, written: writtenFor(moved, plan2.links) }, items).changed.size, 0);
+  // Before the Update, the same proposal reads as different from the new BOM.
+  const stale = bomDeviations({ items: plan.links, written: writtenFor(moved, plan.links) }, applyTo([], [], plan).items);
+  assert.deepEqual([...stale.changed.keys()], [plan.links[lines[1].key]]);
+});
+
+test('a link to an existing proposal remembers the BOM values of the lines it matched', () => {
+  const existing: LiveItem[] = [{ item_id: 'x1', section_id: 's', component_id: null, description: lines[0].description, brand: '', quantity: 999, unit: lines[0].unit, cost_price: lines[0].cost, sell_price: lines[0].sell, sort_order: 0 }];
+  const links = matchExistingLines(lines, existing);
+  const check = bomDeviations({ items: links, written: writtenFor(lines, links) }, existing);
+  assert.deepEqual([...check.changed.keys()], ['x1']);
+  assert.ok(check.changed.get('x1')!.some((d) => d.field === 'quantity' && d.now === 999));
+});
+
+test('an older link with no saved values compares with the fallback, and says nothing without one', () => {
+  const plan = writePlan(diffProposal(lines, {}, []), 'q', [], [], {}, newId);
+  const { items } = applyTo([], [], plan);
+  const edited = items.map((i, n) => n === 0 ? { ...i, unit: 'set' } : i);
+  assert.equal(bomDeviations({ items: plan.links }, edited, writtenFor(lines, plan.links)).changed.size, lines[0].unit === 'set' ? 0 : 1);
+  assert.equal(bomDeviations({ items: plan.links }, edited).changed.size, 0);
 });
