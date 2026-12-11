@@ -8,6 +8,13 @@
  *    or { payment: PaymentDraft } — a payment proof (lib/paymentImport):
  *   6.0_po_costs per PO (+ the bank fee), and a payment_batches row when one
  *   transfer pays several POs. The row keeps the cost ids (cost_ids).
+ *   Optional: use_quote_id — a PO raised on a quote ALREADY in ICAPROC (no
+ *   second quote is made); dup_reason — the person saves a likely duplicate
+ *   anyway, and says why (kept on the row).
+ * Duplicates (owner, 2026-12-11): the database refuses a likely duplicate
+ * (migrations/entry_duplicates.sql). That answer comes back as 409 with
+ * duplicate: true, the database's own words (what is there, entered when, by
+ * whom) and, for a quote, existing_quote_id — nothing of this call is kept.
  * Read by Claude or by MIRA, the same page and the same rules.
  * Owner and buy_admin only. Writes AS THE CALLER (RLS as on every screen):
  *   quote → 4.0 (Open) + 4.1
@@ -40,9 +47,12 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (!canImport(caller.role)) return fail(403, 'Only the owner and buy admins can save from the review page.');
   const db = caller.client;
 
-  const body = await request.json().catch(() => null) as { draft?: ImportDraft; payment?: PaymentDraft } | null;
+  const body = await request.json().catch(() => null) as { draft?: ImportDraft; payment?: PaymentDraft; dup_reason?: unknown; use_quote_id?: unknown } | null;
   const draft = body?.draft;
   const payment = body?.payment;
+  const dupReason = typeof body?.dup_reason === 'string' ? body.dup_reason.trim().slice(0, 500) : '';
+  const useQuoteId = typeof body?.use_quote_id === 'string' && UUID.test(body.use_quote_id) ? body.use_quote_id : null;
+  const why = dupReason ? { dup_reason: dupReason } : {};
   if (!(draft && Array.isArray(draft.items)) && !(payment && Array.isArray(payment.allocations))) return fail(400, 'Send the reviewed draft.');
 
   const { data: row } = await db.from(INBOX_TABLE).select('item_id, status, reader, file_name, file_sha256, extracted').eq('item_id', id).maybeSingle();
@@ -50,7 +60,7 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   if (row.status === 'done') return fail(409, 'This document is already saved.');
   if (row.status !== 'proposed') return fail(409, 'There is no draft for this document yet. Read it again first.');
 
-  if (payment) return savePayment(db, id, row, payment, caller.email || null);
+  if (payment) return savePayment(db, id, row, payment, caller.email || null, dupReason);
   if (!draft) return fail(400, 'Send the reviewed draft.');
 
   const plan = planImportWrite(draft, { itemId: id, email: caller.email || null });
@@ -58,28 +68,48 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
   const w = plan.write;
 
   const created: { table: string; key: string; id: string }[] = [];
+  let restoreQuote: { id: string; status: string | null } | null = null;
   const undo = async () => {
     for (const c of created.reverse()) await db.from(c.table).delete().eq(c.key, c.id);
+    if (restoreQuote) await db.from('4.0_price_quotes').update({ status: restoreQuote.status }).eq('quote_id', restoreQuote.id);
   };
-  const stop = async (msg: string, code?: string) => {
+  const stop = async (msg: string, code?: string, details?: string | null) => {
     await undo();
+    const dup = duplicateAnswer(msg, code, details);
+    if (dup) return dup;
     const dupNumber = code === '23505' && /po_number/.test(msg);
     return fail(dupNumber ? 409 : 500, dupNumber ? 'A PO with this number is already in ICAPROC.' : `Nothing was saved: ${msg}`);
   };
 
-  const q = await db.from('4.0_price_quotes').insert(w.quote).select('quote_id').single();
-  if (q.error || !q.data) return stop(q.error?.message ?? 'the quote was not created', q.error?.code);
-  const quoteId = String(q.data.quote_id);
-  created.push({ table: '4.0_price_quotes', key: 'quote_id', id: quoteId });
-  if (w.quoteLines.length) {
+  // A PO on a quote already in ICAPROC: that quote is accepted, no second one is made.
+  let quoteId: string;
+  if (useQuoteId) {
+    if (draft.doc_type !== 'po') return fail(400, 'Only a PO can be raised on an existing quote.');
+    const { data: eq } = await db.from('4.0_price_quotes').select('quote_id, supplier_id, status').eq('quote_id', useQuoteId).maybeSingle();
+    if (!eq) return fail(404, 'That quote is not in ICAPROC (or not visible to your role).');
+    if (draft.supplier_id && eq.supplier_id && String(eq.supplier_id) !== String(draft.supplier_id)) return fail(422, 'That quote is from another supplier.');
+    if (eq.status === 'Replaced') return fail(422, 'That quote was replaced by a newer one.');
+    quoteId = String(eq.quote_id);
+    if (eq.status !== 'Accepted') {
+      const a = await db.from('4.0_price_quotes').update({ status: 'Accepted' }).eq('quote_id', quoteId);
+      if (a.error) return stop(a.error.message, a.error.code);
+      restoreQuote = { id: quoteId, status: eq.status ?? null };
+    }
+  } else {
+    const q = await db.from('4.0_price_quotes').insert({ ...w.quote, ...why }).select('quote_id').single();
+    if (q.error || !q.data) return stop(q.error?.message ?? 'the quote was not created', q.error?.code, q.error?.details);
+    quoteId = String(q.data.quote_id);
+    created.push({ table: '4.0_price_quotes', key: 'quote_id', id: quoteId });
+  }
+  if (!useQuoteId && w.quoteLines.length) {
     const ql = await db.from('4.1_price_quote_line_items').insert(w.quoteLines.map((l) => ({ ...l, quote_id: quoteId }))).select('quote_line_id');
     if (ql.error) return stop(ql.error.message, ql.error.code);
     for (const r of ql.data ?? []) created.push({ table: '4.1_price_quote_line_items', key: 'quote_line_id', id: String(r.quote_line_id) });
   }
   let poId: string | null = null;
   if (w.po) {
-    const p = await db.from('5.0_purchases').insert({ ...w.po, quote_id: quoteId }).select('po_id').single();
-    if (p.error || !p.data) return stop(p.error?.message ?? 'the PO was not created', p.error?.code);
+    const p = await db.from('5.0_purchases').insert({ ...w.po, quote_id: quoteId, ...why }).select('po_id').single();
+    if (p.error || !p.data) return stop(p.error?.message ?? 'the PO was not created', p.error?.code, p.error?.details);
     poId = String(p.data.po_id);
     created.push({ table: '5.0_purchases', key: 'po_id', id: poId });
     if (w.poLines.length) {
@@ -110,8 +140,18 @@ export async function POST(request: Request, { params }: { params: Promise<{ id:
 
 type Db = Awaited<ReturnType<typeof callerFromRequest>>['client'];
 
+/**
+ * The database's duplicate refusal (SQLSTATE PT409, message "DUPLICATE: …")
+ * as a 409 the review page can show, with "Save anyway" next to it.
+ */
+function duplicateAnswer(msg: string, code?: string, details?: string | null) {
+  if (code !== 'PT409' && !/^DUPLICATE:/.test(msg)) return null;
+  const quote = /existing quote_id ([0-9a-f-]{36})/i.exec(details ?? '')?.[1] ?? null;
+  return fail(409, msg.replace(/^DUPLICATE:\s*/, ''), { duplicate: true, existing_quote_id: quote });
+}
+
 /** A payment proof → 6.0_po_costs (+ payment_batches), as the caller. Anything this call wrote is removed again on a failure. */
-async function savePayment(db: Db, id: string, row: { file_name: string; file_sha256: string | null; extracted: unknown }, payment: PaymentDraft, email: string | null) {
+async function savePayment(db: Db, id: string, row: { file_name: string; file_sha256: string | null; extracted: unknown }, payment: PaymentDraft, email: string | null, dupReason: string) {
   const plan = planPaymentWrite(payment);
   if (!('write' in plan)) return fail(422, 'Fix the marked fields first.', { flags: plan.errors });
   const w = plan.write;
@@ -125,15 +165,18 @@ async function savePayment(db: Db, id: string, row: { file_name: string; file_sh
     if (costIds.length) await db.from('6.0_po_costs').delete().in('cost_id', costIds);
     if (batchId) await db.from('payment_batches').delete().eq('batch_id', batchId);
   };
-  const stop = async (msg: string) => { await undo(); return fail(/row-level security/i.test(msg) ? 403 : 500, `Nothing was saved: ${msg}`); };
+  const stop = async (msg: string, code?: string) => {
+    await undo();
+    return duplicateAnswer(msg, code) ?? fail(/row-level security/i.test(msg) ? 403 : 500, `Nothing was saved: ${msg}`);
+  };
 
   if (w.batch) {
     const b = await db.from('payment_batches').insert(w.batch).select('batch_id').single();
     if (b.error || !b.data) return stop(b.error?.message ?? 'the payment batch was not created');
     batchId = String(b.data.batch_id);
   }
-  const c = await db.from('6.0_po_costs').insert(w.costs.map((r) => (batchId ? { ...r, batch_id: batchId } : r))).select('cost_id');
-  if (c.error) return stop(c.error.message);
+  const c = await db.from('6.0_po_costs').insert(w.costs.map((r) => ({ ...r, ...(batchId ? { batch_id: batchId } : {}), ...(dupReason ? { dup_reason: dupReason } : {}) }))).select('cost_id');
+  if (c.error) return stop(c.error.message, c.error.code);
   costIds = (c.data ?? []).map((r) => String(r.cost_id));
 
   const done = await db.from(INBOX_TABLE).update({

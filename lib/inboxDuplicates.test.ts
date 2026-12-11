@@ -51,3 +51,25 @@ test('every duplicate phrase is in the phrase book', async () => {
   const { ID } = await import('./i18n.ts');
   for (const t of DUP_TEXTS) assert.ok(ID[t], `no Indonesian for: ${t}`);
 });
+
+test('another number, but the same supplier, currency, date and total: entered before under another name', () => {
+  const hits = findDuplicates(doc({ numbers: ['Inbox import 6dc43956'], total: 1000, date: '2026-09-21' }), deals);
+  assert.equal(hits.length, 1);
+  assert.equal(hits[0].kind, 'sameday');
+  // Another day, or no date: a repeat order is not flagged.
+  assert.deepEqual(findDuplicates(doc({ numbers: ['X-1'], total: 1000, date: '2026-09-22' }), deals), []);
+});
+
+test('each hit says when it was entered, and by whom', async () => {
+  const { dupLines, dupPlain } = await import('./inboxDuplicates.ts');
+  const ds = dealsFrom(
+    [{ quote_id: 'q5', pi_number: 'Harga Kabel - PERSADA', supplier_id: 's1', total_value: 4430234490, currency: 'IDR', quote_date: '2026-12-03',
+      entered_at: '2026-12-03T04:00:00Z', entered_by: null, received_by: 'Aisyah' },
+     { quote_id: 'q6', pi_number: 'Old', supplier_id: 's1', total_value: 5, currency: 'IDR', quote_date: '2026-12-03', status: 'Replaced' }],
+    [],
+  );
+  assert.deepEqual(ds.map((d) => d.quote_id), ['q5'], 'a Replaced quote is not a deal');
+  const [h] = findDuplicates(doc({ numbers: ['harga kabel persada'], total: 4430234490, currency: 'IDR' }), ds);
+  assert.equal(dupLines(h).length, 2);
+  assert.equal(dupPlain(h), 'Already in ICAPROC: Harga Kabel - PERSADA. Check before creating it again. It was entered on 3 Dec 2026 by Aisyah.');
+});

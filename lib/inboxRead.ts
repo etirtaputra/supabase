@@ -93,7 +93,8 @@ const PROMPT = `You read documents that arrive at an Indonesian solar and electr
     "beneficiary_bank": "the beneficiary's bank",
     "reference": "the bank's transaction or reference number",
     "remark": "the payment details / remark / purpose line as printed"
-  }
+  },
+  "parts": null
 }
 
 Rules:
@@ -103,7 +104,8 @@ Rules:
 - A field that is not on the document: null. Never invent a number.
 - Dates as YYYY-MM-DD; a date written day-first (Indonesian, European) is read day-first.
 - The shipping fields (transport_mode … references) are for a BL or AWB; on other documents leave them null. On a BL, supplier_name is the SHIPPER and company_name the CONSIGNEE. bl_type is "telex" when the BL is stamped telex release / surrendered, "seaway" for a sea waybill, else "original". A BL's line_items are its goods description, without prices.
-- "payment" is for a payment proof (a bank transfer slip, remittance advice, SWIFT MT103, internet-banking receipt); on any other document it is null. bank_rate is rupiah per ONE unit of the currency received, as the bank printed it (null if not printed). fee is the bank charge paid by the payer, 0 when none is shown. Never copy account numbers or card numbers into any field. On a payment proof, supplier_name is the beneficiary, company_name the payer, total_value the amount received, and every PI, PO or invoice number in the remark goes in references.`;
+- "payment" is for a payment proof (a bank transfer slip, remittance advice, SWIFT MT103, internet-banking receipt); on any other document it is null. bank_rate is rupiah per ONE unit of the currency received, as the bank printed it (null if not printed). fee is the bank charge paid by the payer, 0 when none is shown. Never copy account numbers or card numbers into any field. On a payment proof, supplier_name is the beneficiary, company_name the payer, total_value the amount received, and every PI, PO or invoice number in the remark goes in references.
+- "parts": when ONE file holds several separate supplier documents — e.g. a price comparison sheet with one block or column per supplier, or several quotations pasted one after another — put each one in "parts" as an object with the same fields as above (supplier_name, quote_number, quote_date, currency, total_value, line_items, summary …), one per supplier document, in the order they appear, and fill the top-level fields from the first one. A block's total_value is that block's own grand total as printed (null if none is printed). On a single document "parts" is null.`;
 
 export class ReadFailure extends Error {}
 

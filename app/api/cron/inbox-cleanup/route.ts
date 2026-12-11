@@ -16,6 +16,9 @@ import { clearAfter, CLEAR_AFTER_DAYS } from '@/lib/inboxFiling';
  * the file goes, and `file_cleared_at` says when. A document that became a
  * deal but is NOT filed yet is never deleted — the Drive copy must exist first.
  *
+ * A file read as several documents (lib/inboxParts) is shared by their rows:
+ * it goes only when every row that uses it is due.
+ *
  * Only the scheduler may call it (lib/cronAuth.ts, CRON_SECRET). Service-role:
  * storage objects can only be removed through the Storage API. `?dry=1` lists
  * what would go and deletes nothing.
@@ -37,10 +40,19 @@ export async function GET(request: NextRequest) {
     .limit(500);
   if (error) return NextResponse.json({ error: error.message }, { status: 500 });
   const now = Date.now();
-  const due = (data ?? []).filter((r) => clearAfter(r) != null && (clearAfter(r) as number) <= now);
+  let due = (data ?? []).filter((r) => clearAfter(r) != null && (clearAfter(r) as number) <= now);
+  // A file shared by parts stays while any row using it is not due yet.
+  if (due.length) {
+    const { data: users, error: uErr } = await db.from(INBOX_TABLE).select('item_id, file_path')
+      .in('file_path', [...new Set(due.map((r) => r.file_path))]).is('file_cleared_at', null);
+    if (uErr) return NextResponse.json({ error: uErr.message }, { status: 500 });
+    const dueIds = new Set(due.map((r) => r.item_id));
+    const held = new Set((users ?? []).filter((u) => !dueIds.has(u.item_id)).map((u) => u.file_path));
+    due = due.filter((r) => !held.has(r.file_path));
+  }
   if (dry || !due.length) return NextResponse.json({ dry, days: CLEAR_AFTER_DAYS, due: due.map((r) => r.item_id) });
 
-  const { error: rmErr } = await db.storage.from(INBOX_BUCKET).remove(due.map((r) => r.file_path));
+  const { error: rmErr } = await db.storage.from(INBOX_BUCKET).remove([...new Set(due.map((r) => r.file_path))]);
   if (rmErr) return NextResponse.json({ error: `Storage: ${rmErr.message}` }, { status: 502 });
   const { error: upErr } = await db.from(INBOX_TABLE).update({ file_cleared_at: new Date().toISOString() }).in('item_id', due.map((r) => r.item_id));
   if (upErr) return NextResponse.json({ error: upErr.message, removed: due.length }, { status: 500 });

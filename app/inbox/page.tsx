@@ -34,7 +34,7 @@ import { badgeMap, canMove, groupList } from '@/lib/lifecycles';
 import { fmtDay, fmtDayTime } from '@/lib/formatters';
 import BrandMenu from '@/components/ui/BrandMenu';
 import type { InboxProposal, ReadDocument } from '@/lib/inboxMatch';
-import { dealsFrom, findDuplicates, dupMessage, inboxDupView, DUP_TEXTS, DEAL_QUOTE_COLS, DEAL_PO_COLS, type DupDeal, type DupHit } from '@/lib/inboxDuplicates';
+import { dealsFrom, findDuplicates, dupLines, inboxDupView, DUP_TEXTS, DEAL_QUOTE_COLS, DEAL_PO_COLS, type DupDeal, type DupHit } from '@/lib/inboxDuplicates';
 import { clearAfter } from '@/lib/inboxFiling';
 import { sendToInbox } from '@/lib/inboxClient';
 import { fetchAllRows, type PageResult } from '@/lib/fetchAllRows';
@@ -221,7 +221,7 @@ export default function InboxPage() {
               // Stored notes without their (read-time) duplicate lines; the live check says those.
               const notes = (p?.notes ?? p?.warnings.map((w) => ({ text: w, vars: undefined as Record<string, string | number> | undefined })) ?? [])
                 .filter((n) => !DUP_SET.has(n.text));
-              const warn = [...hits.map(dupMessage), ...notes];
+              const warn = [...hits.flatMap(dupLines), ...notes];
               const clearsOn = clearAfter(it);
               const byMira = it.reader === 'mira';
               return (
@@ -230,6 +230,9 @@ export default function InboxPage() {
                   <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                     {st && <span className={`px-2 py-0.5 rounded-full text-[10px] font-semibold uppercase tracking-wider ${st.cls}`}>{t(st.label)}</span>}
                     <span className="font-semibold text-slate-100">{d?.summary || it.file_name}</span>
+                    {d?.part && d.part.n > 1 && (
+                      <span className="px-2 py-0.5 rounded-full text-[10px] font-semibold bg-slate-800 text-slate-300">{tf('Part {k} of {n}', { k: d.part.k, n: d.part.n })}</span>
+                    )}
                     <span className="text-[11px] text-slate-500 ml-auto">
                       {fmtDayTime(it.received_at)}{it.received_by_email ? ` · ${it.received_by_email.split('@')[0]}` : ''}{it.source === 'chat' ? ` · ${t('Ask MIRA')}` : it.source === 'agent' || byMira ? ' · MIRA' : ''}
                     </span>

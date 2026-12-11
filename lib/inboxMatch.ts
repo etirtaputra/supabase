@@ -8,7 +8,7 @@
  * Tested in lib/inboxMatch.test.ts.
  */
 import { matchByName, matchComponent, type CatalogueItem } from './docMatch.ts';
-import { dealsFrom, findDuplicates, dupMessage, type DupHit, type DupInboxItem } from './inboxDuplicates.ts';
+import { dealsFrom, findDuplicates, dupLines, type DupHit, type DupInboxItem } from './inboxDuplicates.ts';
 import { checkPoTotal, totalDisagrees } from './poTotals.ts';
 import { matchShipmentPo, docName, parseContainers, type ShipMode } from './shipments.ts';
 import { groupSet } from './lifecycles.ts';
@@ -40,6 +40,11 @@ export interface ReadDocument {
   references?: string[] | null;
   /** A payment proof (2026-12-10) — lib/paymentImport paymentDraftFrom reads this. */
   payment?: ReadPayment | null;
+  /** One file, several supplier documents (2026-12-11, lib/inboxParts): each block, same fields. */
+  parts?: ReadDocument[] | null;
+  /** This row is part k of n of its file (lib/inboxParts). */
+  part?: { k: number; n: number } | null;
+  payment_terms?: string | null; incoterms?: string | null; lead_time_days?: number | null;
 }
 
 export interface InboxLookups<C extends CatalogueItem = CatalogueItem> {
@@ -208,7 +213,7 @@ export function buildProposal<C extends CatalogueItem>(doc: ReadDocument, db: In
     { supplier_id: sup ? String(sup.supplier_id) : null, numbers: [doc.pi_number ?? null, doc.quote_number ?? null, doc.po_number ?? null],
       total: total ?? (itemsSum || null), currency: doc.currency ?? null, date: docDate },
     dealsFrom(db.quotes, db.pos), db.inbox ?? []);
-  const dealHit = duplicates.find((h) => h.where === 'deal' && (h.kind === 'same' || h.kind === 'revision'));
+  const dealHit = duplicates.find((h) => h.where === 'deal' && (h.kind === 'same' || h.kind === 'revision' || h.kind === 'sameday'));
   const duplicate: InboxProposal['duplicate'] = dealHit ? { quote_id: dealHit.quote_id ?? null, po_id: dealHit.po_id ?? null, label: dealHit.label } : null;
 
   const warnings: string[] = [];
@@ -218,7 +223,7 @@ export function buildProposal<C extends CatalogueItem>(doc: ReadDocument, db: In
     warnings.push(text.replace(/\{(\w+)\}/g, (_, k: string) => String(vars?.[k] ?? '')));
   };
   if (!isDeal) say(doc.is_supplier_document === false ? 'This does not look like a supplier document.' : 'This is not a PI, quote or PO — decide what it should become.');
-  for (const h of duplicates) { const m = dupMessage(h); say(m.text, m.vars); }
+  for (const h of duplicates) for (const m of dupLines(h)) say(m.text, m.vars);
   if (isDeal && !sup) {
     if (doc.supplier_name) say('Supplier "{name}" is not in ICAPROC yet — add it or pick the right one.', { name: doc.supplier_name });
     else say('No supplier name was found on the document.');

@@ -20,6 +20,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-11T00:21:00Z",
+    title: "Cegah data ganda: Kotak Masuk, MIRA dan input manual",
+    details: [
+      "Penawaran, PO dan pembayaran yang sudah ada di ICAPROC ditolak saat dimasukkan lagi, dari jalur mana pun: Kotak Masuk, Tanya MIRA, MIRA lewat Telegram atau input manual.",
+      "Pesannya menyebut data yang sudah ada, kapan dimasukkan dan oleh siapa, mis. \"sudah dimasukkan 3 Des 2026 oleh Aisyah\".",
+      "Dicek: penawaran dengan pemasok, tanggal atau nomor dan total yang sama (selisih ≤ 0,5%); PO dengan nomor yang sama; pembayaran DP/pelunasan dengan PO, jumlah dan tanggal yang sama.",
+      "Kalau memang bukan data ganda, ketik alasannya lalu Simpan saja. MIRA tidak bisa melewati cek ini.",
+      "Halaman periksa: tiap baris diberi tanda \"Baru dari pemasok ini\", \"Harga sama sudah ditawarkan\" atau harga lama. Dokumen PO untuk penawaran yang sudah ada bisa langsung dibuat PO dari penawaran itu.",
+      "File perbandingan harga dengan beberapa pemasok dipecah menjadi satu kartu per pemasok (Bagian 1 dari n).",
+    ],
+  },
+  {
     at: "2026-12-10T23:42:00Z",
     title: "Kalkulator BOM: pilih model, parameter terisi dari spesifikasi",
     details: [

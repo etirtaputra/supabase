@@ -3,7 +3,7 @@ import { callerFromRequest, AgentAuthError } from '@/lib/agentApi';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
 import { inGroup } from '@/lib/lifecycles';
 import { fetchAllRows, type PageResult } from '@/lib/fetchAllRows';
-import { dealsFrom, findDuplicates, dupMessage, inboxDupView, DEAL_QUOTE_COLS, DEAL_PO_COLS, INBOX_DUP_COLS } from '@/lib/inboxDuplicates';
+import { dealsFrom, findDuplicates, dupPlain, inboxDupView, DEAL_QUOTE_COLS, DEAL_PO_COLS, INBOX_DUP_COLS } from '@/lib/inboxDuplicates';
 import { INBOX_TABLE, INBOX_BUCKET } from '@/lib/inboxProcess';
 
 /**
@@ -77,10 +77,7 @@ export async function GET(request: NextRequest) {
     ]);
     const deals = dealsFrom(quotes, pos);
     const inbox = inboxRows.map(inboxDupView);
-    const explain = (hits: ReturnType<typeof findDuplicates>) => hits.map((h) => {
-      const m = dupMessage(h);
-      return { ...h, message: m.text.replace(/\{(\w+)\}/g, (_, k: string) => String(m.vars[k] ?? '')) };
-    });
+    const explain = (hits: ReturnType<typeof findDuplicates>) => hits.map((h) => ({ ...h, message: dupPlain(h) }));
 
     const docNo = (url.searchParams.get('doc') ?? '').trim();
     if (docNo) {

@@ -138,6 +138,43 @@ page, and it is how the team learns anything changed.)
 
 ## 4. What the previous threads did (for context, all shipped to main)
 
+### 2026-12-11 — Duplicate checks on every way in (Inbox, MIRA, manual)
+
+- Owner: *"ideally if an item is already entered before it should say this is
+  already entered when, and entering might create duplicate"*; *"especially
+  there's multiple avenues for entry, MIRA through Telegram / MIRA through
+  ICAPROC / Through Upload Document on Inbox ICAPROC"*; *"Build it"*.
+- The guard is IN THE DATABASE, because MIRA on Telegram writes straight to
+  the tables with her own account (user_profiles display_name 'MIRA').
+  Migration `migrations/entry_duplicates.sql` — APPLY IT BEFORE THE CODE
+  DEPLOYS (the pages select the new columns):
+  - 4.0 / 5.0 / 6.0 get `entered_at` (default now(), backfilled), `entered_by`
+    (default JWT email) and `dup_reason`.
+  - BEFORE INSERT triggers raise SQLSTATE `PT409` (PostgREST → HTTP 409),
+    message `DUPLICATE: Already in ICAPROC: …, entered 3 Dec 2026 by …`,
+    DETAIL `existing quote_id/po_id/cost_id <uuid>`:
+    quote = same supplier + currency, totals within 0.5 %, and same
+    `doc_key(pi_number)` or same quote_date (Replaced and the replaces chain
+    skipped; also on UPDATE when a 0 total gets filled);
+    PO = same supplier + same po_number key, or same pi_number key on ANOTHER
+    quote (splits on one quote stay allowed);
+    payment = same po_id + principal category + currency + amount + date
+    (fees not checked).
+  - A person passes with a non-empty `dup_reason`; agent accounts
+    (`is_agent_account()`: display_name MIRA / MANDA) never do.
+  - Prod check before shipping: 0 existing rows would have tripped it.
+- App: `lib/inboxDuplicates.ts` (sameday rule, "entered on … by …"),
+  `lib/lineHistory.ts` (per-line New / Same price / Quoted at on the review
+  page), `lib/dupPrompt.ts` (manual forms on /purchasing and
+  MultiPaymentForm ask for a reason and retry), save route 409 →
+  `{duplicate, existing_quote_id}` + `dup_reason` + `use_quote_id` (raise the
+  PO on the quote already in ICAPROC).
+- Multi-supplier files: the reader returns `parts`; `lib/inboxParts.ts`
+  splits them, one 43.0 row per part (file_sha256 `…#partK`, same
+  file_path); the cleanup cron keeps a shared file until every row using it
+  is due. Card shows "Part k of n".
+- MIRA's VPS setup is unchanged (owner: not yet).
+
 ### 2026-12-10 — BOM Calculator: model first, catalogue cables, per-MPPT strings, PVsyst import
 
 - Owner: *"Fix the ICAPROC 2 BoM Calculator so engineers select a model and

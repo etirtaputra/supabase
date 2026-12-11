@@ -7,6 +7,7 @@ import { useState, useMemo, Suspense, useEffect, useRef } from 'react';
 import Link from 'next/link';
 import { useSearchParams, useRouter } from 'next/navigation';
 import { createSupabaseClient } from '@/lib/supabase';
+import { isDuplicateError, duplicateText, askDupReason } from '@/lib/dupPrompt';
 // Components
 import SimpleForm from '@/components/forms/SimpleForm';
 import BatchLineItemsForm from '@/components/forms/BatchLineItemsForm';
@@ -488,10 +489,15 @@ function MasterInsertPage() {
         })
       )
     );
-    const { data: insertedRows, error } = await supabase.from(table).insert(cleanPayload).select();
+    let { data: insertedRows, error } = await supabase.from(table).insert(cleanPayload).select();
+    // A likely duplicate (the database check): a person may save it anyway, with a reason.
+    if (error && isDuplicateError(error)) {
+      const why = askDupReason(error, t('To save it anyway, type why it is not a duplicate. Cancel saves nothing.'));
+      if (why) ({ data: insertedRows, error } = await supabase.from(table).insert(cleanPayload.map((r) => ({ ...r, dup_reason: why }))).select());
+    }
     setSaving(false);
     if (error) {
-      showToast(`Error: ${error.message}`, 'error');
+      showToast(isDuplicateError(error) ? duplicateText(error.message) : `Error: ${error.message}`, 'error');
       return null;
     }
     showToast(`✅ Added ${cleanPayload.length} record(s)!`, 'success');

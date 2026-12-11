@@ -9,6 +9,11 @@
  * Nothing is saved until Save (app/api/inbox/[id]/save): a quote (Open), a PO
  * (Draft) under an Accepted quote, or a payment on its PO (6.0_po_costs) —
  * linked to this Inbox row. Owner and buy admins only — never sales.
+ * Duplicates (owner, 2026-12-11): the check runs LIVE on the draft as it is
+ * edited, says when the match was entered and by whom, and each line says
+ * whether this supplier quoted it before. If the database still refuses a
+ * duplicate, the person can save it anyway with a reason, or raise the PO on
+ * the quote that is already there.
  */
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
@@ -26,7 +31,8 @@ import { canImport } from '@/lib/importAccess';
 import { reviewFlags, blocking, checkTotals, computedLineTotal, draftFromImport, STORED_CURRENCIES, type ImportDraft, type DraftLine, type ImportFlag } from '@/lib/importChecks';
 import { importDocFromRead, type ImportDoc } from '@/lib/importSchema';
 import type { InboxProposal, ReadDocument } from '@/lib/inboxMatch';
-import { dupMessage } from '@/lib/inboxDuplicates';
+import { dealsFrom, findDuplicates, dupLines, inboxDupView, enteredDay, DEAL_QUOTE_COLS, DEAL_PO_COLS, INBOX_DUP_COLS, type DupHit } from '@/lib/inboxDuplicates';
+import { lineHistory, type PastLine } from '@/lib/lineHistory';
 import { paymentDraftFrom, paymentFlags, type PaymentDraft, type PaymentLookups } from '@/lib/paymentImport';
 import { PRINCIPAL_CATS } from '@/constants/costCategories';
 import { fetchBankAccounts, fetchAccountCompanies, type BankAccount } from '@/lib/banks';
@@ -122,19 +128,31 @@ export default function InboxReviewPage() {
   const [saving, setSaving] = useState(false);
   const [reading, setReading] = useState(false);
   const [msg, setMsg] = useState<{ kind: 'error' | 'ok'; text: string } | null>(null);
+  // The live duplicate check: deals and other Inbox documents as they are now.
+  const [quoteRows, setQuoteRows] = useState<Parameters<typeof dealsFrom>[0]>([]);
+  const [poRows, setPoRows] = useState<Parameters<typeof dealsFrom>[1]>([]);
+  const [inboxRows, setInboxRows] = useState<Parameters<typeof inboxDupView>[0][]>([]);
+  const [pastLines, setPastLines] = useState<PastLine[]>([]);
+  // The database refused a likely duplicate: what it said, and the way on.
+  const [dupStop, setDupStop] = useState<{ text: string; quoteId: string | null } | null>(null);
+  const [dupReason, setDupReason] = useState('');
   usePageTitle(row?.file_name ?? null, [row?.file_name]);
 
   const load = useCallback(async () => {
     const all = <T,>(table: string, cols: string) => fetchAllRows<T>((f, to) =>
       supabase.from(table).select(cols).range(f, to) as unknown as PromiseLike<PageResult<T>>).then((r) => r.rows);
-    const [{ data }, sup, com, cs, rates] = await Promise.all([
+    const [{ data }, sup, com, cs, rates, qs, ps, ins] = await Promise.all([
       supabase.from('43.0_inbox_items').select('*').eq('item_id', id).maybeSingle(),
       all<{ supplier_id: string; supplier_name: string | null }>('2.0_suppliers', 'supplier_id, supplier_name'),
       all<{ company_id: string; legal_name: string | null }>('1.0_companies', 'company_id, legal_name'),
       // Only live items are offered for a new quote or PO.
       fetchAllComponents<Comp>(supabase, 'component_id, supplier_model, internal_description, brand', { activeOnly: true }),
       supabase.from('9.1_fx_benchmark_rates').select('currency, rate, set_at').order('set_at', { ascending: false }),
+      all<Parameters<typeof dealsFrom>[0][number]>('4.0_price_quotes', DEAL_QUOTE_COLS),
+      all<Parameters<typeof dealsFrom>[1][number]>('5.0_purchases', DEAL_PO_COLS),
+      all<Parameters<typeof inboxDupView>[0]>('43.0_inbox_items', INBOX_DUP_COLS),
     ]);
+    setQuoteRows(qs); setPoRows(ps); setInboxRows(ins);
     const r = (data ?? null) as Row | null;
     setRow(r);
     setSuppliers([...sup].sort((a, b) => String(a.supplier_name).localeCompare(String(b.supplier_name))));
@@ -202,6 +220,41 @@ export default function InboxReviewPage() {
     return f.some((x) => x.level === 'block') ? 'block' : f.length ? 'warn' : undefined;
   };
   const checks = useMemo(() => (draft ? checkTotals(draft) : []), [draft]);
+
+  // This supplier's past quote lines, for the badge on each line.
+  const supplierId = draft?.supplier_id ?? null;
+  useEffect(() => {
+    if (!supplierId) { setPastLines([]); return; }
+    const ids = quoteRows.filter((q) => String(q.supplier_id) === String(supplierId)).map((q) => String(q.quote_id));
+    if (!ids.length) { setPastLines([]); return; }
+    let live = true;
+    void (async () => {
+      const out: PastLine[] = [];
+      for (let i = 0; i < ids.length; i += 100) {
+        const { data } = await supabase.from('4.1_price_quote_line_items')
+          .select('quote_id, component_id, supplier_description, unit_price, currency').in('quote_id', ids.slice(i, i + 100));
+        out.push(...((data ?? []) as PastLine[]));
+      }
+      if (live) setPastLines(out);
+    })();
+    return () => { live = false; };
+  }, [supabase, supplierId, quoteRows]);
+  const history = useMemo(() => (draft && mode !== 'payment'
+    ? lineHistory(draft.items, { supplier_id: draft.supplier_id, currency: draft.currency || null }, quoteRows.map((q) => ({ ...q, quote_id: String(q.quote_id), supplier_id: q.supplier_id ? String(q.supplier_id) : null, currency: q.currency ?? null, quote_date: q.quote_date ?? null })), pastLines)
+    : []), [draft, mode, quoteRows, pastLines]);
+
+  // Live: the draft as edited now, against the deals and the other documents in the Inbox.
+  const liveDups: DupHit[] = useMemo(() => {
+    if (!draft || mode === 'payment' || row?.status !== 'proposed') return [];
+    const linesSum = draft.items.reduce((a, l) => a + (l.line_total ?? 0), 0);
+    return findDuplicates({
+      item_id: id, supplier_id: draft.supplier_id,
+      numbers: [draft.doc_number || null, mode === 'po' ? draft.po_number || null : null],
+      total: draft.total ?? (linesSum || null), currency: draft.currency || null, date: draft.doc_date || null,
+    }, dealsFrom(quoteRows, poRows), inboxRows.map(inboxDupView));
+  }, [draft, mode, row?.status, id, quoteRows, poRows, inboxRows]);
+  // A quote already in ICAPROC with no PO yet: a PO document can go on it.
+  const existingQuote = mode === 'po' ? liveDups.find((h) => h.where === 'deal' && h.quote_id && !h.po_id && h.kind !== 'revision') ?? null : null;
   const say = (f: ImportFlag) => (f.vars ? tf(f.text, f.vars) : t(f.text));
 
   const set = <K extends keyof ImportDraft>(k: K, v: ImportDraft[K]) => setDraft((d) => (d ? { ...d, [k]: v } : d));
@@ -211,15 +264,17 @@ export default function InboxReviewPage() {
 
   const token = async () => (await supabase.auth.getSession()).data.session?.access_token ?? '';
 
-  async function save() {
-    const body = mode === 'payment' ? (pay ? { payment: pay } : null) : (draft ? { draft: { ...draft, doc_type: mode } } : null);
-    if (!body || blocks.length) return;
-    setSaving(true); setMsg(null);
+  async function save(opts: { dup_reason?: string; use_quote_id?: string } = {}) {
+    const base = mode === 'payment' ? (pay ? { payment: pay } : null) : (draft ? { draft: { ...draft, doc_type: mode } } : null);
+    if (!base || blocks.length) return;
+    setSaving(true); setMsg(null); setDupStop(null);
     try {
-      const res = await fetch(`/api/inbox/${id}/save`, { method: 'POST', headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
+      const res = await fetch(`/api/inbox/${id}/save`, { method: 'POST', headers: { Authorization: `Bearer ${await token()}`, 'Content-Type': 'application/json' }, body: JSON.stringify({ ...base, ...opts }) });
       const j = await res.json().catch(() => ({}));
+      if (res.status === 409 && j.duplicate) { setDupStop({ text: j.error, quoteId: j.existing_quote_id ?? null }); return; }
       if (!res.ok) { setMsg({ kind: 'error', text: j.error || `HTTP ${res.status}` }); return; }
-      setMsg({ kind: 'ok', text: j.warning || (mode === 'payment' ? t('Saved: the payment is recorded on its PO.') : mode === 'po' ? t('Saved: the PO is a Draft, under an Accepted quote.') : t('Saved: the quote is Open.')) });
+      setDupReason('');
+      setMsg({ kind: 'ok', text: j.warning || (mode === 'payment' ? t('Saved: the payment is recorded on its PO.') : opts.use_quote_id ? t('Saved: the PO is a Draft, on the quote that was already in ICAPROC.') : mode === 'po' ? t('Saved: the PO is a Draft, under an Accepted quote.') : t('Saved: the quote is Open.')) });
       await load();
     } finally { setSaving(false); }
   }
@@ -239,7 +294,7 @@ export default function InboxReviewPage() {
   const byMira = row?.reader === 'mira';
   const isShipping = row?.proposal?.action === 'track_shipment';
   const shownText = row?.source_text || fileText;
-  const dupNotes = (row?.proposal?.duplicates ?? []).map(dupMessage);
+  const dupSay = (h: DupHit) => dupLines(h).map((m) => tf(m.text, m.vars)).join(' ');
 
   return (
     <div className="min-h-screen bg-chrome text-slate-200 font-sans text-sm">
@@ -295,6 +350,23 @@ export default function InboxReviewPage() {
                 </div>
               )}
               {msg && <p className={`text-[13px] ${msg.kind === 'error' ? 'text-red-300' : 'text-emerald-300'}`}>{msg.text}</p>}
+              {dupStop && row.status === 'proposed' && (
+                <div className="rounded-2xl border border-amber-500/40 bg-amber-500/10 p-4 space-y-2" role="alert">
+                  <p className="text-amber-200 font-semibold">{t('Not saved: this looks like a duplicate.')}</p>
+                  <p className="text-[13px] text-amber-100">{dupStop.text}</p>
+                  {mode === 'po' && (dupStop.quoteId || existingQuote?.quote_id) && (
+                    <button type="button" disabled={saving} onClick={() => void save({ use_quote_id: (dupStop.quoteId || existingQuote?.quote_id) as string })} className={`${BAR_BTN} px-4 ${BAR_BTN_ON} disabled:opacity-50`}>
+                      {t('Raise the PO on the quote already in ICAPROC')}
+                    </button>
+                  )}
+                  <div className="flex flex-wrap items-center gap-2">
+                    <input value={dupReason} onChange={(e) => setDupReason(e.target.value)} maxLength={500} placeholder={t('Why it is not a duplicate')} aria-label={t('Why it is not a duplicate')} className={`${BAR_INPUT} flex-1 min-w-[220px]`} />
+                    <button type="button" disabled={saving || !dupReason.trim()} onClick={() => void save({ dup_reason: dupReason.trim() })} className={`${BAR_BTN} px-4 ${BAR_BTN_OFF} disabled:opacity-50`}>
+                      {t('Save anyway')}
+                    </button>
+                  </div>
+                </div>
+              )}
 
               {row.status === 'proposed' && row.extracted && (
                 <div className="flex flex-wrap items-center gap-2" role="group" aria-label={t('Document type')}>
@@ -397,7 +469,16 @@ export default function InboxReviewPage() {
                           return (
                             <tr key={i} className="align-top">
                               <td className="p-1 pt-2 text-slate-500">{i + 1}</td>
-                              <td className="p-1"><input aria-label={t('Description')} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} className={`${CELL}${mark(levelOf(`${p}.description`))}`} /></td>
+                              <td className="p-1">
+                                <input aria-label={t('Description')} value={l.description} onChange={(e) => setLine(i, { description: e.target.value })} className={`${CELL}${mark(levelOf(`${p}.description`))}`} />
+                                {history[i] && (
+                                  <span className={`block text-[10.5px] mt-0.5 ${history[i]!.kind === 'same' ? 'text-amber-300' : history[i]!.kind === 'changed' ? 'text-sky-300' : 'text-slate-500'}`}>
+                                    {history[i]!.kind === 'new' ? t('New from this supplier')
+                                      : history[i]!.kind === 'same' ? tf('Same price already quoted on {date} ({label})', { date: history[i]!.date ? enteredDay(history[i]!.date as string) : '?', label: history[i]!.label || '—' })
+                                        : tf('Quoted at {price} on {date} ({label})', { price: fmt(history[i]!.price), date: history[i]!.date ? enteredDay(history[i]!.date as string) : '?', label: history[i]!.label || '—' })}
+                                  </span>
+                                )}
+                              </td>
                               <td className="p-1"><input aria-label={t('Part number')} value={l.part_number} onChange={(e) => setLine(i, { part_number: e.target.value })} className={`${CELL} font-mono${mark(levelOf(`${p}.part_number`))}`} /></td>
                               <td className="p-1"><ItemPicker comps={comps} value={l.component_id} onPick={(cid) => setLine(i, { component_id: cid })} flag={levelOf(`${p}.component_id`)} /></td>
                               <td className="p-1"><NumInput label={t('Qty')} value={l.qty} onChange={(n) => setLine(i, { qty: n })} className={`${CELL}${mark(levelOf(`${p}.qty`))}`} /></td>
@@ -449,7 +530,8 @@ export default function InboxReviewPage() {
                           {checks.every((c) => c.kind !== 'line' || c.ok) ? `✓ ${t('Every line total equals qty × price − discount.')}` : `⚠ ${t('Some line totals do not equal qty × price − discount.')}`}
                         </li>
                       )}
-                      {dupNotes.map((n, i) => <li key={`d${i}`} className="text-amber-300">⚠ {tf(n.text, n.vars)}</li>)}
+                      {liveDups.length === 0 && draft.supplier_id && <li className="text-emerald-300">✓ {t('Not in ICAPROC yet.')}</li>}
+                      {liveDups.map((h, i) => <li key={`d${i}`} className="text-amber-300">⚠ {dupSay(h)}</li>)}
                       {flags.filter((f) => !f.field.endsWith('line_total') && f.field !== 'subtotal' && f.field !== 'total').map((f, i) => (
                         <li key={`f${i}`} className={f.level === 'block' ? 'text-red-300' : 'text-amber-300'}>{f.level === 'block' ? '✕' : '⚠'} {say(f)}</li>
                       ))}
@@ -458,6 +540,11 @@ export default function InboxReviewPage() {
                       <button type="button" disabled={saving || blocks.length > 0} onClick={() => void save()} className={`${BAR_BTN} px-5 ${BAR_BTN_ON} disabled:opacity-50`}>
                         {saving ? t('Saving…') : mode === 'po' ? t('Save as draft PO') : t('Save as quote')}
                       </button>
+                      {existingQuote?.quote_id && (
+                        <button type="button" disabled={saving || blocks.length > 0} onClick={() => void save({ use_quote_id: existingQuote.quote_id as string })} className={`${BAR_BTN} px-4 ${BAR_BTN_OFF} disabled:opacity-50`}>
+                          {tf('Raise the PO on {label}', { label: existingQuote.label || t('the quote already in ICAPROC') })}
+                        </button>
+                      )}
                       {blocks.length > 0 && <span className="text-[12px] text-red-300">{tf('Fix {n} marked fields to save.', { n: blocks.length })}</span>}
                       <button type="button" disabled={reading} onClick={() => void readAgain()} className={`${BAR_BTN} px-3 ${BAR_BTN_OFF} ml-auto disabled:opacity-50`}>{reading ? t('Reading…') : t('Read again')}</button>
                     </div>

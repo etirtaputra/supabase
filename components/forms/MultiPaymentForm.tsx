@@ -8,6 +8,7 @@
  * are supported; each cost entry is split using the resulting PO share.
  */
 'use client';
+import { isDuplicateError, duplicateText, askDupReason } from '@/lib/dupPrompt';
 import React, { useState, useMemo, useEffect } from 'react';
 import { createSupabaseClient } from '@/lib/supabase';
 import type { PurchaseOrder, Supplier, PriceQuote, POCost } from '@/types/database';
@@ -318,9 +319,14 @@ export default function MultiPaymentForm({ pos, suppliers, quotes, poCosts, onSu
       }
     }
 
-    const { error: costsErr } = await supabase.from('6.0_po_costs').insert(costRows);
+    let { error: costsErr } = await supabase.from('6.0_po_costs').insert(costRows);
+    // A likely duplicate payment (the database check): a person may save it anyway, with a reason.
+    if (costsErr && isDuplicateError(costsErr)) {
+      const why = askDupReason(costsErr, t('To save it anyway, type why it is not a duplicate. Cancel saves nothing.'));
+      if (why) ({ error: costsErr } = await supabase.from('6.0_po_costs').insert(costRows.map((r) => ({ ...r, dup_reason: why }))));
+    }
     if (costsErr) {
-      onError(`Failed to insert costs: ${costsErr.message}`);
+      onError(isDuplicateError(costsErr) ? duplicateText(costsErr.message) : `Failed to insert costs: ${costsErr.message}`);
       setSubmitting(false);
       return;
     }
