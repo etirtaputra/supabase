@@ -97,7 +97,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
                   const ar = cr.areas.find((x) => x.id === a.id);
                   return (
                     <tr key={a.id}>
-                      <td className="py-1 pr-2"><TextField value={a.label} onChange={(v) => setArea(a.id, { label: v })} /></td>
+                      <td className="py-1 pr-2"><TextField suggest="civilArea" value={a.label} onChange={(v) => setArea(a.id, { label: v })} /></td>
                       <td className="px-1"><NumField value={a.walkwayM} onChange={(v) => setArea(a.id, { walkwayM: v ?? 0 })} /></td>
                       <td className="px-1"><NumField value={a.lifelineM} onChange={(v) => setArea(a.id, { lifelineM: v ?? 0 })} /></td>
                       <td className="px-1"><NumField value={a.pipeM} onChange={(v) => setArea(a.id, { pipeM: v ?? 0 })} /></td>
@@ -164,7 +164,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
                 const ir = cr.om.items.find((x) => x.id === it.id);
                 return (
                   <tr key={it.id}>
-                    <td className="py-1 pr-2"><TextField value={it.label} onChange={(v) => setItem(it.id, { label: v })} /></td>
+                    <td className="py-1 pr-2"><TextField suggest="omItem" value={it.label} onChange={(v) => setItem(it.id, { label: v })} /></td>
                     <td className="px-1">
                       <select value={it.basis} className={CELL} onChange={(e) => setItem(it.id, { basis: e.target.value === 'wpVisit' ? 'wpVisit' : 'year', visitsPerYear: e.target.value === 'wpVisit' ? it.visitsPerYear || 1 : it.visitsPerYear })}>
                         <option value="wpVisit">{t('Rp/Wp per visit')}</option>

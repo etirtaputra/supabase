@@ -53,6 +53,8 @@ import { IssuesPanel } from '@/components/bomCalc/IssuesPanel';
 import { SingleLine } from '@/components/bomCalc/SingleLine';
 import { ReviewStep } from '@/components/bomCalc/ReviewStep';
 import { BomTable } from '@/components/bomCalc/BomTable';
+import { SuggestContext } from '@/components/bomCalc/Suggest';
+import { useBomSuggestions } from '@/hooks/useBomSuggestions';
 import DocumentPresence from '@/components/ui/DocumentPresence';
 import type { ProposalLink } from '@/lib/bomCalc/proposal';
 import { ParamsTab } from '@/components/bomCalc/ParamsTab';
@@ -145,6 +147,8 @@ export default function BomCalcEditorPage() {
   // candidate size through the whole calculation, so they run on a deferred
   // copy and never slow the typing.
   const issues = useMemo(() => (doc && res ? placeChecks(doc, res) : []), [doc, res]);
+  // What was typed before, offered under every free-text field (lib/bomCalc/suggest).
+  const suggestions = useBomSuggestions(ready, profile?.role, id ?? null, doc);
   const states = useMemo(() => stepStates(issues), [issues]);
   const rowProblems = useMemo(() => {
     const m = new Map<string, string>();
@@ -361,6 +365,7 @@ export default function BomCalcEditorPage() {
     edit((d) => ({ ...d, dc: { ...d.dc, pvCableOverrides: { ...(d.dc.pvCableOverrides ?? {}), [size]: { ...(d.dc.pvCableOverrides?.[size] ?? {}), ...p } } } }));
 
   return (
+    <SuggestContext.Provider value={suggestions}>
     <div className="max-w-7xl mx-auto px-4 py-5 space-y-4">
       {/* ── Header ── */}
       <div className="flex flex-wrap items-center gap-2">
@@ -422,8 +427,8 @@ export default function BomCalcEditorPage() {
         <div id="sec-project" className="scroll-mt-4">
           <Card title={t('Project')}>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              <Labeled label={t('Customer')}><TextField value={doc.project.customer} onChange={(v) => setProject({ customer: v })} /></Labeled>
-              <Labeled label={t('Location')}><TextField value={doc.project.location} onChange={(v) => setProject({ location: v })} /></Labeled>
+              <Labeled label={t('Customer')}><TextField suggest="customer" value={doc.project.customer} onChange={(v) => setProject({ customer: v })} /></Labeled>
+              <Labeled label={t('Location')}><TextField suggest="location" value={doc.project.location} onChange={(v) => setProject({ location: v })} /></Labeled>
               <Labeled label={t('Default margin %')} hint={t('Used on every row without its own margin. Selling price = cost ÷ (1 − margin).')}>
                 <NumField value={Math.round(doc.project.defaultMargin * 10000) / 100} onChange={(v) => setProject({ defaultMargin: (v ?? 0) / 100 })} />
               </Labeled>
@@ -454,7 +459,7 @@ export default function BomCalcEditorPage() {
                 onTake={() => { if (!doc.module.catalogue) return; const r = refreshFromCatalogue(doc.module, doc.module.catalogue, moduleFresh, MODULE_FIELDS); setModule({ ...r.values, catalogue: r.snapshot }); }} />
             )}
             <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
-              <Labeled label={t('Module type')} className="col-span-2"><TextField value={doc.module.model} onChange={(v) => setModule({ model: v })} /></Labeled>
+              <Labeled label={t('Module type')} className="col-span-2"><TextField suggest="moduleModel" value={doc.module.model} onChange={(v) => setModule({ model: v })} /></Labeled>
               <Labeled label="Wp"><CatNum value={doc.module.wp || null} cat={modCat('wp')} onChange={(v) => setModule({ wp: v ?? 0 })} /></Labeled>
               <Labeled label="Voc (V)"><CatNum value={doc.module.vocV || null} cat={modCat('vocV')} onChange={(v) => setModule({ vocV: v ?? 0 })} /></Labeled>
               <Labeled label="Vmp (V)"><CatNum value={doc.module.vmpV || null} cat={modCat('vmpV')} onChange={(v) => setModule({ vmpV: v ?? 0 })} /></Labeled>
@@ -487,10 +492,10 @@ export default function BomCalcEditorPage() {
             {doc.inverterGroups.map((g) => (
               <div key={g.id} id={`grp-${g.id}`} className={`scroll-mt-24 rounded-xl border p-3 space-y-2 ${flash === `grp-${g.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
                 <div className="flex flex-wrap items-end gap-2">
-                  <Labeled label={t('Group name')} className="w-40"><TextField value={g.label} placeholder="INV 1–9" onChange={(v) => setGroup(g.id, { label: v })} /></Labeled>
+                  <Labeled label={t('Group name')} className="w-40"><TextField suggest="groupLabel" value={g.label} placeholder="INV 1–9" onChange={(v) => setGroup(g.id, { label: v })} /></Labeled>
                   <Labeled label={t('Inverter type')} className="flex-1 min-w-[200px]">
                     <div className="flex gap-1.5">
-                      <TextField value={g.inverter.model} onChange={(v) => setInv(g.id, { model: v })} />
+                      <TextField suggest="inverterModel" value={g.inverter.model} onChange={(v) => setInv(g.id, { model: v })} />
                       <CatalogueSelect items={inverters} value={g.componentId} onPick={(it) => pickInverter(g.id, it)} placeholder={t('Catalogue…')} className="!w-28" />
                     </div>
                   </Labeled>
@@ -558,7 +563,7 @@ export default function BomCalcEditorPage() {
                   const rr = res.dc.roofs.find((x) => x.id === r.id);
                   return (
                     <tr key={r.id} id={`roof-${r.id}`} className={`scroll-mt-24 ${flash === `roof-${r.id}` ? 'bg-sky-500/10' : ''}`}>
-                      <td className="py-1 pr-2"><TextField value={r.label} onChange={(v) => setRoof(r.id, { label: v })} /></td>
+                      <td className="py-1 pr-2"><TextField suggest="roofLabel" value={r.label} onChange={(v) => setRoof(r.id, { label: v })} /></td>
                       <td className="px-1 w-20"><NumField value={r.strings} onChange={(v) => setRoof(r.id, { strings: v ?? 0 })} /></td>
                       <td className="px-1 w-24"><NumField value={r.modulesPerString} placeholder={String(doc.inverterGroups[0]?.modulesPerString ?? '')} onChange={(v) => setRoof(r.id, { modulesPerString: v })} /></td>
                       <td className="px-1 w-24"><NumField value={r.distanceM} onChange={(v) => setRoof(r.id, { distanceM: v ?? 0 })} /></td>
@@ -657,7 +662,7 @@ export default function BomCalcEditorPage() {
             return (
               <div key={s.id} id={`seg-${s.id}`} className={`scroll-mt-24 rounded-xl border p-3 space-y-2 ${flash === `seg-${s.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
                 <div className="flex flex-wrap items-end gap-2">
-                  <Labeled label={t('Segment')} className="flex-1 min-w-[200px]"><TextField value={s.label} onChange={(v) => setSeg(s.id, { label: v })} /></Labeled>
+                  <Labeled label={t('Segment')} className="flex-1 min-w-[200px]"><TextField suggest="segmentLabel" value={s.label} onChange={(v) => setSeg(s.id, { label: v })} /></Labeled>
                   <Labeled label={t('Circuits')} className="w-20"><NumField value={s.circuits} onChange={(v) => setSeg(s.id, { circuits: v ?? 0 })} /></Labeled>
                   <Labeled label={t('Route length (m)')} className="w-28"><NumField value={s.lengthM} onChange={(v) => setSeg(s.id, { lengthM: v ?? 0 })} /></Labeled>
                   <Labeled label={t('Extra per conductor (m)')} className="w-32"><NumField value={s.tailM} onChange={(v) => setSeg(s.id, { tailM: v ?? 0 })} /></Labeled>
@@ -858,5 +863,6 @@ export default function BomCalcEditorPage() {
       </div>
       </div>
     </div>
+    </SuggestContext.Provider>
   );
 }

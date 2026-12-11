@@ -5,6 +5,8 @@
  * half-typed decimal never snaps back under the cursor.
  */
 import React, { useState } from 'react';
+import { SuggestInput, useSuggestions } from './Suggest';
+import type { SuggestField, Suggestion } from '@/lib/bomCalc/suggest';
 
 export const CELL = 'w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-500/60 focus:outline-none text-xs text-white placeholder:text-slate-600 transition-colors';
 
@@ -34,9 +36,19 @@ export function NumField({ value, onChange, placeholder, className = '', align =
   );
 }
 
-export function TextField({ value, onChange, placeholder, className = '', title }: {
+/**
+ * A text cell. Given `suggest`, it offers what earlier calculations (and the
+ * CRM, past proposals, the description library) hold for that field —
+ * components/bomCalc/Suggest.tsx, lib/bomCalc/suggest.ts.
+ */
+export function TextField({ value, onChange, placeholder, className = '', title, suggest, onPick }: {
   value: string; onChange: (v: string) => void; placeholder?: string; className?: string; title?: string;
+  suggest?: SuggestField; onPick?: (s: Suggestion) => void;
 }) {
+  const list = useSuggestions(suggest);
+  if (suggest) {
+    return <SuggestInput value={value} onChange={onChange} onPick={onPick} list={list ?? []} placeholder={placeholder} title={title} className={`${CELL} ${className}`} />;
+  }
   return <input value={value} placeholder={placeholder} title={title} onChange={(e) => onChange(e.target.value)} className={`${CELL} ${className}`} />;
 }
 

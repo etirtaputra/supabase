@@ -76,7 +76,7 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
                 const ir = wr.items.find((x) => x.id === it.id);
                 return (
                   <tr key={it.id}>
-                    <td className="py-1 pr-2"><TextField value={it.label} onChange={(v) => setItem(it.id, { label: v })} /></td>
+                    <td className="py-1 pr-2"><TextField suggest="worksItem" value={it.label} onChange={(v) => setItem(it.id, { label: v })} /></td>
                     <td className="px-1">
                       <select value={it.basis} className={CELL} onChange={(e) => setItem(it.id, { basis: e.target.value as WorksBasis })}>
                         <option value="lump">{t('Lump sum')}</option>
@@ -115,7 +115,7 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
                   const cr = wr.crew.find((x) => x.id === c.id);
                   return (
                     <tr key={c.id}>
-                      <td className="py-1 pr-2"><TextField value={c.label} placeholder={t('e.g. Installers')} onChange={(v) => setRole(c.id, { label: v })} /></td>
+                      <td className="py-1 pr-2"><TextField suggest="crewRole" value={c.label} placeholder={t('e.g. Installers')} onChange={(v) => setRole(c.id, { label: v })} /></td>
                       <td className="px-1">
                         <select value={c.category} className={CELL} onChange={(e) => setRole(c.id, { category: e.target.value })}>
                           <option value="">{t('Whole project')}</option>

@@ -3582,6 +3582,10 @@ export const ID: Record<string, string> = {
   'PVsyst report matches': 'Laporan PVsyst cocok',
   'Checked by a second engineer': 'Dicek oleh engineer kedua',
   'Linked to proposal {q}. {n} lines are linked.': 'Terhubung ke proposal {q}. {n} baris terhubung.',
+  // BOM Calculator suggestions (components/bomCalc/Suggest.tsx, 2026-12-11)
+  'Used before': 'Pernah dipakai',
+  'Catalogue': 'Katalog',
+  'Past proposal': 'Proposal lama',
 };
 
 const DICTS: Record<Lang, Record<string, string>> = { en: {}, id: ID };

@@ -83,7 +83,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo }: {
           return (
             <div key={run.id} className="rounded-xl border border-slate-800 p-3 space-y-2">
               <div className="flex flex-wrap items-end gap-2">
-                <Labeled label={t('Tray run')} className="flex-1 min-w-[200px]"><TextField value={run.label} placeholder={t('e.g. DC main route')} onChange={(v) => setRun(run.id, { label: v })} /></Labeled>
+                <Labeled label={t('Tray run')} className="flex-1 min-w-[200px]"><TextField suggest="trayRun" value={run.label} placeholder={t('e.g. DC main route')} onChange={(v) => setRun(run.id, { label: v })} /></Labeled>
                 <Labeled label={t('Route length (m)')} className="w-28"><NumField value={run.lengthM} onChange={(v) => setRun(run.id, { lengthM: v ?? 0 })} /></Labeled>
                 <Labeled label={t('Size')} className="w-40">
                   <select value={run.size} className={CELL} onChange={(e) => setRun(run.id, { size: e.target.value })}>
@@ -104,7 +104,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo }: {
                       const cr = r?.cables.find((x) => x.id === c.id);
                       return (
                         <tr key={c.id}>
-                          <td className="py-1 pr-2"><TextField value={c.label} placeholder={sourceName(c.source)} onChange={(v) => setCable(run.id, c.id, { label: v })} /></td>
+                          <td className="py-1 pr-2"><TextField suggest="trayCable" value={c.label} placeholder={sourceName(c.source)} onChange={(v) => setCable(run.id, c.id, { label: v })} /></td>
                           <td className="px-1">
                             <select value={srcValue(c.source)} className={CELL} onChange={(e) => pickSource(run.id, c, e.target.value)}>
                               <option value="typed">{t('Typed')}</option>

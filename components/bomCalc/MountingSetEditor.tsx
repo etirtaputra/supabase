@@ -29,9 +29,9 @@ export function MountingSetEditor({ set, onChange, onRemove, inUse = 0 }: {
   return (
     <div className="rounded-xl border border-slate-800 p-3 space-y-2">
       <div className="flex flex-wrap items-end gap-2">
-        <Labeled label={t('Set name')} className="flex-1 min-w-[200px]"><TextField value={set.label} placeholder={t('e.g. Factory roof — Kliplok, Y-38 rail')} onChange={(v) => onChange({ label: v })} /></Labeled>
-        <Labeled label={t('Support part')} className="w-44"><TextField value={set.supportName} placeholder="L-feet kit" onChange={(v) => onChange({ supportName: v })} /></Labeled>
-        <Labeled label={t('Rail')} className="w-28"><TextField value={set.railName} placeholder="Y-38" onChange={(v) => onChange({ railName: v })} /></Labeled>
+        <Labeled label={t('Set name')} className="flex-1 min-w-[200px]"><TextField suggest="mountingSet" value={set.label} placeholder={t('e.g. Factory roof — Kliplok, Y-38 rail')} onChange={(v) => onChange({ label: v })} /></Labeled>
+        <Labeled label={t('Support part')} className="w-44"><TextField suggest="supportName" value={set.supportName} placeholder="L-feet kit" onChange={(v) => onChange({ supportName: v })} /></Labeled>
+        <Labeled label={t('Rail')} className="w-28"><TextField suggest="railName" value={set.railName} placeholder="Y-38" onChange={(v) => onChange({ railName: v })} /></Labeled>
         {inUse > 0 && <span className="text-[11px] text-slate-500 pb-2">{tf('{n} arrays', { n: inUse })}</span>}
         {onRemove && <button className={`${DEL_BTN} pb-1.5`} title={t('Remove')} onClick={onRemove}>×</button>}
       </div>

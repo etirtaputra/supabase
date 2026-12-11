@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-11T01:16:00Z",
+    title: "Kalkulator BOM: saran dari isian sebelumnya",
+    details: [
+      "Kolom teks (pelanggan, lokasi, model, nama grup/atap/segmen/tray/mounting/sipil/pekerjaan, satuan, catatan) menyarankan isian yang pernah diketik.",
+      "Deskripsi BOM: grup Pernah dipakai di bawah hasil katalog.",
+      "Sumber: kalkulasi sebelumnya, pelanggan CRM, proposal lama dan EPC Description Library. Tidak ada data pemasok.",
+    ],
+  },
+  {
     at: "2026-12-11T00:48:00Z",
     title: "Kalkulator BOM: enam langkah, panel masalah dan diagram satu garis",
     details: [

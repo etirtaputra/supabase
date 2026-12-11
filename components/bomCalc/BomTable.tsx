@@ -22,6 +22,8 @@ import { isConfirmed } from '@/lib/bomCalc/steps';
 import type { Component } from '@/types/database';
 import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN } from './Fields';
 import { TAB_LABEL, fmtN, LinkSelect } from './LinkBits';
+import { SuggestInput, useSuggestions } from './Suggest';
+import { rankSuggestions, type Suggestion } from '@/lib/bomCalc/suggest';
 
 type Filter = 'all' | 'confirm' | 'problems' | 'open';
 
@@ -93,6 +95,18 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
     setRow(rowId, { componentId: String(c.component_id), description: c.internal_description || c.supplier_model, brand: c.brand ?? '', cost: cost ? Math.round(cost.cost) : null, costKey: null });
     setPickFor(null); setQuery('');
   };
+  // Wordings used in earlier calculations and the EPC Description Library
+  // (lib/bomCalc/suggest). A past row that was a catalogue item still on sale
+  // links the same way a catalogue pick does, at today's cost.
+  const pastList = useSuggestions('bomDescription');
+  const remarkList = useSuggestions('bomRemark');
+  const past = useMemo(() => (pickFor && query.trim() ? rankSuggestions(pastList, query, 6) : []), [pickFor, query, pastList]);
+  const pickPast = (r: BomRow, sug: Suggestion) => {
+    const c = sug.componentId ? offerable.find((o) => String(o.component_id) === sug.componentId) : undefined;
+    if (c) { pick(r.id, c); setRow(r.id, { description: sug.value, ...(sug.unit ? { unit: sug.unit } : {}) }); return; }
+    setRow(r.id, { description: sug.value, ...(sug.unit ? { unit: sug.unit } : {}) });
+    setPickFor(null); setQuery('');
+  };
 
   return (
     <div className="space-y-4">
@@ -144,14 +158,28 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                       <React.Fragment key={r.id}>
                         <tr id={`row-${r.id}`} className={`align-top ${focusRow === r.id ? 'bg-sky-500/10' : ''}`}>
                           <td className="py-1 pr-2 relative">
-                            <TextField value={r.description} title={r.componentId ? t('Linked to a catalogue item') : undefined}
-                              onChange={(v) => { setRow(r.id, { description: v }); setPickFor(r.id); setQuery(v); }} />
-                            {pickFor === r.id && matches.length > 0 && (
-                              <div className="absolute z-20 left-0 right-2 mt-1 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl overflow-hidden">
+                            <input value={r.description} title={r.componentId ? t('Linked to a catalogue item') : undefined} autoComplete="off"
+                              onChange={(e) => { setRow(r.id, { description: e.target.value }); setPickFor(r.id); setQuery(e.target.value); }}
+                              onBlur={() => setPickFor((p) => (p === r.id ? null : p))}
+                              onKeyDown={(e) => { if (e.key === 'Escape') setPickFor(null); }}
+                              className={CELL} />
+                            {pickFor === r.id && (matches.length > 0 || past.length > 0) && (
+                              <div className="absolute z-20 left-0 right-2 mt-1 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl overflow-hidden max-h-80 overflow-y-auto">
+                                {matches.length > 0 && past.length > 0 && <p className="px-2.5 pt-1.5 pb-1 text-[9px] uppercase tracking-wider text-slate-500">{t('Catalogue')}</p>}
                                 {matches.map((c) => (
                                   <button key={c.component_id} onMouseDown={(e) => { e.preventDefault(); pick(r.id, c); }}
                                     className="w-full text-left px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-white/10 border-b border-white/[0.04] last:border-0">
                                     {c.internal_description || c.supplier_model} <span className="text-slate-500">· {c.supplier_model}</span>
+                                  </button>
+                                ))}
+                                {past.length > 0 && <p className="px-2.5 pt-1.5 pb-1 text-[9px] uppercase tracking-wider text-slate-500 border-t border-slate-800">{t('Used before')}</p>}
+                                {past.map((sug) => (
+                                  <button key={`past-${sug.value}`} onMouseDown={(e) => { e.preventDefault(); pickPast(r, sug); }}
+                                    className="w-full flex items-center gap-2 text-left px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-white/10 border-b border-white/[0.04] last:border-0">
+                                    <span className="flex-1 min-w-0 truncate" title={sug.value}>{sug.value}</span>
+                                    {sug.source === 'library' && <span className="shrink-0 px-1 rounded bg-slate-800 text-[9px] text-slate-400">{t('Library')}</span>}
+                                    {sug.unit && <span className="shrink-0 text-[10px] text-slate-500">{sug.unit}</span>}
+                                    {sug.uses > 1 && <span className="shrink-0 text-[10px] tabular-nums text-slate-500">{sug.uses}×</span>}
                                   </button>
                                 ))}
                                 <button onMouseDown={(e) => { e.preventDefault(); setPickFor(null); }} className="w-full text-left px-2.5 py-1 text-[10px] text-slate-500 hover:text-slate-300">{t('Keep as typed')}</button>
@@ -175,7 +203,7 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                                 className={`px-1.5 rounded border text-[10px] ${r.open ? 'border-red-400/50 bg-red-500/10 text-red-200' : 'border-slate-700 text-slate-500 hover:text-white'}`}
                                 title={t('Flag this row as an open item, still to be settled')}>⚑ {r.open ? t('Open item') : t('Flag')}</button>
                             </div>
-                            <input value={r.remarks ?? ''} onChange={(e) => setRow(r.id, { remarks: e.target.value })} placeholder={t('Remark')}
+                            <SuggestInput value={r.remarks ?? ''} onChange={(v) => setRow(r.id, { remarks: v })} placeholder={t('Remark')} list={remarkList ?? []}
                               className="mt-1 w-full bg-transparent border-b border-dashed border-slate-800 focus:border-slate-500 outline-none text-[11px] text-slate-400 placeholder:text-slate-700" />
                           </td>
                           <td className="px-1">
@@ -202,7 +230,7 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                               );
                             })()}
                           </td>
-                          <td className="px-1"><TextField value={r.unit} onChange={(v) => setRow(r.id, { unit: v })} /></td>
+                          <td className="px-1"><TextField suggest="bomUnit" value={r.unit} onChange={(v) => setRow(r.id, { unit: v })} /></td>
                           <td className="px-1">
                             {r.costKey ? (() => {
                               const ex = explain(r.costKey);

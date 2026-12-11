@@ -125,7 +125,7 @@ export function MountingTab({ doc, res, edit, explain, usage, onGo, companySets 
                   const strings = usual > 0 && ar ? ar.modules / usual : null;
                   return (
                     <tr key={a.id} className="align-top">
-                      <td className="py-1 pr-2"><TextField value={a.label} onChange={(v) => setArr(a.id, { label: v })} /></td>
+                      <td className="py-1 pr-2"><TextField suggest="mountingArray" value={a.label} onChange={(v) => setArr(a.id, { label: v })} /></td>
                       <td className="px-1">
                         <select value={a.roofId ?? ''} className={CELL} onChange={(e) => setArr(a.id, { roofId: e.target.value || null })}>
                           <option value="">{t('— none —')}</option>
