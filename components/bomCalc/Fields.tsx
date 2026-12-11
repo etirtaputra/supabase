@@ -53,14 +53,36 @@ export function TextField({ value, onChange, placeholder, className = '', title,
 }
 
 /** `field` names the input for Go in the To fix list (data-field), so a problem can light it up. */
+/*
+ * Alignment (owner, 2026-12-11: "check that all fields dont have misalignment").
+ * Every label keeps room for two lines and sits on the bottom of it, so a label
+ * that wraps never pushes its input below the inputs beside it. A row of
+ * fields is `items-start`; a button or a note in that row sits in `AtField`,
+ * level with the inputs. Tables use GRID_TABLE: headers on one baseline, every
+ * cell from the top, text level with the text inside the inputs.
+ */
+export const LABEL_H = 'min-h-[25px]';
 export function Labeled({ label, hint, children, className = '', field }: { label: string; hint?: string; children: React.ReactNode; className?: string; field?: string }) {
   return (
     <label className={`block space-y-1 ${className}`} title={hint} data-field={field}>
-      <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</span>
+      <span className={`flex items-end ${LABEL_H} text-[10px] leading-tight font-bold uppercase tracking-wider text-slate-500`}>{label}</span>
       {children}
     </label>
   );
 }
+
+/** A button, chip or short note in a row of Labeled fields, level with their inputs. */
+export function AtField({ children, className = '' }: { children: React.ReactNode; className?: string }) {
+  return <div className={`pt-[29px] ${className}`}><div className="min-h-[30px] flex items-center gap-1.5">{children}</div></div>;
+}
+
+/** A table of inputs: headers bottom-aligned on one baseline, cells top-aligned,
+ *  cells without an input padded so their text sits level with the input text. */
+export const GRID_TABLE = [
+  '[&>thead>tr>th]:align-bottom [&>thead>tr>th]:leading-tight [&>thead>tr>th]:pb-1',
+  '[&>tbody>tr>td]:align-top [&>tbody>tr>td]:pt-1 [&>tbody>tr>td]:pb-1',
+  '[&>tbody>tr>td:not(:has(input)):not(:has(select)):not(:has(textarea))]:pt-[11px]',
+].join(' ');
 
 export function Card({ title, action, children, className = '' }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (

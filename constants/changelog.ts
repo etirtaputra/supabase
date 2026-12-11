@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-11T02:15:00Z",
+    title: "Kalkulator BOM: kolom dan tabel rata",
+    details: [
+      "Semua kolom isian dalam satu baris kini sejajar, walaupun judul kolomnya dua baris.",
+      "Tabel isian rata: judul kolom di bawah, isian dan teks hasil di atas. Tombol, chip dan catatan di samping isian ikut sejajar.",
+      "Tabel walkway, lifeline dan pembersihan air: nama area lebih lebar, hasil tampil per baris pendek.",
+      "Kolom nama atap yang tetap terlihat kini mengikuti warna tema.",
+    ],
+  },
+  {
     at: "2026-12-11T02:00:00Z",
     title: "Kalkulator BOM: tampilan lebih ringkas",
     details: [

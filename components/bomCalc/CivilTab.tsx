@@ -11,7 +11,7 @@ import { civilOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/lib
 import type { CivilArea, CivilDoc, CivilSettings, OmItem, OmSettings } from '@/lib/bomCalc/civil';
 import { linkedRow } from '@/lib/bomCalc/template';
 import type { Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE } from './Fields';
 import { fmtN, LinkLines } from './LinkBits';
 
 let uid = 0;
@@ -83,35 +83,35 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
         </div>
         {cv.areas.length === 0 ? <p className="text-xs text-slate-500 italic">{t('No areas yet.')}</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs min-w-[980px]">
+            <table className={`w-full text-xs min-w-[1080px] ${GRID_TABLE}`}>
               <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                <th className="text-left py-1 pr-2">{t('Area')}</th>
-                <th className="text-right px-1 w-28">{t('Walkway (m)')}</th><th className="text-right px-1 w-28">{t('Lifeline (m)')}</th><th className="text-right px-1 w-28">{t('Water pipe (m)')}</th>
+                <th className="text-left py-1 pr-2 min-w-[220px]">{t('Area')}</th>
+                <th className="text-right px-1 w-24">{t('Walkway (m)')}</th><th className="text-right px-1 w-24">{t('Lifeline (m)')}</th><th className="text-right px-1 w-24">{t('Water pipe (m)')}</th>
                 <th className="text-right px-1 w-16" title={t('Anchor counts off the layout. Blank = counted from the length.')}>{t('End anchors')}</th>
                 <th className="text-right px-1 w-16" title={t('Anchor counts off the layout. Blank = counted from the length.')}>{t('Middle-end')}</th>
                 <th className="text-right px-1 w-16" title={t('Anchor counts off the layout. Blank = counted from the length.')}>{t('Intermediate')}</th>
-                <th className="text-left px-2">{t('Result')}</th><th className="w-6" />
+                <th className="text-left px-2 min-w-[260px]">{t('Result')}</th><th className="w-6" />
               </tr></thead>
               <tbody>
                 {cv.areas.map((a) => {
                   const ar = cr.areas.find((x) => x.id === a.id);
                   return (
                     <tr key={a.id}>
-                      <td className="py-1 pr-2"><TextField suggest="civilArea" value={a.label} onChange={(v) => setArea(a.id, { label: v })} /></td>
+                      <td className="py-1 pr-2 min-w-[220px]"><TextField suggest="civilArea" value={a.label} onChange={(v) => setArea(a.id, { label: v })} /></td>
                       <td className="px-1"><NumField value={a.walkwayM} onChange={(v) => setArea(a.id, { walkwayM: v ?? 0 })} /></td>
                       <td className="px-1"><NumField value={a.lifelineM} onChange={(v) => setArea(a.id, { lifelineM: v ?? 0 })} /></td>
                       <td className="px-1"><NumField value={a.pipeM} onChange={(v) => setArea(a.id, { pipeM: v ?? 0 })} /></td>
                       <td className="px-1"><NumField value={a.endAnchors ?? null} placeholder={ar && !ar.anchorsTyped.end ? String(ar.endAnchors) : ''} onChange={(v) => setArea(a.id, { endAnchors: v })} /></td>
                       <td className="px-1"><NumField value={a.midAnchors ?? null} placeholder="0" onChange={(v) => setArea(a.id, { midAnchors: v })} /></td>
                       <td className="px-1"><NumField value={a.intAnchors ?? null} placeholder={ar && !ar.anchorsTyped.int ? String(ar.intAnchors) : ''} onChange={(v) => setArea(a.id, { intAnchors: v })} /></td>
-                      <td className="px-2 text-[11px] text-slate-400">
+                      <td className="px-2 text-[11px] leading-[15px] text-slate-400">
                         {ar && [
                           ar.walkwayM > 0 && tf('walkway {m} m · {p} panels', { m: fmtN(ar.walkwayM, ar.walkwayM % 1 ? 2 : 0), p: ar.walkwayPanels }),
                           ar.lifelineM > 0 && (ar.midAnchors > 0
                             ? tf('lifeline {m} m · {e} end + {d} middle-end + {i} intermediate anchors', { m: fmtN(ar.lifelineM, ar.lifelineM % 1 ? 2 : 0), e: ar.endAnchors, d: ar.midAnchors, i: ar.intAnchors })
                             : tf('lifeline {m} m · {e} end + {i} intermediate anchors', { m: fmtN(ar.lifelineM, ar.lifelineM % 1 ? 2 : 0), e: ar.endAnchors, i: ar.intAnchors })),
                           ar.pipeM > 0 && tf('pipe {m} m', { m: fmtN(ar.pipeM, ar.pipeM % 1 ? 2 : 0) }),
-                        ].filter(Boolean).join(' · ')}
+                        ].filter(Boolean).map((x, i) => <div key={i}>{x}</div>)}
                       </td>
                       <td><button className={DEL_BTN} title={t('Remove')} onClick={() => setCv((c) => ({ ...c, areas: c.areas.filter((x) => x.id !== a.id) }))}>×</button></td>
                     </tr>
@@ -153,7 +153,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
           <Labeled label={t('Separate contract (years)')} hint={t('Optional. Priced here for reference only — it is not in this Bill of Material.')}><NumField value={os.contractYears} onChange={(v) => setOs({ contractYears: v ?? 0 })} /></Labeled>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-xs min-w-[820px]">
+          <table className={`w-full text-xs min-w-[820px] ${GRID_TABLE}`}>
             <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
               <th className="text-left py-1 pr-2">{t('Item')}</th><th className="text-left px-1 w-44">{t('Priced')}</th>
               <th className="text-right px-1 w-28">{t('Rate')}</th><th className="text-right px-1 w-24">{t('Visits a year')}</th>
@@ -172,9 +172,9 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
                       </select>
                     </td>
                     <td className="px-1"><NumField value={it.rate} onChange={(v) => setItem(it.id, { rate: v })} /></td>
-                    <td className="px-1">{it.basis === 'wpVisit' ? <NumField value={it.visitsPerYear} onChange={(v) => setItem(it.id, { visitsPerYear: v ?? 0 })} /> : <div className="text-right text-slate-600 pt-1.5">—</div>}</td>
-                    <td className="px-1 text-right tabular-nums text-slate-300 pt-1.5">{ir?.firstYear != null ? fmtN(ir.firstYear) : '—'}</td>
-                    <td className="px-1 text-right tabular-nums text-white pt-1.5">{ir && ir.perYear ? fmtN(ir.perYear) : '—'}</td>
+                    <td className="px-1">{it.basis === 'wpVisit' ? <NumField value={it.visitsPerYear} onChange={(v) => setItem(it.id, { visitsPerYear: v ?? 0 })} /> : <div className="text-right text-slate-600">—</div>}</td>
+                    <td className="px-1 text-right tabular-nums text-slate-300">{ir?.firstYear != null ? fmtN(ir.firstYear) : '—'}</td>
+                    <td className="px-1 text-right tabular-nums text-white">{ir && ir.perYear ? fmtN(ir.perYear) : '—'}</td>
                     <td><button className={DEL_BTN} title={t('Remove the item and its Bill of Material row')} onClick={() => removeItem(it.id)}>×</button></td>
                   </tr>
                 );

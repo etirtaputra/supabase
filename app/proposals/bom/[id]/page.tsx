@@ -40,7 +40,7 @@ import { bomExportHtml } from '@/lib/bomCalc/exportHtml';
 import { explainKey, usageByKey } from '@/lib/bomCalc/links';
 import { STEPS, SECTION_STEP, placeChecks, stepStates, type Issue, type Section, type StepId } from '@/lib/bomCalc/steps';
 import { suggestFixes, fixTarget, type Fix, type FixTarget } from '@/lib/bomCalc/fixes';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN } from '@/components/bomCalc/Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField } from '@/components/bomCalc/Fields';
 import { TAB_LABEL, fmtN, UsedBy, LinkLines } from '@/components/bomCalc/LinkBits';
 import { RacewayTab } from '@/components/bomCalc/RacewayTab';
 import { CivilTab } from '@/components/bomCalc/CivilTab';
@@ -528,7 +528,7 @@ export default function BomCalcEditorPage() {
               </Labeled>
               <Labeled label={t('Coldest cell °C')} hint={t('Sets the highest string voltage.')}><NumField value={doc.dc.minCellTempC} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, minCellTempC: v ?? 18 } }))} /></Labeled>
               <Labeled label={t('Hottest cell °C')} hint={t('Sets the lowest working voltage against the MPPT window.')}><NumField value={doc.dc.maxCellTempC} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, maxCellTempC: v ?? 70 } }))} /></Labeled>
-              {res.dc.vocColdV != null && <div className="self-end text-[11px] text-slate-400 pb-1.5">{tf('Highest string voltage: {v} V', { v: fmtN(res.dc.vocColdV, 0) })}</div>}
+              {res.dc.vocColdV != null && <AtField className="text-[11px] text-slate-400">{tf('Highest string voltage: {v} V', { v: fmtN(res.dc.vocColdV, 0) })}</AtField>}
             </div>
           </Card>
 
@@ -541,7 +541,7 @@ export default function BomCalcEditorPage() {
             {doc.inverterGroups.length === 0 && <p className="text-xs text-slate-500 italic">{t('No inverters yet.')}</p>}
             {doc.inverterGroups.map((g) => (
               <div key={g.id} id={`grp-${g.id}`} className={`scroll-mt-24 rounded-xl border p-3 space-y-2 ${flash === `grp-${g.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
-                <div className="flex flex-wrap items-end gap-2">
+                <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Group name')} className="w-40"><TextField suggest="groupLabel" value={g.label} placeholder="INV 1–9" onChange={(v) => setGroup(g.id, { label: v })} /></Labeled>
                   <Labeled label={t('Inverter type')} className="flex-1 min-w-[200px]">
                     <div className="flex gap-1.5">
@@ -552,7 +552,7 @@ export default function BomCalcEditorPage() {
                   <Labeled label={t('Count')} className="w-20"><NumField value={g.count} onChange={(v) => setGroup(g.id, { count: v ?? 0 })} /></Labeled>
                   <Labeled label={t('Strings each')} className="w-24" field="stringsEach"><NumField value={g.stringsEach} onChange={(v) => setGroup(g.id, { stringsEach: v ?? 0 })} /></Labeled>
                   <Labeled label={t('Modules per string')} className="w-28" field="modulesPerString"><NumField value={g.modulesPerString} onChange={(v) => setGroup(g.id, { modulesPerString: v ?? 0 })} /></Labeled>
-                  <button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, inverterGroups: d.inverterGroups.filter((x) => x.id !== g.id) }))}>×</button>
+                  <AtField><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, inverterGroups: d.inverterGroups.filter((x) => x.id !== g.id) }))}>×</button></AtField>
                 </div>
                 <div className="grid grid-cols-3 md:grid-cols-9 gap-2">
                   <Labeled label="kW AC"><CatNum value={g.inverter.acKw || null} cat={invCat(g, 'acKw')} onChange={(v) => setInv(g.id, { acKw: v ?? 0 })} /></Labeled>
@@ -604,9 +604,9 @@ export default function BomCalcEditorPage() {
             <Labeled label={t('Jumpers per string')} hint={t('Connector pairs per string besides its own end pair.')}><NumField value={doc.dc.jumpersPerString} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, jumpersPerString: v ?? 0 } }))} /></Labeled>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs min-w-[720px]">
+            <table className={`w-full text-xs min-w-[720px] ${GRID_TABLE}`}>
               <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                <th className="text-left py-1 pr-2 sticky left-0 z-10 bg-[#070d1f] min-w-[190px]">{t('Roof')}</th><th className="text-right px-1">{t('Strings')}</th><th className="text-right px-1">{t('Modules / string')}</th>
+                <th className="text-left py-1 pr-2 sticky left-0 z-10 bg-[rgb(var(--c-app-bg))] bg-gradient-to-r from-slate-900/40 to-slate-900/40 min-w-[190px]">{t('Roof')}</th><th className="text-right px-1">{t('Strings')}</th><th className="text-right px-1">{t('Modules / string')}</th>
                 <th className="text-right px-1">{t('Distance (m)')}</th><th className="text-right px-1">{t('String run (m)')}</th><th className="px-1">{t('Size')}</th>
                 <th className="text-right px-1">{t('Cable (m)')}</th><th className="text-right px-1">{t('Voltage drop %')}</th><th />
               </tr></thead>
@@ -619,7 +619,7 @@ export default function BomCalcEditorPage() {
                   return (
                     <Fragment key={r.id}>
                     <tr id={`roof-${r.id}`} className={`scroll-mt-24 ${lit ? 'bg-sky-500/10' : ''}`} onMouseEnter={() => setHotRoof(r.id)} onMouseLeave={() => setHotRoof(null)}>
-                      <td className={`py-1 pr-2 sticky left-0 z-10 min-w-[190px] ${lit ? 'bg-[#081c33]' : 'bg-[#070d1f]'}`}>
+                      <td className={`py-1 pr-2 sticky left-0 z-10 min-w-[190px] bg-[rgb(var(--c-app-bg))] bg-gradient-to-r ${lit ? 'from-sky-500/10 to-sky-500/10' : 'from-slate-900/40 to-slate-900/40'}`}>
                         <div className="flex items-center gap-1.5">
                           <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[toneOf(issues, 'dc', [r.label])]}`} />
                           <TextField suggest="roofLabel" value={r.label} onChange={(v) => setRoof(r.id, { label: v })} />
@@ -661,7 +661,7 @@ export default function BomCalcEditorPage() {
               </Labeled>
             </div>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs min-w-[760px]">
+              <table className={`w-full text-xs min-w-[760px] ${GRID_TABLE}`}>
                 <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
                   <th className="text-left py-1 pr-2 w-16">mm²</th><th className="text-left px-1">{t('Catalogue cable')}</th>
                   <th className="text-right px-1 w-32">R20 Ω/km</th><th className="text-right px-1 w-32">{t('Rating (A)')}</th><th className="text-right px-1 w-20">OD mm</th>
@@ -729,7 +729,7 @@ export default function BomCalcEditorPage() {
             const sumInv = doc.inverterGroups.reduce((a, g) => a + g.count * (g.inverter.acCurrentA ?? 0), 0);
             return (
               <div key={s.id} id={`seg-${s.id}`} className={`scroll-mt-24 rounded-xl border p-3 space-y-2 ${flash === `seg-${s.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
-                <div className="flex flex-wrap items-end gap-2">
+                <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Segment')} className="flex-1 min-w-[200px]"><TextField suggest="segmentLabel" value={s.label} onChange={(v) => setSeg(s.id, { label: v })} /></Labeled>
                   <Labeled label={t('Circuits')} className="w-20"><NumField value={s.circuits} onChange={(v) => setSeg(s.id, { circuits: v ?? 0 })} /></Labeled>
                   <Labeled label={t('Route length (m)')} className="w-28"><NumField value={s.lengthM} onChange={(v) => setSeg(s.id, { lengthM: v ?? 0 })} /></Labeled>
@@ -742,9 +742,9 @@ export default function BomCalcEditorPage() {
                   </Labeled>
                   <Labeled label="V" className="w-20"><NumField value={s.voltageV} onChange={(v) => setSeg(s.id, { voltageV: v ?? 0 })} /></Labeled>
                   <Labeled label="cos φ" className="w-16"><NumField value={s.powerFactor} onChange={(v) => setSeg(s.id, { powerFactor: v ?? 0.9 })} /></Labeled>
-                  {!['inv', 'feeder', 'mv'].includes(s.id) && <button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, acSegments: d.acSegments.filter((x) => x.id !== s.id) }))}>×</button>}
+                  {!['inv', 'feeder', 'mv'].includes(s.id) && <AtField><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, acSegments: d.acSegments.filter((x) => x.id !== s.id) }))}>×</button></AtField>}
                 </div>
-                <div className="flex flex-wrap items-end gap-2">
+                <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Cable')} className="w-40">
                     <select value={s.cableType} className={CELL} onChange={(e) => setSeg(s.id, { cableType: e.target.value as CableType })}>
                       {(Object.keys(CABLE_TYPES) as CableType[]).map((k) => <option key={k} value={k}>{CABLE_TYPES[k].label}</option>)}
@@ -756,7 +756,7 @@ export default function BomCalcEditorPage() {
                     </select>
                   </Labeled>
                   <Labeled label={t('Runs per phase')} className="w-24" field="runs"><NumField value={s.runs} onChange={(v) => setSeg(s.id, { runs: v ?? 1 })} /></Labeled>
-                  {fixesOn('seg', s.id).length > 0 && <div className="pb-1"><FixChips doc={doc} res={res} fixes={fixesOn('seg', s.id)} openId={openFix} onOpen={setOpenFix} /></div>}
+                  {fixesOn('seg', s.id).length > 0 && <AtField><FixChips doc={doc} res={res} fixes={fixesOn('seg', s.id)} openId={openFix} onOpen={setOpenFix} /></AtField>}
                   <Labeled label={t('Neutrals')} className="w-20"><NumField value={s.neutrals} onChange={(v) => setSeg(s.id, { neutrals: v ?? 0 })} /></Labeled>
                   <Labeled label={t('Rating per conductor (A)')} className="w-36" field="ampacityA">
                     <CatNum value={s.ampacityA} placeholder={t('from catalogue')} cat={segAmpCat(s)} onChange={(v) => setSeg(s.id, { ampacityA: v })} />
@@ -772,7 +772,7 @@ export default function BomCalcEditorPage() {
                     {sr && <SourceTag source={sr.rSource} />}
                   </Labeled>
                 </div>
-                <div className="flex flex-wrap items-end gap-2">
+                <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Catalogue cable')} className="flex-1 min-w-[240px] max-w-[420px]" field="cat" hint={t('Fills the cable type, size, rating, diameter and resistance from the catalogue.')}>
                     <CatalogueSelect items={acCableItems} value={s.cat?.componentId} onPick={(it) => pickSegCable(s, it)} placeholder={t('Pick from the catalogue…')} />
                   </Labeled>
@@ -788,11 +788,13 @@ export default function BomCalcEditorPage() {
                       <option value="air">{t('In free air')}</option>
                     </select>
                   </Labeled>
-                  {s.cat && <button type="button" className={SMALL_BTN} onClick={() => setSeg(s.id, { cat: null })}>{t('Clear catalogue cable')}</button>}
-                  {s.cat && <Readiness item={itemById(s.cat.componentId)} />}
+                  {s.cat && <AtField>
+                    <button type="button" className={SMALL_BTN} onClick={() => setSeg(s.id, { cat: null })}>{t('Clear catalogue cable')}</button>
+                    <Readiness item={itemById(s.cat.componentId)} />
+                  </AtField>}
                 </div>
                 {(() => { const f = fixesOn('seg', s.id).find((x) => x.id === openFix); return f ? <FixPreview doc={doc} res={res} fix={f} onApply={(x) => { applyFix(x); setOpenFix(null); }} onClose={() => setOpenFix(null)} /> : null; })()}
-                <div className="flex flex-wrap items-end gap-2">
+                <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Earth conductor')} className="w-40">
                     <select value={s.pe?.cableType ?? ''} className={CELL} onChange={(e) => setSeg(s.id, { pe: e.target.value ? { cableType: e.target.value as CableType, sizeMm2: s.pe?.sizeMm2 ?? 95, count: s.pe?.count ?? 1 } : null })}>
                       <option value="">{t('None')}</option>
@@ -815,13 +817,13 @@ export default function BomCalcEditorPage() {
                     </Labeled>
                   </>}
                   {sr && (
-                    <div className="text-[11px] text-slate-400 pb-1.5 flex flex-wrap gap-x-4">
+                    <AtField className="flex-1 min-w-[240px]"><div className="text-[11px] text-slate-400 flex flex-wrap gap-x-4">
                       <span>{`${sr.cable}: ${fmtN(sr.phaseM + sr.neutralM, 1)} m`} {sr.phaseM + sr.neutralM > 0 && <UsedBy rows={segUsage(s.id, 'phase', sr.cable)} onGo={goToRow} />}</span>
                       {sr.peCable && <span>{`${sr.peCable}: ${fmtN(sr.peM, 1)} m`} {sr.peM > 0 && <UsedBy rows={segUsage(s.id, 'pe', sr.peCable)} onGo={goToRow} />}</span>}
                       <span>{tf('{a} A needed', { a: fmtN(sr.designCurrentA, 1) })}{sr.capacityA != null && <> · <span className={sr.capacityA < sr.designCurrentA ? 'text-red-300' : 'text-emerald-300'}>{tf('{a} A available', { a: fmtN(sr.capacityA, 1) })}</span></>}</span>
                       {sr.vdPct != null && <span className={sr.vdPct > doc.ac.maxVdPct ? 'text-red-300' : ''}>{tf('voltage drop {v} %', { v: sr.vdPct })}</span>}
                       <span>{tf('{n} lugs', { n: sr.lugs })}</span>
-                    </div>
+                    </div></AtField>
                   )}
                 </div>
               </div>

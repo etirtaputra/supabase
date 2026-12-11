@@ -11,7 +11,7 @@ import { useT } from '@/hooks/useT';
 import { createSupabaseClient } from '@/lib/supabase';
 import type { BomCalcDoc, BomCalcResult } from '@/lib/bomCalc';
 import { designLosses, type PvsystReport } from '@/lib/bomCalc/pvsyst';
-import { Card, SMALL_BTN } from './Fields';
+import { Card, SMALL_BTN, GRID_TABLE } from './Fields';
 
 const n = (v: number | null | undefined, dp = 0) => (v == null ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: dp }));
 
@@ -96,7 +96,7 @@ export function PvsystTab({ doc, res, edit }: { doc: BomCalcDoc; res: BomCalcRes
         ))}
       </ul>
       <div className="overflow-x-auto">
-        <table className="w-full text-xs min-w-[720px]">
+        <table className={`w-full text-xs min-w-[720px] ${GRID_TABLE}`}>
           <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
             <th className="text-left py-1 pr-2">{t('Item')}</th><th className="text-left px-2">PVsyst</th><th className="text-left px-2">{t('This calculation')}</th>
           </tr></thead>

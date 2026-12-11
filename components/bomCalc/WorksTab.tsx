@@ -12,7 +12,7 @@ import { worksOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/lib
 import type { CrewRole, WorksBasis, WorksDoc, WorksItem, WorksSettings } from '@/lib/bomCalc/works';
 import { STANDARD_CATEGORIES, typedRow } from '@/lib/bomCalc/template';
 import type { Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField } from './Fields';
 import { fmtN, LinkLines } from './LinkBits';
 
 let uid = 0;
@@ -63,10 +63,10 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-2xl">
           <Labeled label={t('Project duration (months)')}><NumField value={st.durationMonths} onChange={(v) => setSt({ durationMonths: v ?? 0 })} /></Labeled>
           <Labeled label={t('Working days a month')}><NumField value={st.workingDaysPerMonth} onChange={(v) => setSt({ workingDaysPerMonth: v ?? 0 })} /></Labeled>
-          <div className="self-end text-[11px] text-slate-400 pb-1.5">{tf('{d} working days on site', { d: fmtN(wr.projectDays) })}</div>
+          <AtField className="text-[11px] text-slate-400">{tf('{d} working days on site', { d: fmtN(wr.projectDays) })}</AtField>
         </div>
         <div className="overflow-x-auto">
-          <table className="w-full text-xs min-w-[720px]">
+          <table className={`w-full text-xs min-w-[720px] ${GRID_TABLE}`}>
             <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
               <th className="text-left py-1 pr-2">{t('Item')}</th><th className="text-left px-1 w-40">{t('Priced')}</th>
               <th className="text-right px-1 w-36">{t('Rate')}</th><th className="text-right px-1 w-36">{t('Cost')}</th><th className="w-6" />
@@ -86,7 +86,7 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
                       </select>
                     </td>
                     <td className="px-1"><NumField value={it.rate} placeholder={t(RATE_UNIT[it.basis])} onChange={(v) => setItem(it.id, { rate: v })} /></td>
-                    <td className="px-1 text-right tabular-nums text-white pt-1.5">{ir && ir.cost ? fmtN(ir.cost) : '—'}</td>
+                    <td className="px-1 text-right tabular-nums text-white">{ir && ir.cost ? fmtN(ir.cost) : '—'}</td>
                     <td><button className={DEL_BTN} title={t('Remove the item and its Bill of Material row')} onClick={() => removeItem(it.id)}>×</button></td>
                   </tr>
                 );
@@ -103,7 +103,7 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
         <p className="text-[11px] text-slate-500">{t('The crew, costed bottom-up: people × days × day rate. Leave the days empty for the whole project. This does not add to the price — it is the check on the installation the Bill of Material sells. Give a role a category to compare that category on its own.')}</p>
         {w.crew.length === 0 ? <p className="text-xs text-slate-500 italic">{t('No crew yet.')}</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs min-w-[860px]">
+            <table className={`w-full text-xs min-w-[860px] ${GRID_TABLE}`}>
               <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
                 <th className="text-left py-1 pr-2">{t('Role')}</th><th className="text-left px-1 w-48">{t('Category')}</th>
                 <th className="text-right px-1 w-20">{t('People')}</th><th className="text-right px-1 w-24">{t('Days')}</th>
@@ -125,8 +125,8 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
                       <td className="px-1"><NumField value={c.people} onChange={(v) => setRole(c.id, { people: v ?? 0 })} /></td>
                       <td className="px-1"><NumField value={c.days} placeholder={fmtN(wr.projectDays)} onChange={(v) => setRole(c.id, { days: v })} /></td>
                       <td className="px-1"><NumField value={c.dayRate} onChange={(v) => setRole(c.id, { dayRate: v })} /></td>
-                      <td className="px-1 text-right tabular-nums text-slate-300 pt-1.5">{cr ? fmtN(cr.manDays, cr.manDays % 1 ? 1 : 0) : '—'}</td>
-                      <td className="px-1 text-right tabular-nums text-white pt-1.5">{cr?.cost != null ? fmtN(cr.cost) : '—'}</td>
+                      <td className="px-1 text-right tabular-nums text-slate-300">{cr ? fmtN(cr.manDays, cr.manDays % 1 ? 1 : 0) : '—'}</td>
+                      <td className="px-1 text-right tabular-nums text-white">{cr?.cost != null ? fmtN(cr.cost) : '—'}</td>
                       <td><button className={DEL_BTN} title={t('Remove')} onClick={() => setW((x) => ({ ...x, crew: x.crew.filter((y) => y.id !== c.id) }))}>×</button></td>
                     </tr>
                   );
@@ -153,7 +153,7 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
           </div>
           {cc.installSold < cc.labourCost && <p className="text-xs text-red-300">{t('The installation is sold below what the crew costs. Raise the installation prices in the Bill of Material, or check the crew.')}</p>}
           {cc.byCategory.length > 0 && (
-            <div className="overflow-x-auto"><table className="text-xs min-w-[520px]">
+            <div className="overflow-x-auto"><table className={`text-xs min-w-[520px] ${GRID_TABLE}`}>
               <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
                 <th className="text-left py-1 pr-3">{t('Category')}</th><th className="text-right px-3">{t('Installation sold')}</th><th className="text-right px-3">{t('Crew cost')}</th>
               </tr></thead>

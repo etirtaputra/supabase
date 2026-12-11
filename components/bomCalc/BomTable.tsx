@@ -20,7 +20,7 @@ import { STANDARD_CATEGORIES, typedRow } from '@/lib/bomCalc/template';
 import type { Explanation, SourceTab } from '@/lib/bomCalc/links';
 import { isConfirmed } from '@/lib/bomCalc/steps';
 import type { Component } from '@/types/database';
-import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN } from './Fields';
+import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE } from './Fields';
 import { TAB_LABEL, fmtN, LinkSelect } from './LinkBits';
 import { SuggestInput, useSuggestions } from './Suggest';
 import { rankSuggestions, type Suggestion } from '@/lib/bomCalc/suggest';
@@ -143,7 +143,7 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
               <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, rows: [...d.rows, typedRow(cat.key, '', 'pcs')] }))}>{t('+ Row')}</button>
             </div>}>
             <div className="overflow-x-auto">
-              <table className="w-full text-xs min-w-[1100px]">
+              <table className={`w-full text-xs min-w-[1100px] ${GRID_TABLE}`}>
                 <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
                   <th className="text-left py-1 pr-2">{t('Description')}</th><th className="text-right px-1 w-36">{t('Qty')}</th><th className="px-1 w-16">{t('Unit')}</th>
                   <th className="text-right px-1 w-28">{t('Cost / unit')}</th><th className="text-right px-1 w-16">{t('Margin (%)')}</th>
@@ -263,10 +263,10 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                             )}
                           </td>
                           <td className="px-1"><NumField value={r.margin == null ? null : Math.round(r.margin * 10000) / 100} placeholder={String(Math.round(doc.project.defaultMargin * 10000) / 100)} onChange={(v) => setRow(r.id, { margin: v == null ? null : v / 100 })} /></td>
-                          <td className="px-1 text-right tabular-nums text-slate-300 pt-1.5">{p && p.materialUnit ? fmtN(p.materialUnit) : '—'}</td>
+                          <td className="px-1 text-right tabular-nums text-slate-300">{p && p.materialUnit ? fmtN(p.materialUnit) : '—'}</td>
                           <td className="px-1"><NumField value={r.install} onChange={(v) => setRow(r.id, { install: v })} /></td>
-                          <td className="px-1 text-right tabular-nums text-white font-semibold pt-1.5">{p && p.total ? fmtN(p.total) : '—'}</td>
-                          <td className="px-1 text-right tabular-nums text-slate-400 pt-1.5">{p?.perWp ? fmtN(p.perWp, 1) : ''}</td>
+                          <td className="px-1 text-right tabular-nums text-white font-semibold">{p && p.total ? fmtN(p.total) : '—'}</td>
+                          <td className="px-1 text-right tabular-nums text-slate-400">{p?.perWp ? fmtN(p.perWp, 1) : ''}</td>
                           <td><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, rows: d.rows.filter((x) => x.id !== r.id) }))}>×</button></td>
                         </tr>
                         {r.qty.mode === 'link' && howOpen.has(r.id) && (() => {

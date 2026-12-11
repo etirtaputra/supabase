@@ -11,7 +11,7 @@ import { mountingOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/
 import { MOUNTING_PART_KEYS, fmtM, newMountingSet, type MountingArray, type MountingDoc, type MountingSet } from '@/lib/bomCalc/mounting';
 import { linkedRow } from '@/lib/bomCalc/template';
 import { describeKey, type Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN } from './Fields';
+import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE } from './Fields';
 import { fmtN, LinkLines } from './LinkBits';
 import { MountingSetEditor } from './MountingSetEditor';
 
@@ -113,7 +113,7 @@ export function MountingTab({ doc, res, edit, explain, usage, onGo, companySets 
         <p className="text-[11px] text-slate-500">{t('Rows × modules per row on one set. Tie an array to its DC roof and the calculator checks that the roof mounts exactly the modules its strings hold. Rail per line: leave blank for the best fit (the fewest pieces, then the shortest), or type the pieces from the layout, e.g. 4.85 + 4.85 + 0.6.')}</p>
         {md.arrays.length === 0 ? <p className="text-xs text-slate-500 italic">{md.sets.length ? t('No arrays yet.') : t('Add a set first.')}</p> : (
           <div className="overflow-x-auto">
-            <table className="w-full text-xs min-w-[980px]">
+            <table className={`w-full text-xs min-w-[980px] ${GRID_TABLE}`}>
               <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
                 <th className="text-left py-1 pr-2">{t('Array')}</th><th className="text-left px-1 w-40">{t('DC roof')}</th><th className="text-left px-1 w-44">{t('Set')}</th>
                 <th className="text-right px-1 w-16">{t('Rows')}</th><th className="text-right px-1 w-20">{t('Modules per row')}</th>

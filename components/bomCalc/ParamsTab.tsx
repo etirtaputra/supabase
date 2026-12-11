@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { useT } from '@/hooks/useT';
 import type { BomCalcDoc, BomCalcResult } from '@/lib/bomCalc';
 import { BOM_PARAMS, PARAM_GROUPS, coerceBomDefaults, differs, type BomDefaults } from '@/lib/bomCalc/params';
-import { NumField, Card, SMALL_BTN } from './Fields';
+import { NumField, Card, SMALL_BTN, GRID_TABLE } from './Fields';
 
 const round = (v: number) => Math.round(v * 10000) / 10000;
 
@@ -44,7 +44,7 @@ export function ParamsTab({ doc, res, defaults, edit, onGoTab, canEditDefaults }
       </p>
       {off.length === 0 && <p className="text-xs text-emerald-300">{t('Every parameter matches the company figures.')}</p>}
       <div className="overflow-x-auto">
-        <table className="w-full text-xs min-w-[860px]">
+        <table className={`w-full text-xs min-w-[860px] ${GRID_TABLE}`}>
           <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
             <th className="text-left py-1 pr-2 w-[30%]">{t('Parameter')}</th>
             <th className="text-right px-2 w-28">{t('This calculation')}</th>
