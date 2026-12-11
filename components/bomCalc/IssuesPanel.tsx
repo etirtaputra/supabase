@@ -1,39 +1,70 @@
 'use client';
 /**
- * The problems and the one-click fixes, always beside the work
- * (lib/bomCalc/steps placeChecks, lib/bomCalc/fixes).
+ * The problems and the one-click fixes (lib/bomCalc/steps placeChecks,
+ * lib/bomCalc/fixes), in a drawer that opens from a count badge (owner,
+ * 2026-12-11: the layout must be "compact, easily readable, and intuitive").
  *
- * Each problem says where it is and goes there in one click. Where the
- * calculation found a change that clears it, the problem carries a Fix. Below
- * the problems, "Resize ideas" lists cables and trays that could go a size
- * down (cheaper, still within the limits) or up (less loss, at a price shown).
- *
- * Nothing is applied before the engineer has seen the preview: the price
- * change, the problems it clears, the problems it adds and the BOM rows that
- * move. Apply is one edit, so Undo takes it back.
+ * Closed, the work gets the full width and the badge still says how much is
+ * open. Open, each problem says where it is and goes there in one click;
+ * where the calculation found a change that clears it, the problem carries a
+ * Fix chip with the same preview as on the row. Resize ideas sit on their own
+ * cable and tray rows (components/bomCalc/FixChip); here they are only named,
+ * so an engineer on another step can jump to them.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { useT } from '@/hooks/useT';
-import { fmtRp } from '@/lib/formatters';
 import type { BomCalcDoc, BomCalcResult } from '@/lib/bomCalc';
 import type { Issue, StepId } from '@/lib/bomCalc/steps';
 import { STEPS } from '@/lib/bomCalc/steps';
-import { previewFix, type Fix } from '@/lib/bomCalc/fixes';
-import { fmtN } from './LinkBits';
+import { fixChipText, type Fix } from '@/lib/bomCalc/fixes';
+import { FixChips, FixPreview, shortRp } from './FixChip';
 
-const signed = (n: number) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${fmtRp(Math.abs(n))}`;
-const short = (n: number) => {
-  const a = Math.abs(n);
-  const s = a >= 1e9 ? `${fmtN(a / 1e9, 2)} bn` : a >= 1e6 ? `${fmtN(a / 1e6, 1)} m` : fmtN(a);
-  return `${n > 0 ? '+' : n < 0 ? '−' : ''}Rp ${s}`;
-};
+/** The count badge that opens the drawer: problems · warnings · not priced · resize ideas. */
+export function ToFixButton({ errors, warns, unpriced, ideas, open, onClick, className = '' }: {
+  errors: number; warns: number; unpriced: number; ideas: number; open: boolean; onClick: () => void; className?: string;
+}) {
+  const { t, tf } = useT();
+  const clear = !errors && !warns && !unpriced;
+  return (
+    <button type="button" onClick={onClick} aria-expanded={open}
+      title={clear ? t('Nothing to fix.') : tf('{e} problems · {w} warnings · {u} not priced', { e: errors, w: warns, u: unpriced })}
+      className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${open ? 'border-sky-500/50 bg-sky-500/10' : errors ? 'border-red-500/40 bg-red-500/5 hover:border-red-400/60' : 'border-slate-800 bg-slate-900/40 hover:border-slate-600'} ${className}`}>
+      <span className="text-[12px] font-semibold text-white flex-1 whitespace-nowrap">{t('To fix')}</span>
+      {clear && <span className="text-[11px] text-emerald-300">✓</span>}
+      {errors > 0 && <span className="min-w-[20px] text-center rounded-full bg-red-500/80 text-white text-[10px] font-bold px-1.5 tabular-nums">{errors}</span>}
+      {warns > 0 && <span className="min-w-[20px] text-center rounded-full bg-amber-500/80 text-slate-950 text-[10px] font-bold px-1.5 tabular-nums">{warns}</span>}
+      {unpriced > 0 && <span className="min-w-[20px] text-center rounded-full bg-slate-600 text-white text-[10px] font-bold px-1.5 tabular-nums">{unpriced}</span>}
+      {ideas > 0 && <span className="min-w-[20px] text-center rounded-full border border-sky-500/50 text-sky-300 text-[10px] font-bold px-1.5 tabular-nums" title={tf('Resize ideas ({n})', { n: ideas })}>↕{ideas}</span>}
+    </button>
+  );
+}
 
-export function IssuesPanel({ doc, res, issues, fixes, step, onGo, onApply }: {
+/** The drawer itself: fixed at the right edge, over the page, closed by ×, Esc or Go. */
+export function IssuesDrawer({ open, onClose, children }: { open: boolean; onClose: () => void; children: React.ReactNode }) {
+  const { t } = useT();
+  useEffect(() => {
+    if (!open) return;
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [open, onClose]);
+  return (
+    <aside aria-label={t('To fix')} aria-hidden={!open}
+      className={`fixed top-0 right-0 z-40 h-full w-full sm:w-[380px] border-l border-slate-700 bg-slate-950/95 backdrop-blur shadow-2xl shadow-black/60 overflow-y-auto p-3 transition-transform duration-200 ${open ? 'translate-x-0' : 'translate-x-full pointer-events-none'}`}>
+      {open && children}
+    </aside>
+  );
+}
+
+export function IssuesPanel({ doc, res, issues, fixes, step, onGo, onApply, onGoFix, onClose }: {
   doc: BomCalcDoc; res: BomCalcResult; issues: Issue[]; fixes: Fix[];
   /** The step on screen: its problems come first. */
   step: StepId;
   onGo: (i: Issue) => void;
   onApply: (f: Fix) => void;
+  /** Go to the row a resize idea sits on, with its preview open. */
+  onGoFix: (f: Fix) => void;
+  onClose: () => void;
 }) {
   const { t, tf } = useT();
   const [open, setOpen] = useState<string | null>(null);
@@ -49,80 +80,29 @@ export function IssuesPanel({ doc, res, issues, fixes, step, onGo, onApply }: {
   const shown = scope === 'step' ? issues.filter((i) => i.step === step) : issues;
   const errors = shown.filter((i) => i.level === 'error');
   const warns = shown.filter((i) => i.level !== 'error');
-  const preview = useMemo(() => {
-    const f = fixes.find((x) => x.id === open);
-    return f ? { f, p: previewFix(doc, res, f) } : null;
-  }, [open, fixes, doc, res]);
+  const openFix = fixes.find((f) => f.id === open) ?? null;
 
-  const fixRow = (f: Fix) => (
-    <div className="mt-1.5">
-      <button onClick={() => setOpen(open === f.id ? null : f.id)}
-        className={`w-full text-left rounded-lg border px-2 py-1 text-[11px] transition-colors ${open === f.id ? 'border-sky-400/60 bg-sky-500/10 text-sky-200' : 'border-sky-500/30 text-sky-300 hover:border-sky-400/60'}`}>
-        <span className="font-semibold">{f.kind === 'fix' ? t('Fix') : t('Idea')}:</span> {f.title}
-        <span className={`float-right tabular-nums ${f.delta < 0 ? 'text-emerald-300' : f.delta > 0 ? 'text-amber-300' : 'text-slate-500'}`}>
-          {f.incomplete ? t('price to add') : Math.abs(f.delta) < 1 ? '' : short(f.delta)}
-        </span>
-      </button>
-      {open === f.id && preview?.f.id === f.id && (
-        <div className="mt-1 rounded-lg border border-sky-500/25 bg-slate-950/60 p-2 space-y-1.5 text-[11px] text-slate-300">
-          <p className="text-slate-400">{f.why}</p>
-          <div className="tabular-nums">
-            {t('Total')}: <span className="text-slate-500">{fmtRp(preview.p.totalBefore)}</span> → <span className="text-white font-semibold">{fmtRp(preview.p.totalAfter)}</span>
-            <span className={preview.p.totalAfter < preview.p.totalBefore ? 'text-emerald-300' : 'text-amber-300'}> ({signed(preview.p.totalAfter - preview.p.totalBefore)})</span>
-            {preview.p.perWpBefore != null && preview.p.perWpAfter != null && (
-              <span className="text-slate-500"> · Rp/Wp {fmtN(preview.p.perWpBefore)} → {fmtN(preview.p.perWpAfter)}</span>
-            )}
+  const item = (i: Issue) => {
+    const mine = fixFor.get(`${i.section}|${i.where}`) ?? [];
+    return (
+      <li className={`rounded-lg border px-2.5 py-1.5 ${i.level === 'error' ? 'border-red-500/30 bg-red-500/5' : i.tag === 'unpriced' ? 'border-slate-700 bg-slate-900/40' : 'border-amber-500/25 bg-amber-500/5'}`}>
+        <button onClick={() => onGo(i)} className="w-full text-left">
+          <span className={`text-[11px] font-semibold ${i.level === 'error' ? 'text-red-200' : 'text-amber-200'}`}>{i.where}</span>
+          <span className="text-[10px] text-sky-400/90 float-right">{t('Go')} →</span>
+          <span className="block text-[11px] text-slate-400 leading-snug">{i.message}</span>
+        </button>
+        {mine.length > 0 && (
+          <div className="mt-1 space-y-1">
+            <FixChips doc={doc} res={res} fixes={mine} openId={open} onOpen={setOpen} />
+            {openFix && mine.includes(openFix) && <FixPreview doc={doc} res={res} fix={openFix} onApply={onApply} onClose={() => setOpen(null)} />}
           </div>
-          {preview.p.cleared.length > 0 && (
-            <div className="text-emerald-300">{t('Clears')}: {preview.p.cleared.map((c) => c.where).join(', ')}</div>
-          )}
-          {preview.p.added.length > 0 && (
-            <div className="space-y-0.5">
-              <div className="text-amber-300">{tf('Adds {n} to check', { n: preview.p.added.length })}:</div>
-              {preview.p.added.slice(0, 5).map((a, i) => (
-                <div key={i} className={`pl-2 ${a.level === 'error' ? 'text-red-300' : 'text-amber-200/90'}`}>{a.where} — {a.message}</div>
-              ))}
-              {preview.p.added.length > 5 && <div className="pl-2 text-slate-500">{tf('and {n} more', { n: preview.p.added.length - 5 })}</div>}
-            </div>
-          )}
-          {preview.p.newRows.length > 0 && (
-            <div className="text-amber-200/90">{t('New BOM rows, no price yet')}: {preview.p.newRows.join(', ')}</div>
-          )}
-          {preview.p.rows.length > 0 && (
-            <div className="space-y-0.5">
-              <div className="text-slate-500">{t('BOM rows that move')}:</div>
-              {preview.p.rows.slice(0, 6).map((r) => (
-                <div key={r.id} className="pl-2 tabular-nums">
-                  {r.description}: {fmtN(r.qtyBefore, r.qtyBefore % 1 ? 1 : 0)} → <span className="text-white">{fmtN(r.qtyAfter, r.qtyAfter % 1 ? 1 : 0)}</span>
-                  <span className="text-slate-500"> ({signed(r.totalAfter - r.totalBefore)})</span>
-                </div>
-              ))}
-            </div>
-          )}
-          {preview.p.notes.map((n, i) => <div key={i} className="text-amber-200/90">{n}</div>)}
-          <div className="flex gap-2 pt-0.5">
-            <button onClick={() => { onApply(f); setOpen(null); }} className="px-2.5 py-1 rounded-lg border border-emerald-500/40 bg-emerald-500/15 text-emerald-300 hover:text-white font-semibold">{t('Apply')}</button>
-            <button onClick={() => setOpen(null)} className="px-2.5 py-1 rounded-lg border border-slate-700 text-slate-400 hover:text-white">{t('Not now')}</button>
-            <span className="self-center text-slate-500">{t('Undo takes it back.')}</span>
-          </div>
-        </div>
-      )}
-    </div>
-  );
-
-  const item = (i: Issue) => (
-    <li className={`rounded-lg border px-2.5 py-1.5 ${i.level === 'error' ? 'border-red-500/30 bg-red-500/5' : i.tag === 'unpriced' ? 'border-slate-700 bg-slate-900/40' : 'border-amber-500/25 bg-amber-500/5'}`}>
-      <button onClick={() => onGo(i)} className="w-full text-left">
-        <span className={`text-[11px] font-semibold ${i.level === 'error' ? 'text-red-200' : 'text-amber-200'}`}>{i.where}</span>
-        <span className="text-[10px] text-sky-400/90 float-right">{t('Go')} →</span>
-        <span className="block text-[11px] text-slate-400 leading-snug">{i.message}</span>
-      </button>
-      {(fixFor.get(`${i.section}|${i.where}`) ?? []).map((f) => <React.Fragment key={f.id}>{fixRow(f)}</React.Fragment>)}
-    </li>
-  );
+        )}
+      </li>
+    );
+  };
 
   return (
-    <aside className="space-y-3">
+    <div className="space-y-3">
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-bold text-white flex-1">{t('To fix')}</h3>
         <div className="flex rounded-lg border border-slate-700 overflow-hidden text-[11px]">
@@ -132,6 +112,7 @@ export function IssuesPanel({ doc, res, issues, fixes, step, onGo, onApply }: {
             </button>
           ))}
         </div>
+        <button onClick={onClose} title={t('Close (Esc)')} aria-label={t('Close (Esc)')} className="text-slate-400 hover:text-white text-lg leading-none px-1">×</button>
       </div>
       {scope === 'step' && <p className="text-[10px] text-slate-500 -mt-2">{t(stepLabel)}</p>}
 
@@ -149,17 +130,24 @@ export function IssuesPanel({ doc, res, issues, fixes, step, onGo, onApply }: {
       )}
 
       {ideas.length > 0 && (
-        <div className="pt-2 border-t border-slate-800 space-y-1">
+        <div className="pt-2 border-t border-slate-800 space-y-1.5">
           <h4 className="text-xs font-bold text-white">{tf('Resize ideas ({n})', { n: ideas.length })}</h4>
-          <p className="text-[10px] text-slate-500">{t('Cables and trays that could go a size down (cheaper, still within the limits) or up (less loss). Each is checked by the calculation first.')}</p>
-          {ideas.slice(0, 8).map((f) => (
-            <div key={f.id}>
-              <div className="text-[10px] text-slate-400 mt-1.5">{f.where}</div>
-              {fixRow(f)}
-            </div>
-          ))}
+          <p className="text-[10px] text-slate-500">{t('Each sits as a chip on its own cable or tray row. Click one to go there.')}</p>
+          <div className="flex flex-wrap gap-1">
+            {ideas.map((f) => {
+              const c = fixChipText(doc, res, f);
+              return (
+                <button key={f.id} onClick={() => onGoFix(f)} title={f.title}
+                  className="inline-flex items-center gap-1 rounded-md border border-slate-700 px-1.5 py-0.5 text-[10px] text-slate-300 hover:border-sky-500/50 hover:text-white">
+                  <span className="truncate max-w-[140px]">{f.where}</span>
+                  <span className="text-sky-300 tabular-nums whitespace-nowrap">{c?.dir === 'down' ? '↓' : c?.dir === 'up' ? '↑' : '→'} {c?.to}</span>
+                  <span className={`tabular-nums whitespace-nowrap ${f.delta < 0 ? 'text-emerald-300' : 'text-amber-300'}`}>{Math.abs(f.delta) < 1 ? '' : shortRp(f.delta)}</span>
+                </button>
+              );
+            })}
+          </div>
         </div>
       )}
-    </aside>
+    </div>
   );
 }

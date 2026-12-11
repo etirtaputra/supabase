@@ -525,3 +525,55 @@ export function previewFix(doc: BomCalcDoc, res: BomCalcResult, fix: Fix): FixPr
     cleared, added, rows, newRows, notes,
   };
 }
+
+// ── Where a fix sits on screen (owner, 2026-12-11: "compact, easily readable") ──
+//
+// A resize idea shows as a small chip on its own roof, segment or tray, not in
+// a list apart. The chip only reads the fix; the change, its pre-check and its
+// preview stay the ones above.
+
+export interface FixTarget { kind: 'roof' | 'seg' | 'tray'; id: string; part: 'size' | 'runs' }
+
+/** The roof, AC segment or tray a fix changes, from its stable id. Null for a BOM-row fix. */
+export function fixTarget(f: Pick<Fix, 'id'>): FixTarget | null {
+  const parts = f.id.split(':');
+  if (parts.length < 4) return null;
+  const kind = parts[0] === 'dc' ? 'roof' : parts[0] === 'ac' ? 'seg' : parts[0] === 'rw' ? 'tray' : null;
+  const part = parts[parts.length - 2];
+  if (!kind || (part !== 'size' && part !== 'runs')) return null;
+  return { kind, id: parts.slice(1, -2).join(':'), part };
+}
+
+export interface FixChipText {
+  /** What the part becomes, e.g. "4 mm²", "6 runs", "300 × 100", "auto". */
+  to: string;
+  /** Smaller (cheaper) or larger than now; null when it cannot be told (auto). */
+  dir: 'up' | 'down' | null;
+}
+
+const trayArea = (key: string) => {
+  const m = /^(\d+(?:\.\d+)?)x(\d+(?:\.\d+)?)$/.exec(key);
+  return m ? Number(m[1]) * Number(m[2]) : null;
+};
+
+/** The short words on a fix's chip, against the part as it is now. */
+export function fixChipText(doc: BomCalcDoc, res: BomCalcResult, f: Pick<Fix, 'id'>): FixChipText | null {
+  const tg = fixTarget(f);
+  if (!tg) return null;
+  const v = f.id.split(':').pop()!;
+  const cmp = (now: number | null | undefined, to: number): FixChipText['dir'] => (now == null || now === to ? null : to > now ? 'up' : 'down');
+  if (tg.kind === 'roof') {
+    const now = res.dc.roofs.find((x) => x.id === tg.id)?.size ?? null;
+    return { to: `${v} mm²`, dir: cmp(now, Number(v)) };
+  }
+  if (tg.kind === 'seg') {
+    const s = doc.acSegments.find((x) => x.id === tg.id);
+    if (tg.part === 'runs') return { to: `${v} runs`, dir: cmp(s?.runs ?? 1, Number(v)) };
+    return { to: `${v} mm²`, dir: cmp(s?.sizeMm2, Number(v)) };
+  }
+  if (v === 'auto') return { to: 'auto', dir: null };
+  const now = res.raceway.trays.find((x) => x.id === tg.id)?.size;
+  const a = trayArea(v);
+  const b = now ? trayArea(now) : null;
+  return { to: sizeLabel(v), dir: a == null || b == null || a === b ? null : a > b ? 'up' : 'down' };
+}

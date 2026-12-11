@@ -14,7 +14,7 @@ export function StepRail({ step, states, onStep }: {
 }) {
   const { t, tf } = useT();
   return (
-    <nav aria-label={t('Steps')} className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0 lg:sticky lg:top-4">
+    <nav aria-label={t('Steps')} className="flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible pb-1 lg:pb-0">
       {STEPS.map((s, i) => {
         const st = states[s.id];
         const open = st.errors + st.warns + st.unpriced;

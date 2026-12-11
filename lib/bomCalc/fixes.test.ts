@@ -8,7 +8,7 @@ import assert from 'node:assert/strict';
 import { computeBomCalc } from './index.ts';
 import { honChuanR2Example } from './examples.ts';
 import { placeChecks } from './steps.ts';
-import { suggestFixes, previewFix, rowForKey, categoryForKey } from './fixes.ts';
+import { suggestFixes, previewFix, rowForKey, categoryForKey, fixTarget, fixChipText } from './fixes.ts';
 import type { CableCatalogue } from './specs.ts';
 
 const doc = honChuanR2Example();
@@ -89,4 +89,32 @@ test('a row for an unused result copies its sibling, unpriced', () => {
   assert.equal(r.cost, null);
   assert.equal(categoryForKey('ac.seg.feeder.pe'), 'grounding');
   assert.equal(categoryForKey('rw.glands'), 'raceway');
+});
+
+test('every cable and tray suggestion finds its own row, with chip words that match the change', () => {
+  const onParts = fixes.filter((f) => f.section !== 'bom');
+  assert.ok(onParts.length > 0);
+  for (const f of onParts) {
+    const tg = fixTarget(f);
+    assert.ok(tg, f.id);
+    const found = tg!.kind === 'roof' ? doc.roofs.some((r) => r.id === tg!.id)
+      : tg!.kind === 'seg' ? doc.acSegments.some((s) => s.id === tg!.id)
+      : (doc.raceway?.trays ?? []).some((t) => t.id === tg!.id);
+    assert.ok(found, `${f.id} points at a part that exists`);
+    const chip = fixChipText(doc, res, f);
+    assert.ok(chip && chip.to.length > 0, f.id);
+  }
+  // A BOM-row fix stays in the To fix list; it has no part to sit on.
+  for (const f of fixes.filter((x) => x.section === 'bom')) assert.equal(fixTarget(f), null);
+});
+
+test('chip direction: a cheaper size reads down, the Oil Grinder fix reads up', () => {
+  const og = fixes.find((f) => f.id === 'dc:og:size:10')!;
+  assert.deepEqual(fixChipText(doc, res, og), { to: '10 mm²', dir: 'up' });
+  const runs = fixes.find((f) => f.id === 'ac:feeder:runs:6')!;
+  assert.deepEqual(fixChipText(doc, res, runs), { to: '6 runs', dir: 'up' });
+  for (const f of fixes.filter((x) => x.kind === 'optimise' && x.delta < 0 && x.section !== 'bom')) {
+    const c = fixChipText(doc, res, f)!;
+    assert.notEqual(c.dir, 'up', `${f.id}: a saving is never a larger part`);
+  }
 });

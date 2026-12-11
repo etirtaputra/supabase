@@ -248,7 +248,7 @@ export function calculateRaceway(rw: RacewayDoc, inp: RacewayInputs): RacewayRes
     const lengthM = Math.max(0, t.lengthM || 0);
     const cables = t.cables.map((c): TrayCableResult => {
       const { count, error } = cableCount(c.source, inp);
-      if (error) checks.push({ level: 'error', where, message: `Cable "${c.label || '?'}" ${error}. Pick its source again.` });
+      if (error) checks.push({ level: 'error', where, partId: t.id, field: `cable.${c.id}`, message: `Cable "${c.label || '?'}" ${error}. Pick its source again.` });
       const src = c.source;
       const label = c.label
         || (src.kind === 'roof' ? `PV — ${inp.roofs.find((x) => x.id === src.roofId)?.label || 'roof'}` : '')
@@ -263,7 +263,7 @@ export function calculateRaceway(rw: RacewayDoc, inp: RacewayInputs): RacewayRes
     const missingOd = counted.filter((c) => c.odMm == null);
     const cableAreaMm2 = missingOd.length ? null : round2(counted.reduce((a, c) => a + (c.areaMm2 ?? 0), 0));
     if (missingOd.length) {
-      checks.push({ level: 'warn', where, message: `No outer diameter for ${missingOd.map((c) => c.label || 'a cable').join(', ')} — the tray fill is not checked${t.size === 'auto' ? ' and the run is not sized' : ''}. Take it from the maker's catalogue.` });
+      checks.push({ level: 'warn', where, partId: t.id, field: missingOd[0] ? `cable.${missingOd[0].id}` : 'cables', message: `No outer diameter for ${missingOd.map((c) => c.label || 'a cable').join(', ')} — the tray fill is not checked${t.size === 'auto' ? ' and the run is not sized' : ''}. Take it from the maker's catalogue.` });
     }
 
     let size: string | null = null;
@@ -271,14 +271,14 @@ export function calculateRaceway(rw: RacewayDoc, inp: RacewayInputs): RacewayRes
       if (cableAreaMm2 != null && counted.length) {
         const fit = sizes.find((s) => cableAreaMm2 / (s.widthMm * s.heightMm) <= limit + 1e-9);
         if (fit) size = sizeKey(fit);
-        else checks.push({ level: 'error', where, message: `No tray in the size table holds ${Math.round(cableAreaMm2).toLocaleString('en-US')} mm² of cable at ${st.fillLimitPct} % fill. Add a larger size or split the run.` });
+        else checks.push({ level: 'error', where, partId: t.id, field: 'size', message: `No tray in the size table holds ${Math.round(cableAreaMm2).toLocaleString('en-US')} mm² of cable at ${st.fillLimitPct} % fill. Add a larger size or split the run.` });
       } else if (!counted.length && lengthM > 0) {
-        checks.push({ level: 'warn', where, message: 'No cables listed, so the tray cannot be sized. Add the cables it carries, or pick a size.' });
+        checks.push({ level: 'warn', where, partId: t.id, field: 'cables', message: 'No cables listed, so the tray cannot be sized. Add the cables it carries, or pick a size.' });
       }
     } else if (byKey.has(t.size)) {
       size = t.size;
     } else {
-      checks.push({ level: 'error', where, message: `Size ${sizeLabel(t.size)} is not in the size table. Add it there or pick another.` });
+      checks.push({ level: 'error', where, partId: t.id, field: 'size', message: `Size ${sizeLabel(t.size)} is not in the size table. Add it there or pick another.` });
     }
 
     let fillPct: number | null = null;
@@ -286,7 +286,7 @@ export function calculateRaceway(rw: RacewayDoc, inp: RacewayInputs): RacewayRes
       const s = byKey.get(size)!;
       fillPct = round2(cableAreaMm2 / (s.widthMm * s.heightMm) * 100);
       checks.push(fillPct > st.fillLimitPct + 1e-9
-        ? { level: 'error', where, message: `The cables fill ${fillPct} % of ${sizeLabel(size)} — above ${st.fillLimitPct} %. Use a larger tray or split the run.` }
+        ? { level: 'error', where, partId: t.id, field: 'size', message: `The cables fill ${fillPct} % of ${sizeLabel(size)} — above ${st.fillLimitPct} %. Use a larger tray or split the run.` }
         : { level: 'ok', where, message: `Fill ${fillPct} % of ${sizeLabel(size)} ≤ ${st.fillLimitPct} %.` });
     }
 

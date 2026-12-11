@@ -10,8 +10,10 @@ import { fmtRp } from '@/lib/formatters';
 import { racewayOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/lib/bomCalc';
 import { sizeKey, sizeLabel, type RacewayDoc, type RacewaySettings, type TrayCable, type TrayCableSource, type TrayRun } from '@/lib/bomCalc/raceway';
 import type { Explanation } from '@/lib/bomCalc/links';
+import { fixTarget, type Fix } from '@/lib/bomCalc/fixes';
 import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN } from './Fields';
 import { fmtN, LinkLines, UsedBy } from './LinkBits';
+import { FixChips, FixPreview } from './FixChip';
 
 let uid = 0;
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(uid++).toString(36)}`;
@@ -19,14 +21,17 @@ const newId = (p: string) => `${p}${Date.now().toString(36)}${(uid++).toString(3
 /** A cable source as one <select> value. */
 const srcValue = (s: TrayCableSource) => (s.kind === 'typed' ? 'typed' : s.kind === 'roof' ? `roof:${s.roofId}` : `seg:${s.segId}:${s.part}`);
 
-export function RacewayTab({ doc, res, edit, explain, usage, onGo }: {
+export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], openFix = null, onOpenFix, onApply }: {
   doc: BomCalcDoc; res: BomCalcResult; edit: (fn: (d: BomCalcDoc) => BomCalcDoc) => void;
   explain: (key: string) => Explanation | null; usage: Map<string, BomRow[]>; onGo: (rowId: string) => void;
+  /** Resize ideas and fixes; each one for a tray sits as a chip next to that tray's size. */
+  fixes?: Fix[]; openFix?: string | null; onOpenFix?: (id: string | null) => void; onApply?: (f: Fix) => void;
 }) {
   const { t, tf } = useT();
   const rw = racewayOf(doc);
   const rr = res.raceway;
   const st = rw.settings;
+  const trayFixes = (runId: string) => fixes.filter((f) => { const tg = fixTarget(f); return tg?.kind === 'tray' && tg.id === runId; });
 
   const setRw = (fn: (r: RacewayDoc) => RacewayDoc) => edit((d) => ({ ...d, raceway: fn(racewayOf(d)) }));
   const setSt = (p: Partial<RacewaySettings>) => setRw((r) => ({ ...r, settings: { ...r.settings, ...p } }));
@@ -81,19 +86,24 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo }: {
           const r = rr.trays.find((x) => x.id === run.id);
           const over = r?.fillPct != null && r.fillPct > st.fillLimitPct;
           return (
-            <div key={run.id} className="rounded-xl border border-slate-800 p-3 space-y-2">
+            <div key={run.id} id={`tray-${run.id}`} className="scroll-mt-24 rounded-xl border border-slate-800 p-3 space-y-2">
               <div className="flex flex-wrap items-end gap-2">
                 <Labeled label={t('Tray run')} className="flex-1 min-w-[200px]"><TextField suggest="trayRun" value={run.label} placeholder={t('e.g. DC main route')} onChange={(v) => setRun(run.id, { label: v })} /></Labeled>
                 <Labeled label={t('Route length (m)')} className="w-28"><NumField value={run.lengthM} onChange={(v) => setRun(run.id, { lengthM: v ?? 0 })} /></Labeled>
-                <Labeled label={t('Size')} className="w-40">
+                <Labeled label={t('Size')} className="w-40" field="size">
                   <select value={run.size} className={CELL} onChange={(e) => setRun(run.id, { size: e.target.value })}>
                     <option value="auto">{tf('auto ({s})', { s: run.size === 'auto' && r?.size ? sizeLabel(r.size) : '—' })}</option>
                     {rw.sizes.map((s) => <option key={sizeKey(s)} value={sizeKey(s)}>{sizeLabel(sizeKey(s))}</option>)}
                   </select>
                 </Labeled>
+                {trayFixes(run.id).length > 0 && onOpenFix && <div className="pb-1"><FixChips doc={doc} res={res} fixes={trayFixes(run.id)} openId={openFix} onOpen={onOpenFix} /></div>}
                 <button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, trays: x.trays.filter((y) => y.id !== run.id) }))}>×</button>
               </div>
-              <div className="overflow-x-auto">
+              {(() => {
+                const f = trayFixes(run.id).find((x) => x.id === openFix);
+                return f && onApply && onOpenFix ? <FixPreview doc={doc} res={res} fix={f} onApply={(x) => { onApply(x); onOpenFix(null); }} onClose={() => onOpenFix(null)} /> : null;
+              })()}
+              <div className="overflow-x-auto" data-field="cables">
                 <table className="w-full text-xs min-w-[700px]">
                   <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
                     <th className="text-left py-1 pr-2">{t('Cable')}</th><th className="text-left px-1 w-56">{t('Count source')}</th>
@@ -103,7 +113,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo }: {
                     {run.cables.map((c) => {
                       const cr = r?.cables.find((x) => x.id === c.id);
                       return (
-                        <tr key={c.id}>
+                        <tr key={c.id} data-field={`cable.${c.id}`}>
                           <td className="py-1 pr-2"><TextField suggest="trayCable" value={c.label} placeholder={sourceName(c.source)} onChange={(v) => setCable(run.id, c.id, { label: v })} /></td>
                           <td className="px-1">
                             <select value={srcValue(c.source)} className={CELL} onChange={(e) => pickSource(run.id, c, e.target.value)}>

@@ -12,7 +12,7 @@
  * Update proposal (components/bomCalc/ProposalButton), after the user has
  * seen what will change.
  */
-import React, { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
+import React, { Fragment, useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useParams, useRouter } from 'next/navigation';
 import { createSupabaseClient } from '@/lib/supabase';
@@ -28,7 +28,7 @@ import { computeTUCMap, pickCost, fxFromHistory } from '@/lib/computeTUC';
 import { useEpcCostBase } from '@/hooks/useEpcCostBase';
 import { deriveExchangeRates } from '@/lib/exchangeRates';
 import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON } from '@/constants/controls';
-import { computeBomCalc, linkOptions, type BomCalcDoc, type BomRow, type AcSegment, type RoofRun, type InverterGroup } from '@/lib/bomCalc';
+import { computeBomCalc, linkOptions, racewayOf, type BomCalcDoc, type BomRow, type AcSegment, type RoofRun, type InverterGroup } from '@/lib/bomCalc';
 import { moduleFromSpecs, inverterFromSpecs, cableFromSpecs, cableAmpacity, type CableCatalogue, type Laying } from '@/lib/bomCalc/specs';
 import { sameValue, catalogueChanges, refreshFromCatalogue, MODULE_FIELDS, INVERTER_FIELDS } from '@/lib/bomCalc/catalogue';
 import { cableTypeFromName } from '@/lib/bomCalc/cables';
@@ -39,7 +39,7 @@ import { CABLE_TYPES, AC_SIZES_MM2, type CableType } from '@/lib/bomCalc/cables'
 import { bomExportHtml } from '@/lib/bomCalc/exportHtml';
 import { explainKey, usageByKey } from '@/lib/bomCalc/links';
 import { STEPS, SECTION_STEP, placeChecks, stepStates, type Issue, type Section, type StepId } from '@/lib/bomCalc/steps';
-import { suggestFixes, type Fix } from '@/lib/bomCalc/fixes';
+import { suggestFixes, fixTarget, type Fix, type FixTarget } from '@/lib/bomCalc/fixes';
 import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN } from '@/components/bomCalc/Fields';
 import { TAB_LABEL, fmtN, UsedBy, LinkLines } from '@/components/bomCalc/LinkBits';
 import { RacewayTab } from '@/components/bomCalc/RacewayTab';
@@ -49,8 +49,9 @@ import { WorksTab } from '@/components/bomCalc/WorksTab';
 import { DeleteCalc } from '@/components/bomCalc/DeleteCalc';
 import { ProposalButton } from '@/components/bomCalc/ProposalButton';
 import { StepRail } from '@/components/bomCalc/StepRail';
-import { IssuesPanel } from '@/components/bomCalc/IssuesPanel';
-import { SingleLine } from '@/components/bomCalc/SingleLine';
+import { IssuesPanel, IssuesDrawer, ToFixButton } from '@/components/bomCalc/IssuesPanel';
+import { SingleLine, toneOf, DOT } from '@/components/bomCalc/SingleLine';
+import { FixChips, FixPreview } from '@/components/bomCalc/FixChip';
 import { ReviewStep } from '@/components/bomCalc/ReviewStep';
 import { BomTable } from '@/components/bomCalc/BomTable';
 import { SuggestContext } from '@/components/bomCalc/Suggest';
@@ -71,6 +72,22 @@ const MUST_USE = /^(pv\.modules|dc\.(cable|connectors)\.\d+|ac\.seg\.[^.]+\.(pha
 let uid = 0;
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(uid++).toString(36)}`;
 
+const RING = ['ring-2', 'ring-sky-400', 'ring-offset-2', 'ring-offset-slate-950', 'rounded-md'];
+/** Scroll to one line of the calculator and light up the field to check in it: a ring for a
+ *  few seconds and the focus in its input, so the engineer sees where to type. Without a
+ *  matching field the whole line lights up. */
+function lightUp(anchor: string, field?: string) {
+  const box = document.getElementById(anchor);
+  const sel = field ? `[data-field="${CSS.escape(field)}"]` : null;
+  const el = (sel && (box?.querySelector<HTMLElement>(sel) ?? document.querySelector<HTMLElement>(sel))) || box;
+  if (!el) return;
+  el.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  el.classList.add(...RING);
+  setTimeout(() => el.classList.remove(...RING), 2600);
+  const input = el.matches('input, select, textarea') ? el : el.querySelector<HTMLElement>('input, select, textarea');
+  input?.focus({ preventScroll: true });
+}
+
 export default function BomCalcEditorPage() {
   const { id } = useParams<{ id: string }>();
   const { ready, user, profile } = useProposalsGate('/proposals/bom');
@@ -90,11 +107,15 @@ export default function BomCalcEditorPage() {
   const [step, setStep] = useState<StepId>('project');
   const show = (sec: Section) => SECTION_STEP[sec] === step;
   const [flash, setFlash] = useState<string | null>(null);
-  /** Open the step that holds a section and bring it, or one line in it, into view. */
-  const goSection = (sec: Section, anchor?: string) => {
+  /** Open the step that holds a section and bring it, or one line in it, into view.
+   *  With `field`, the input to check inside that line gets a ring and the focus. */
+  const goSection = (sec: Section, anchor?: string, field?: string) => {
     setStep(SECTION_STEP[sec]);
     setFlash(anchor ?? null);
-    setTimeout(() => document.getElementById(anchor ?? `sec-${sec}`)?.scrollIntoView({ behavior: 'smooth', block: anchor ? 'center' : 'start' }), 60);
+    setTimeout(() => {
+      if (anchor) { lightUp(anchor, field); return; }
+      document.getElementById(`sec-${sec}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 80);
   };
 
   // ── Load ──
@@ -164,7 +185,25 @@ export default function BomCalcEditorPage() {
   const [focusRow, setFocusRow] = useState<string | null>(null);
   const goToRow = (rowId: string) => {
     setStep('bom'); setFocusRow(rowId);
-    setTimeout(() => document.getElementById(`row-${rowId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' }), 60);
+    setTimeout(() => lightUp(`row-${rowId}`), 80);
+  };
+  // The To fix drawer, the resize chip whose preview is open, and the roof lit
+  // up between the single line and the string-cable table.
+  const [drawer, setDrawer] = useState(false);
+  const closeDrawer = useCallback(() => setDrawer(false), []);
+  const [openFix, setOpenFix] = useState<string | null>(null);
+  const [hotRoof, setHotRoof] = useState<string | null>(null);
+  /** Fixes and resize ideas that change one roof, segment or tray. */
+  const fixesOn = (kind: FixTarget['kind'], partId: string) =>
+    fixes.filter((f) => { const tg = fixTarget(f); return tg?.kind === kind && tg.id === partId; });
+  /** Go to the row a fix sits on and open its preview there. */
+  const goFix = (f: Fix) => {
+    const tg = fixTarget(f);
+    if (!tg) return;
+    setDrawer(false); setOpenFix(f.id);
+    if (tg.kind === 'roof') goSection('dc', `roof-${tg.id}`);
+    else if (tg.kind === 'seg') goSection('ac', `seg-${tg.id}`);
+    else goSection('raceway', `tray-${tg.id}`);
   };
   /** BOM rows that take a segment's cable, directly or through the per-cable total. */
   const segUsage = (segId: string, part: 'phase' | 'pe', cable: string | null) =>
@@ -283,7 +322,18 @@ export default function BomCalcEditorPage() {
 
   /** Go to where an open problem is: its BOM row, its roof or segment, or its section. */
   const goIssue = (i: Issue) => {
+    setDrawer(false);
     if (i.rowId) { goToRow(i.rowId); return; }
+    // A check that names its own roof, group, segment or tray goes straight to it, and to the field.
+    if (doc && i.partId) {
+      const pid = i.partId;
+      if (doc.inverterGroups.some((g) => g.id === pid)) { goSection('strings', `grp-${pid}`, i.field); return; }
+      if (doc.roofs.some((r) => r.id === pid)) { goSection('dc', `roof-${pid}`, i.field); return; }
+      if (doc.acSegments.some((x) => x.id === pid)) { goSection('ac', `seg-${pid}`, i.field); return; }
+      if (racewayOf(doc).trays.some((x) => x.id === pid)) { goSection('raceway', `tray-${pid}`, i.field); return; }
+    }
+    if (i.field) { goSection(i.section, `sec-${i.section}`, i.field); return; }
+    if (doc && i.section === 'raceway') { const tr = racewayOf(doc).trays.find((x) => x.label === i.where); if (tr) { goSection('raceway', `tray-${tr.id}`); return; } }
     if (doc && i.section === 'ac') { const sg = doc.acSegments.find((x) => x.label === i.where); if (sg) { goSection('ac', `seg-${sg.id}`); return; } }
     if (doc && i.section === 'dc') { const rf = doc.roofs.find((x) => x.label === i.where); if (rf) { goSection('dc', `roof-${rf.id}`); return; } }
     if (doc && i.section === 'strings') { const g = doc.inverterGroups.find((x) => x.label === i.where || x.inverter.model === i.where); if (g) { goSection('strings', `grp-${g.id}`); return; } }
@@ -402,7 +452,7 @@ export default function BomCalcEditorPage() {
           ['Rp/Wp', res.totals.perWp == null ? '—' : fmtN(res.totals.perWp)],
           [t('Checks'), errors || warns || unpriced ? tf('{e} problems · {w} warnings · {u} not priced', { e: errors, w: warns, u: unpriced }) : t('All clear')],
         ].map(([k, v], i) => (
-          <button key={k} onClick={i === 5 ? () => setStep('review') : undefined}
+          <button key={k} onClick={i === 5 ? () => setDrawer(true) : undefined}
             className={`text-left rounded-xl border px-3 py-2 ${i === 5 && errors ? 'border-red-500/40 bg-red-500/5' : 'border-slate-800 bg-slate-900/40'}`}>
             <div className="text-[10px] uppercase tracking-wider text-slate-500">{k}</div>
             <div className={`text-sm font-semibold tabular-nums ${i === 5 && errors ? 'text-red-300' : 'text-white'}`}>{v}</div>
@@ -410,17 +460,17 @@ export default function BomCalcEditorPage() {
         ))}
       </div>
 
-      <div className="grid gap-4 lg:grid-cols-[180px_minmax(0,1fr)] xl:grid-cols-[180px_minmax(0,1fr)_300px] items-start">
-      <StepRail step={step} states={states} onStep={(s) => { setStep(s); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+      <div className="grid gap-4 lg:grid-cols-[180px_minmax(0,1fr)] items-start">
+      <div className="space-y-2 lg:sticky lg:top-4">
+        <StepRail step={step} states={states} onStep={(s) => { setStep(s); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+        <ToFixButton className="w-full" errors={errors} warns={warns} unpriced={unpriced} ideas={fixes.filter((f) => f.kind === 'optimise').length}
+          open={drawer} onClick={() => setDrawer((v) => !v)} />
+      </div>
       <main className="space-y-4 min-w-0">
       <div>
         <h2 className="text-base font-bold text-white">{t(STEPS.find((x) => x.id === step)!.label)}</h2>
         <p className="text-[11px] text-slate-500">{t(STEPS.find((x) => x.id === step)!.hint)}</p>
       </div>
-      {(step === 'array' || step === 'cables') && (
-        <SingleLine doc={doc} res={res} issues={issues}
-          onRoof={(rid) => goSection('dc', `roof-${rid}`)} onGroup={(gid) => goSection('strings', `grp-${gid}`)} onSegment={(sid) => goSection('ac', `seg-${sid}`)} />
-      )}
 
       {/* ── Strings & inverters ── */}
       {show('project') && (
@@ -465,7 +515,7 @@ export default function BomCalcEditorPage() {
               <Labeled label="Vmp (V)"><CatNum value={doc.module.vmpV || null} cat={modCat('vmpV')} onChange={(v) => setModule({ vmpV: v ?? 0 })} /></Labeled>
               <Labeled label="Isc (A)"><CatNum value={doc.module.iscA || null} cat={modCat('iscA')} onChange={(v) => setModule({ iscA: v ?? 0 })} /></Labeled>
               <Labeled label="Imp (A)"><CatNum value={doc.module.impA || null} cat={modCat('impA')} onChange={(v) => setModule({ impA: v ?? 0 })} /></Labeled>
-              <Labeled label="Voc %/°C"><CatNum value={doc.module.tempCoeffVocPct} cat={modCat('tempCoeffVocPct')} onChange={(v) => setModule({ tempCoeffVocPct: v })} /></Labeled>
+              <Labeled label="Voc %/°C" field="module.tempCoeffVocPct"><CatNum value={doc.module.tempCoeffVocPct} cat={modCat('tempCoeffVocPct')} onChange={(v) => setModule({ tempCoeffVocPct: v })} /></Labeled>
             </div>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <Labeled label={t('Module max system V')}><CatNum value={doc.module.maxSystemV} cat={modCat('maxSystemV')} onChange={(v) => setModule({ maxSystemV: v })} /></Labeled>
@@ -500,18 +550,18 @@ export default function BomCalcEditorPage() {
                     </div>
                   </Labeled>
                   <Labeled label={t('Count')} className="w-20"><NumField value={g.count} onChange={(v) => setGroup(g.id, { count: v ?? 0 })} /></Labeled>
-                  <Labeled label={t('Strings each')} className="w-24"><NumField value={g.stringsEach} onChange={(v) => setGroup(g.id, { stringsEach: v ?? 0 })} /></Labeled>
-                  <Labeled label={t('Modules per string')} className="w-28"><NumField value={g.modulesPerString} onChange={(v) => setGroup(g.id, { modulesPerString: v ?? 0 })} /></Labeled>
+                  <Labeled label={t('Strings each')} className="w-24" field="stringsEach"><NumField value={g.stringsEach} onChange={(v) => setGroup(g.id, { stringsEach: v ?? 0 })} /></Labeled>
+                  <Labeled label={t('Modules per string')} className="w-28" field="modulesPerString"><NumField value={g.modulesPerString} onChange={(v) => setGroup(g.id, { modulesPerString: v ?? 0 })} /></Labeled>
                   <button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, inverterGroups: d.inverterGroups.filter((x) => x.id !== g.id) }))}>×</button>
                 </div>
                 <div className="grid grid-cols-3 md:grid-cols-9 gap-2">
                   <Labeled label="kW AC"><CatNum value={g.inverter.acKw || null} cat={invCat(g, 'acKw')} onChange={(v) => setInv(g.id, { acKw: v ?? 0 })} /></Labeled>
                   <Labeled label="V AC"><CatNum value={g.inverter.acVoltageV} cat={invCat(g, 'acVoltageV')} onChange={(v) => setInv(g.id, { acVoltageV: v })} /></Labeled>
                   <Labeled label="I AC max (A)"><CatNum value={g.inverter.acCurrentA} cat={invCat(g, 'acCurrentA')} onChange={(v) => setInv(g.id, { acCurrentA: v })} /></Labeled>
-                  <Labeled label="V DC max"><CatNum value={g.inverter.maxDcV} cat={invCat(g, 'maxDcV')} onChange={(v) => setInv(g.id, { maxDcV: v })} /></Labeled>
+                  <Labeled label="V DC max" field="maxDcV"><CatNum value={g.inverter.maxDcV} cat={invCat(g, 'maxDcV')} onChange={(v) => setInv(g.id, { maxDcV: v })} /></Labeled>
                   <Labeled label="MPPT min V"><CatNum value={g.inverter.mpptMinV} cat={invCat(g, 'mpptMinV')} onChange={(v) => setInv(g.id, { mpptMinV: v })} /></Labeled>
                   <Labeled label="MPPT max V"><CatNum value={g.inverter.mpptMaxV} cat={invCat(g, 'mpptMaxV')} onChange={(v) => setInv(g.id, { mpptMaxV: v })} /></Labeled>
-                  <Labeled label="MPPT"><CatNum value={g.inverter.mppts} cat={invCat(g, 'mppts')} onChange={(v) => setInv(g.id, { mppts: v })} /></Labeled>
+                  <Labeled label="MPPT" field="mppts"><CatNum value={g.inverter.mppts} cat={invCat(g, 'mppts')} onChange={(v) => setInv(g.id, { mppts: v })} /></Labeled>
                   <Labeled label={t('Strings / MPPT')}><StringsPerMpptField single={g.inverter.stringsPerMppt} list={g.inverter.stringsPerMpptList} cat={listCat(g)} onChange={(v) => setInv(g.id, v)} /></Labeled>
                   <Labeled label="Isc / MPPT (A)"><CatNum value={g.inverter.maxIscPerMpptA} cat={invCat(g, 'maxIscPerMpptA')} onChange={(v) => setInv(g.id, { maxIscPerMpptA: v })} /></Labeled>
                 </div>
@@ -543,8 +593,10 @@ export default function BomCalcEditorPage() {
       {/* ── DC cable ── */}
       {show('dc') && <div id="sec-dc" className="scroll-mt-4" />}
       {show('dc') && (
-        <Card title={t('String cable per roof')} action={
+        <Card title={t('Single line and string cable per roof')} action={
           <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, roofs: [...d.roofs, { id: newId('f'), label: '', strings: 0, modulesPerString: null, distanceM: 0, runM: 0, size: 'auto' }] }))}>{t('+ Roof')}</button>}>
+          <SingleLine doc={doc} res={res} issues={issues} mode="array" hot={hotRoof} onHover={setHotRoof}
+            onRoof={(rid) => goSection('dc', `roof-${rid}`)} onGroup={(gid) => goSection('strings', `grp-${gid}`)} onSegment={(sid) => goSection('ac', `seg-${sid}`)} />
           <p className="text-[11px] text-slate-500">{t('Cable to buy per roof = (distance to the first string + average string run) × 2 × strings — the workbook rule. The voltage drop is taken over the electrical path, 2 × distance + run. Size "auto" picks the smallest cable within the limit.')}</p>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-2xl">
             <Labeled label={t('Max voltage drop %')}><NumField value={doc.dc.maxVdPct} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, maxVdPct: v ?? 4 } }))} /></Labeled>
@@ -552,32 +604,44 @@ export default function BomCalcEditorPage() {
             <Labeled label={t('Jumpers per string')} hint={t('Connector pairs per string besides its own end pair.')}><NumField value={doc.dc.jumpersPerString} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, jumpersPerString: v ?? 0 } }))} /></Labeled>
           </div>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs min-w-[760px]">
+            <table className="w-full text-xs min-w-[720px]">
               <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                <th className="text-left py-1 pr-2">{t('Roof')}</th><th className="text-right px-1">{t('Strings')}</th><th className="text-right px-1">{t('Modules / string')}</th>
+                <th className="text-left py-1 pr-2 sticky left-0 z-10 bg-[#070d1f] min-w-[190px]">{t('Roof')}</th><th className="text-right px-1">{t('Strings')}</th><th className="text-right px-1">{t('Modules / string')}</th>
                 <th className="text-right px-1">{t('Distance (m)')}</th><th className="text-right px-1">{t('String run (m)')}</th><th className="px-1">{t('Size')}</th>
                 <th className="text-right px-1">{t('Cable (m)')}</th><th className="text-right px-1">{t('Voltage drop %')}</th><th />
               </tr></thead>
               <tbody>
                 {doc.roofs.map((r) => {
                   const rr = res.dc.roofs.find((x) => x.id === r.id);
+                  const lit = flash === `roof-${r.id}` || hotRoof === r.id;
+                  const rf = fixesOn('roof', r.id);
+                  const open = rf.find((x) => x.id === openFix);
                   return (
-                    <tr key={r.id} id={`roof-${r.id}`} className={`scroll-mt-24 ${flash === `roof-${r.id}` ? 'bg-sky-500/10' : ''}`}>
-                      <td className="py-1 pr-2"><TextField suggest="roofLabel" value={r.label} onChange={(v) => setRoof(r.id, { label: v })} /></td>
+                    <Fragment key={r.id}>
+                    <tr id={`roof-${r.id}`} className={`scroll-mt-24 ${lit ? 'bg-sky-500/10' : ''}`} onMouseEnter={() => setHotRoof(r.id)} onMouseLeave={() => setHotRoof(null)}>
+                      <td className={`py-1 pr-2 sticky left-0 z-10 min-w-[190px] ${lit ? 'bg-[#081c33]' : 'bg-[#070d1f]'}`}>
+                        <div className="flex items-center gap-1.5">
+                          <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[toneOf(issues, 'dc', [r.label])]}`} />
+                          <TextField suggest="roofLabel" value={r.label} onChange={(v) => setRoof(r.id, { label: v })} />
+                        </div>
+                      </td>
                       <td className="px-1 w-20"><NumField value={r.strings} onChange={(v) => setRoof(r.id, { strings: v ?? 0 })} /></td>
                       <td className="px-1 w-24"><NumField value={r.modulesPerString} placeholder={String(doc.inverterGroups[0]?.modulesPerString ?? '')} onChange={(v) => setRoof(r.id, { modulesPerString: v })} /></td>
-                      <td className="px-1 w-24"><NumField value={r.distanceM} onChange={(v) => setRoof(r.id, { distanceM: v ?? 0 })} /></td>
+                      <td className="px-1 w-24" data-field="distanceM"><NumField value={r.distanceM} onChange={(v) => setRoof(r.id, { distanceM: v ?? 0 })} /></td>
                       <td className="px-1 w-24"><NumField value={r.runM} onChange={(v) => setRoof(r.id, { runM: v ?? 0 })} /></td>
-                      <td className="px-1 w-24">
+                      <td className="px-1 min-w-[96px]" data-field="size">
                         <select value={String(r.size)} className={CELL} onChange={(e) => setRoof(r.id, { size: e.target.value === 'auto' ? 'auto' : (Number(e.target.value) as 4 | 6 | 10 | 16) })}>
                           <option value="auto">{tf('auto ({s} mm²)', { s: rr?.size ?? '—' })}</option>
                           {[4, 6, 10, 16].map((s) => <option key={s} value={s}>{s} mm²</option>)}
                         </select>
+                        {rf.length > 0 && <div className="mt-1"><FixChips doc={doc} res={res} fixes={rf} openId={openFix} onOpen={setOpenFix} /></div>}
                       </td>
                       <td className="px-1 text-right tabular-nums text-slate-200">{fmtN(rr?.cableM ?? 0)}</td>
                       <td className={`px-1 text-right tabular-nums ${rr?.vdPct != null && rr.vdPct > doc.dc.maxVdPct ? 'text-red-300' : 'text-slate-400'}`}>{rr?.vdPct ?? '—'}</td>
                       <td><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, roofs: d.roofs.filter((x) => x.id !== r.id) }))}>×</button></td>
                     </tr>
+                    {open && <tr><td colSpan={9} className="pb-2"><FixPreview doc={doc} res={res} fix={open} onApply={(x) => { applyFix(x); setOpenFix(null); }} onClose={() => setOpenFix(null)} /></td></tr>}
+                    </Fragment>
                   );
                 })}
               </tbody>
@@ -612,7 +676,7 @@ export default function BomCalcEditorPage() {
                     const catA = cableAmpacity(cat, doc.dc.pvLaying ?? 'surface');
                     const items = pvCableItems.filter((it) => { const c = cableFromSpecs(it.component_id, it.supplier_model, it.specifications); return c.sizeMm2 == null || c.sizeMm2 === z; });
                     return (
-                      <tr key={z} className="align-top">
+                      <tr key={z} className="align-top" data-field={`pvCable.${z}`}>
                         <td className="py-1 pr-2 text-slate-300">{z}</td>
                         <td className="px-1">
                           <div className="flex gap-1">
@@ -643,7 +707,7 @@ export default function BomCalcEditorPage() {
             </div>
           </div>
           <div className="flex flex-wrap gap-x-5 gap-y-1 text-[11px] text-slate-400">
-            <span>{tf('Roofs: {a} strings — inverters: {b}', { a: fmtN(doc.roofs.reduce((x, r) => x + r.strings, 0)), b: fmtN(res.dc.strings) })}</span>
+            <span data-field="roofStrings">{tf('Roofs: {a} strings — inverters: {b}', { a: fmtN(doc.roofs.reduce((x, r) => x + r.strings, 0)), b: fmtN(res.dc.strings) })}</span>
           </div>
           <LinkLines keys={Object.keys(res.dc.cableBySize).flatMap((z) => [`dc.cable.${z}`, `dc.connectors.${z}`])} explain={explain} usage={usage} onGo={goToRow}
             mustUse={Object.keys(res.dc.cableBySize).flatMap((z) => [`dc.cable.${z}`, `dc.connectors.${z}`])} />
@@ -652,6 +716,10 @@ export default function BomCalcEditorPage() {
 
       {/* ── AC cable ── */}
       {show('ac') && <div id="sec-ac" className="scroll-mt-4" />}
+      {show('ac') && (
+        <SingleLine doc={doc} res={res} issues={issues} mode="cables"
+          onRoof={(rid) => goSection('dc', `roof-${rid}`)} onGroup={(gid) => goSection('strings', `grp-${gid}`)} onSegment={(sid) => goSection('ac', `seg-${sid}`)} />
+      )}
       {show('ac') && (
         <Card title={t('AC cable segments')} action={
           <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, acSegments: [...d.acSegments, { ...d.acSegments[0], id: newId('s'), label: '' }] }))}>{t('+ Segment')}</button>}>
@@ -682,14 +750,15 @@ export default function BomCalcEditorPage() {
                       {(Object.keys(CABLE_TYPES) as CableType[]).map((k) => <option key={k} value={k}>{CABLE_TYPES[k].label}</option>)}
                     </select>
                   </Labeled>
-                  <Labeled label="mm²" className="w-20">
+                  <Labeled label="mm²" className="w-20" field="size">
                     <select value={s.sizeMm2} className={CELL} onChange={(e) => setSeg(s.id, { sizeMm2: Number(e.target.value) })}>
                       {AC_SIZES_MM2.map((z) => <option key={z} value={z}>{z}</option>)}
                     </select>
                   </Labeled>
-                  <Labeled label={t('Runs per phase')} className="w-24"><NumField value={s.runs} onChange={(v) => setSeg(s.id, { runs: v ?? 1 })} /></Labeled>
+                  <Labeled label={t('Runs per phase')} className="w-24" field="runs"><NumField value={s.runs} onChange={(v) => setSeg(s.id, { runs: v ?? 1 })} /></Labeled>
+                  {fixesOn('seg', s.id).length > 0 && <div className="pb-1"><FixChips doc={doc} res={res} fixes={fixesOn('seg', s.id)} openId={openFix} onOpen={setOpenFix} /></div>}
                   <Labeled label={t('Neutrals')} className="w-20"><NumField value={s.neutrals} onChange={(v) => setSeg(s.id, { neutrals: v ?? 0 })} /></Labeled>
-                  <Labeled label={t('Rating per conductor (A)')} className="w-36">
+                  <Labeled label={t('Rating per conductor (A)')} className="w-36" field="ampacityA">
                     <CatNum value={s.ampacityA} placeholder={t('from catalogue')} cat={segAmpCat(s)} onChange={(v) => setSeg(s.id, { ampacityA: v })} />
                     {sr && <SourceTag source={sr.ampacitySource} />}
                   </Labeled>
@@ -697,14 +766,14 @@ export default function BomCalcEditorPage() {
                   <Labeled label="k2" className="w-16"><NumField value={s.k2} onChange={(v) => setSeg(s.id, { k2: v ?? 1 })} /></Labeled>
                   <Labeled label="k3" className="w-16"><NumField value={s.k3} onChange={(v) => setSeg(s.id, { k3: v ?? 1 })} /></Labeled>
                   <Labeled label="X Ω/km" className="w-20"><NumField value={s.reactanceOhmKm} onChange={(v) => setSeg(s.id, { reactanceOhmKm: v ?? 0.08 })} /></Labeled>
-                  <Labeled label="R20 Ω/km" className="w-24" hint={t('Conductor resistance at 20 °C. Empty = the catalogue cable, else IEC 60228.')}>
+                  <Labeled label="R20 Ω/km" className="w-24" field="r20OhmKm" hint={t('Conductor resistance at 20 °C. Empty = the catalogue cable, else IEC 60228.')}>
                     <NumField value={s.r20OhmKm ?? null} placeholder={(() => { const r = segmentR20({ ...s, r20OhmKm: null }).r; return r == null ? '—' : String(r); })()}
                       className={s.r20OhmKm != null ? '!border-amber-500/70 !bg-amber-500/5' : ''} onChange={(v) => setSeg(s.id, { r20OhmKm: v })} />
                     {sr && <SourceTag source={sr.rSource} />}
                   </Labeled>
                 </div>
                 <div className="flex flex-wrap items-end gap-2">
-                  <Labeled label={t('Catalogue cable')} className="flex-1 min-w-[240px] max-w-[420px]" hint={t('Fills the cable type, size, rating, diameter and resistance from the catalogue.')}>
+                  <Labeled label={t('Catalogue cable')} className="flex-1 min-w-[240px] max-w-[420px]" field="cat" hint={t('Fills the cable type, size, rating, diameter and resistance from the catalogue.')}>
                     <CatalogueSelect items={acCableItems} value={s.cat?.componentId} onPick={(it) => pickSegCable(s, it)} placeholder={t('Pick from the catalogue…')} />
                   </Labeled>
                   <Labeled label={t('Laid')} className="w-32">
@@ -722,6 +791,7 @@ export default function BomCalcEditorPage() {
                   {s.cat && <button type="button" className={SMALL_BTN} onClick={() => setSeg(s.id, { cat: null })}>{t('Clear catalogue cable')}</button>}
                   {s.cat && <Readiness item={itemById(s.cat.componentId)} />}
                 </div>
+                {(() => { const f = fixesOn('seg', s.id).find((x) => x.id === openFix); return f ? <FixPreview doc={doc} res={res} fix={f} onApply={(x) => { applyFix(x); setOpenFix(null); }} onClose={() => setOpenFix(null)} /> : null; })()}
                 <div className="flex flex-wrap items-end gap-2">
                   <Labeled label={t('Earth conductor')} className="w-40">
                     <select value={s.pe?.cableType ?? ''} className={CELL} onChange={(e) => setSeg(s.id, { pe: e.target.value ? { cableType: e.target.value as CableType, sizeMm2: s.pe?.sizeMm2 ?? 95, count: s.pe?.count ?? 1 } : null })}>
@@ -766,7 +836,8 @@ export default function BomCalcEditorPage() {
 
       {/* ── Cable raceway ── */}
       {show('raceway') && <div id="sec-raceway" className="scroll-mt-4" />}
-      {show('raceway') && <RacewayTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} />}
+      {show('raceway') && <RacewayTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow}
+        fixes={fixes} openFix={openFix} onOpenFix={setOpenFix} onApply={applyFix} />}
 
       {/* ── Civil works and O&M ── */}
       {show('civil') && <div id="sec-civil" className="scroll-mt-4" />}
@@ -858,10 +929,10 @@ export default function BomCalcEditorPage() {
         );
       })()}
       </main>
-      <div className="lg:col-span-2 xl:col-span-1 xl:sticky xl:top-4 xl:max-h-[calc(100vh-2rem)] xl:overflow-y-auto rounded-2xl border border-slate-800/80 bg-slate-900/40 p-3">
-        <IssuesPanel doc={doc} res={res} issues={issues} fixes={fixes} step={step} onGo={goIssue} onApply={applyFix} />
       </div>
-      </div>
+      <IssuesDrawer open={drawer} onClose={closeDrawer}>
+        <IssuesPanel doc={doc} res={res} issues={issues} fixes={fixes} step={step} onGo={goIssue} onApply={applyFix} onGoFix={goFix} onClose={closeDrawer} />
+      </IssuesDrawer>
     </div>
     </SuggestContext.Provider>
   );

@@ -52,9 +52,10 @@ export function TextField({ value, onChange, placeholder, className = '', title,
   return <input value={value} placeholder={placeholder} title={title} onChange={(e) => onChange(e.target.value)} className={`${CELL} ${className}`} />;
 }
 
-export function Labeled({ label, hint, children, className = '' }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
+/** `field` names the input for Go in the To fix list (data-field), so a problem can light it up. */
+export function Labeled({ label, hint, children, className = '', field }: { label: string; hint?: string; children: React.ReactNode; className?: string; field?: string }) {
   return (
-    <label className={`block space-y-1 ${className}`} title={hint}>
+    <label className={`block space-y-1 ${className}`} title={hint} data-field={field}>
       <span className="block text-[10px] font-bold uppercase tracking-wider text-slate-500">{label}</span>
       {children}
     </label>

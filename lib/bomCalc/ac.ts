@@ -172,10 +172,10 @@ export function calculateAc(segments: AcSegment[], settings: Partial<AcSettings>
     if (s.ampacityA != null && s.ampacityA > 0) {
       capacityA = round2(runs * s.ampacityA * s.k1 * s.k2 * s.k3);
       checks.push(capacityA < designCurrentA
-        ? { level: 'error', where, message: `${runs} × ${key} carries ${capacityA} A after derating — below the ${designCurrentA} A needed (${st.designFactor} × ${round2(s.currentA)} A). ${runsHint(s, key, designCurrentA)}` }
+        ? { level: 'error', where, partId: s.id, field: 'runs', message: `${runs} × ${key} carries ${capacityA} A after derating — below the ${designCurrentA} A needed (${st.designFactor} × ${round2(s.currentA)} A). ${runsHint(s, key, designCurrentA)}` }
         : { level: 'ok', where, message: `${runs} × ${key}: ${capacityA} A ≥ ${designCurrentA} A.` });
     } else {
-      checks.push({ level: 'warn', where, message: `No catalogue rating entered for ${key}, so its current capacity is not checked.` });
+      checks.push({ level: 'warn', where, partId: s.id, field: 'ampacityA', message: `No catalogue rating entered for ${key}, so its current capacity is not checked.` });
     }
 
     // ── Voltage drop ──
@@ -185,18 +185,18 @@ export function calculateAc(segments: AcSegment[], settings: Partial<AcSettings>
     const alpha = spec.material === 'al' ? 0.00403 : 0.00393;
     const r = r20.r == null ? null : r20.r * (1 + alpha * (spec.maxTempC - 20));
     if (s.cat && !segmentCatalogue(s.cat, s.cableType, s.sizeMm2)) {
-      checks.push({ level: 'warn', where, message: `The catalogue cable ${s.cat.model} is not ${key}, so its values are not used. Pick the cable again or change the size.` });
+      checks.push({ level: 'warn', where, partId: s.id, field: 'cat', message: `The catalogue cable ${s.cat.model} is not ${key}, so its values are not used. Pick the cable again or change the size.` });
     } else if (s.cat?.cores != null && s.cat.cores > 1) {
-      checks.push({ level: 'warn', where, message: `${s.cat.model} is a ${s.cat.cores}-core cable; the metres here count single conductors.` });
+      checks.push({ level: 'warn', where, partId: s.id, field: 'cat', message: `${s.cat.model} is a ${s.cat.cores}-core cable; the metres here count single conductors.` });
     }
     if (r == null) {
-      checks.push({ level: 'warn', where, message: `${key}: no standard resistance for this size, so voltage drop is not checked.` });
+      checks.push({ level: 'warn', where, partId: s.id, field: 'r20OhmKm', message: `${key}: no standard resistance for this size, so voltage drop is not checked.` });
     } else if (s.voltageV > 0 && s.lengthM > 0) {
       const pf = Math.min(1, Math.max(0, s.powerFactor));
       const sin = Math.sqrt(1 - pf * pf);
       const dv = Math.sqrt(3) * designCurrentA * (r * pf + s.reactanceOhmKm * sin) * (s.lengthM / 1000) / runs;
       vdPct = round2(dv / s.voltageV * 100);
-      if (vdPct > st.maxVdPct) checks.push({ level: 'error', where, message: `Voltage drop ${vdPct} % over ${s.lengthM} m — above ${st.maxVdPct} %. Add a run or go up a size.` });
+      if (vdPct > st.maxVdPct) checks.push({ level: 'error', where, partId: s.id, field: 'runs', message: `Voltage drop ${vdPct} % over ${s.lengthM} m — above ${st.maxVdPct} %. Add a run or go up a size.` });
     }
     return { id: s.id, label: s.label, cable: key, phaseM, neutralM, peM, peCable, designCurrentA, capacityA, vdPct, lugs: phaseConductors * 2,
       ampacitySource: ampacitySource(s), rSource: r20.source };

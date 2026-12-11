@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-11T02:00:00Z",
+    title: "Kalkulator BOM: tampilan lebih ringkas",
+    details: [
+      "Panel Perlu diperbaiki menjadi laci di kanan. Tombol di bawah langkah menunjukkan jumlah masalah, peringatan, baris tanpa harga dan ide ubah ukuran. Area kerja memakai lebar penuh.",
+      "Ide ubah ukuran tampil sebagai chip di baris kabel atau tray-nya sendiri, misalnya ↑ 10 mm². Klik chip untuk melihat dampaknya, lalu Terapkan.",
+      "Single line ada di atas tabel kabel string per atap. Klik kotak untuk ke barisnya. Kolom nama atap tetap terlihat saat tabel digeser.",
+      "Klik Buka pada masalah atau peringatan: langkahnya terbuka dan kolom yang perlu dicek diberi tanda dan langsung siap diketik.",
+    ],
+  },
+  {
     at: "2026-12-11T01:23:00Z",
     title: "Proposal EPC: tanda BOM dan catatan baris yang berubah",
     details: [
