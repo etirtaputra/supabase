@@ -3613,6 +3613,10 @@ export const ID: Record<string, string> = {
   'Linked to proposal {q}. {n} lines are linked.': 'Terhubung ke proposal {q}. {n} baris terhubung.',
   // BOM Calculator suggestions (components/bomCalc/Suggest.tsx, 2026-12-11)
   'Used before': 'Pernah dipakai',
+  'With gaps': 'Ada yang kurang',
+  'Type to search the catalogue': 'Ketik untuk mencari di katalog',
+  'No catalogue item has these words.': 'Tidak ada barang katalog dengan kata ini.',
+  '{n} more. Type to narrow the list.': '{n} lagi. Ketik untuk mempersempit daftar.',
   'Catalogue': 'Katalog',
   'Past proposal': 'Proposal lama',
 };

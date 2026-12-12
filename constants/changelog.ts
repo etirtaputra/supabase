@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-12T11:01:00Z",
+    title: "Kalkulator BOM: pilihan katalog bisa dicari, barang yang siap tampil paling atas",
+    details: [
+      "Pilihan modul, inverter, kabel PV dan kabel AC kini bisa diketik. Ketik sebagian nama model, misalnya \"330\" atau \"NYY 4x95\". Huruf besar kecil, spasi dan tanda × tidak berpengaruh.",
+      "Barang yang datanya lengkap tampil dulu di bagian Siap. Barang yang datanya masih kurang tampil di bawah, di bagian Ada yang kurang, dengan keterangan data apa yang kosong.",
+      "Pakai panah atas dan bawah untuk memilih, Enter untuk mengambil, Esc untuk menutup tanpa mengubah pilihan.",
+    ],
+  },
+  {
     at: "2026-12-12T00:56:00Z",
     title: "Kalkulator BOM: menu bagian di kiri dan tautan dua arah ke Perlu diperbaiki",
     details: [

@@ -5,20 +5,21 @@
  *
  *   • CatNum — a number field that marks an engineer override in amber and
  *     keeps the catalogue value beside it, with a button to go back to it;
- *   • CatalogueSelect — a catalogue picker that says, per item, why it is not
- *     ready (the missing spec keys), so the team knows what to fill;
+ *   • CatalogueSelect — a searchable catalogue picker, ready items first, that
+ *     says per item why it is not ready (the missing spec keys);
  *   • Readiness — the same, under the picked item, with a link to the item;
  *   • CatalogueChanged — the catalogue moved since the pick: take the new values,
  *     keep the overrides;
  *   • SourceTag — catalogue / engineer / IEC 60228 / missing.
  */
-import React, { useState } from 'react';
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useT } from '@/hooks/useT';
 import { CELL, NumField, SMALL_BTN } from '@/components/bomCalc/Fields';
 import { calcReadiness, specCounts, specNum, type CalcReadiness } from '@/lib/bomCalc/specs';
 import { showValue, type Override } from '@/lib/bomCalc/catalogue';
 import type { ValueSource } from '@/lib/bomCalc/dc';
+import { pickerGroups } from '@/lib/bomCalc/pickerSearch';
 
 export interface CatItem { component_id: string; supplier_model: string; category: string; specifications: Record<string, unknown> | null }
 
@@ -88,19 +89,111 @@ export function readinessText(r: CalcReadiness, tf: (en: string, v: Record<strin
   return null;
 }
 
+/** How many rows the open list draws; typing narrows the rest. */
+const PICKER_ROWS = 150;
+
+/**
+ * The catalogue picker (owner, 2026-12-12: "List ready items first" and "make
+ * the list searchable with autocomplete"). Type to filter by any words of the
+ * model name; items fully ready for the calculator come first, then items with
+ * gaps, each with the gap label. ↑ ↓ move, Enter picks, Esc closes and keeps
+ * the pick. The list is drawn `fixed`, so a table's overflow cannot clip it.
+ */
 export function CatalogueSelect({ items, value, onPick, placeholder, className = '' }: {
   items: CatItem[]; value: string | null | undefined; onPick: (it: CatItem) => void; placeholder: string; className?: string;
 }) {
-  const { tf } = useT();
+  const { t, tf } = useT();
+  const picked = useMemo(() => items.find((m) => m.component_id === value) ?? null, [items, value]);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const ref = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
+  const listId = useId();
+  const [box, setBox] = useState<{ left: number; top: number; width: number; maxH: number } | null>(null);
+
+  const groups = useMemo(() => (open ? pickerGroups(items, query) : { ready: [], gaps: [] }), [open, items, query]);
+  const flat = useMemo(() => [...groups.ready, ...groups.gaps], [groups]);
+  const shown = flat.slice(0, PICKER_ROWS);
+  const readyShown = Math.min(groups.ready.length, shown.length);
+
+  // Keep the list under the input while the page or a table scrolls; open upwards near the bottom.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = ref.current?.getBoundingClientRect();
+      if (!r) return;
+      const below = window.innerHeight - r.bottom - 8;
+      const width = Math.min(Math.max(r.width, 340), window.innerWidth - 16);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      if (below < 200 && r.top > below) setBox({ left, top: Math.max(8, r.top - Math.min(320, r.top - 8) - 2), width, maxH: Math.min(320, r.top - 10) });
+      else setBox({ left, top: r.bottom + 2, width, maxH: Math.min(320, Math.max(160, below)) });
+    };
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => { window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); };
+  }, [open]);
+
+  // The row under the keyboard stays in view.
+  useEffect(() => {
+    if (!open) return;
+    listRef.current?.querySelector<HTMLElement>(`[data-row="${active}"]`)?.scrollIntoView({ block: 'nearest' });
+  }, [active, open]);
+
+  const close = () => { setOpen(false); setQuery(''); };
+  const pick = (it: CatItem) => { onPick(it); close(); ref.current?.blur(); };
+  const label = (m: CatItem) => readinessText(calcReadiness(m.category, m.specifications), tf);
+
+  const row = (m: CatItem, i: number) => {
+    const line = label(m);
+    const isPicked = m.component_id === value;
+    return (
+      <button key={m.component_id} type="button" role="option" aria-selected={i === active} data-row={i}
+        onMouseDown={(e) => { e.preventDefault(); pick(m); }} onMouseEnter={() => setActive(i)}
+        className={`w-full text-left px-2.5 py-1.5 text-[11px] border-t border-white/[0.04] ${i === active ? 'bg-emerald-600/25 text-white' : 'text-slate-300 hover:bg-white/10'}`}>
+        <span className="block truncate" title={m.supplier_model}>{isPicked ? '✓ ' : ''}{m.supplier_model}</span>
+        {line && <span className="block truncate text-[10px] text-amber-300/80" title={line}>{line}</span>}
+      </button>
+    );
+  };
+  const head = (text: string, n: number) => (
+    <p className="sticky top-0 z-10 px-2.5 pt-1.5 pb-1 text-[9px] uppercase tracking-wider text-slate-500 bg-slate-900">{text} · {n}</p>
+  );
+
+  const pickedLine = picked ? label(picked) : null;
   return (
-    <select value={value ?? ''} className={`${CELL} ${className}`}
-      onChange={(e) => { const it = items.find((m) => m.component_id === e.target.value); if (it) onPick(it); }}>
-      <option value="">{placeholder}</option>
-      {items.map((m) => {
-        const line = readinessText(calcReadiness(m.category, m.specifications), tf);
-        return <option key={m.component_id} value={m.component_id}>{line ? `${m.supplier_model} — ${line}` : m.supplier_model}</option>;
-      })}
-    </select>
+    <>
+      <input ref={ref} value={open ? query : picked?.supplier_model ?? ''} placeholder={open && picked ? picked.supplier_model : placeholder}
+        title={picked ? (pickedLine ? `${picked.supplier_model} — ${pickedLine}` : picked.supplier_model) : t('Type to search the catalogue')}
+        autoComplete="off" spellCheck={false}
+        role="combobox" aria-controls={listId} aria-expanded={open} aria-autocomplete="list"
+        onChange={(e) => { setQuery(e.target.value); setOpen(true); setActive(0); }}
+        onFocus={() => { setOpen(true); setQuery(''); setActive(0); }}
+        onClick={() => { if (!open) { setOpen(true); setActive(0); } }}
+        onBlur={close}
+        onKeyDown={(e) => {
+          if (e.key === 'ArrowDown') { e.preventDefault(); if (!open) setOpen(true); setActive((i) => Math.min(i + 1, shown.length - 1)); }
+          else if (e.key === 'ArrowUp') { e.preventDefault(); setActive((i) => Math.max(i - 1, 0)); }
+          else if (e.key === 'Enter') { if (open && shown[active]) { e.preventDefault(); pick(shown[active]); } }
+          else if (e.key === 'Escape') { e.preventDefault(); close(); ref.current?.blur(); }
+          else if (e.key === 'Tab') { close(); }
+        }}
+        className={`${CELL} ${className} ${!open && picked && pickedLine ? '!border-amber-500/50' : ''}`} />
+      {open && box && (
+        <div id={listId} ref={listRef} role="listbox" style={{ position: 'fixed', left: box.left, top: box.top, width: box.width, maxHeight: box.maxH, zIndex: 60 }}
+          className="overflow-y-auto bg-slate-900 border border-slate-700 rounded-lg shadow-2xl">
+          {shown.length === 0 && <p className="px-2.5 py-2 text-[11px] text-slate-500">{t('No catalogue item has these words.')}</p>}
+          {readyShown > 0 && head(t('Ready'), groups.ready.length)}
+          {shown.slice(0, readyShown).map((m, i) => row(m, i))}
+          {shown.length > readyShown && head(t('With gaps'), groups.gaps.length)}
+          {shown.slice(readyShown).map((m, i) => row(m, readyShown + i))}
+          {flat.length > shown.length && (
+            <p className="px-2.5 py-1.5 text-[10px] text-slate-500 border-t border-white/[0.04]">{tf('{n} more. Type to narrow the list.', { n: flat.length - shown.length })}</p>
+          )}
+        </div>
+      )}
+    </>
   );
 }
 
