@@ -134,6 +134,25 @@ test('AC segment rating: catalogue when it equals the catalogue, else engineer',
   assert.equal(ampacitySource(seg({ ampacityA: null })), 'missing');
 });
 
+test('AC cable: the 30 °C in-air rating stands in when no 60 °C rating is there (owner, 2026-12-12)', () => {
+  // KMI NYY 1 x 240: 625 A in air, 525 A in ground, 30 °C ambient.
+  const kmi = cableFromSpecs('k240', 'KMI Kabel NYY 1 x 240 mm²', { ampacity_in_air_a: 625, ampacity_in_ground_a: 525, ampacity_reference_ambient_c: 30 });
+  assert.equal(kmi.ampacitySurfaceA, 625);
+  assert.equal(kmi.ampacityAirA, 625);
+  assert.equal(ampacitySource(seg({ cat: kmi, cableType: 'NYY', sizeMm2: 240, ampacityA: 625 })), 'catalogue');
+  // The k-factors derate it: 2 runs × 625 × 0.8 = 1000 A.
+  const res = calculateAc([seg({ cat: kmi, cableType: 'NYY', sizeMm2: 240, runs: 2, ampacityA: 625, k1: 0.8, currentA: 700 })], {});
+  assert.equal(res.segments[0].capacityA, 1000);
+  // A 60 °C rating, when the catalogue has one, still comes first.
+  const both = cableFromSpecs('n', 'X N2XY 1 x 300 mm²', { ampacity_on_surface_60c_a: 560, ampacity_in_air_a: 700 });
+  assert.equal(both.ampacitySurfaceA, 560);
+  assert.equal(both.ampacityAirA, 700);
+  // Readiness no longer asks for a 60 °C rating when the in-air rating is there.
+  assert.ok(!calcReadiness('ac_cable', { ampacity_in_air_a: 625 }).weak.some((w) => w.key === 'ampacity_on_surface_60c_a'));
+  // The in-ground rating and an unnamed rating are not read as a laying.
+  assert.equal(cableFromSpecs('g', 'X NYY 1 x 240 mm²', { ampacity_in_ground_a: 525, ampacity_a: 500 }).ampacitySurfaceA, null);
+});
+
 test('the old IEC path gives the same voltage drop as before', () => {
   // r20 × (1 + α·(90 − 20)) for XLPE copper is what acResistance(cu, size, 90) gives.
   const r90 = acResistance('cu', 300, 90) as number;

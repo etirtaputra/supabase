@@ -105,7 +105,7 @@ export type Laying = 'surface' | 'air';
 
 /** The spec keys the calculator reads from a cable, in the order the review shows them. */
 export const CABLE_SPEC_KEYS = [
-  'ampacity_free_air_60c_a', 'ampacity_on_surface_60c_a', 'outer_diameter_mm',
+  'ampacity_free_air_60c_a', 'ampacity_on_surface_60c_a', 'ampacity_in_air_a', 'outer_diameter_mm',
   'conductor_resistance_20c_ohm_per_km', 'weight_kg_per_km',
 ] as const;
 
@@ -126,8 +126,11 @@ export function cableFromSpecs(componentId: string, model: string, s: Specs): Ca
     componentId, model,
     sizeMm2: g('cable_cross_section_mm2') ?? fromName.sizeMm2,
     cores: fromName.cores,
-    ampacityAirA: g('ampacity_free_air_60c_a'),
-    ampacitySurfaceA: g('ampacity_on_surface_60c_a'),
+    // AC cable makers (Jembo, KMI, Supreme) print one rating: in air at 30 °C
+    // ambient (ampacity_in_air_a). It stands in for both layings when no 60 °C
+    // rating is there; the AC check's k1·k2·k3 derating then applies to it.
+    ampacityAirA: g('ampacity_free_air_60c_a') ?? g('ampacity_in_air_a'),
+    ampacitySurfaceA: g('ampacity_on_surface_60c_a') ?? g('ampacity_in_air_a'),
     odMm: g('outer_diameter_mm'),
     r20OhmKm: g('conductor_resistance_20c_ohm_per_km'),
     weightKgKm: g('weight_kg_per_km'),
@@ -188,7 +191,7 @@ export function calcReadiness(category: string | null | undefined, s: Specs): Ca
   let weak = Object.entries(wants).filter(([k]) => blank(specs[k])).map(([key, check]) => ({ key, check }));
   // An inverter with one count for every MPPT, or a module with a current per MPPT, is enough.
   if (category === 'on_grid_inverter' && !blank(specs.max_input_current_per_mppt_a)) weak = weak.filter((w) => w.key !== 'max_short_circuit_current_per_mppt_a');
-  if ((category === 'pv_cable' || category === 'ac_cable') && !blank(specs.ampacity_free_air_60c_a)) weak = weak.filter((w) => w.key !== 'ampacity_on_surface_60c_a');
+  if ((category === 'pv_cable' || category === 'ac_cable') && (!blank(specs.ampacity_free_air_60c_a) || !blank(specs.ampacity_in_air_a))) weak = weak.filter((w) => w.key !== 'ampacity_on_surface_60c_a');
   return { ready: missing.length === 0, missing, weak };
 }
 
