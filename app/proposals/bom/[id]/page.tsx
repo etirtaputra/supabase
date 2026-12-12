@@ -28,7 +28,7 @@ import { computeTUCMap, pickCost, fxFromHistory } from '@/lib/computeTUC';
 import { useEpcCostBase } from '@/hooks/useEpcCostBase';
 import { deriveExchangeRates } from '@/lib/exchangeRates';
 import { BAR_BTN, BAR_BTN_OFF, BAR_BTN_ON } from '@/constants/controls';
-import { computeBomCalc, linkOptions, racewayOf, type BomCalcDoc, type BomRow, type AcSegment, type RoofRun, type InverterGroup } from '@/lib/bomCalc';
+import { computeBomCalc, linkOptions, type BomCalcDoc, type BomRow, type AcSegment, type RoofRun, type InverterGroup } from '@/lib/bomCalc';
 import { moduleFromSpecs, inverterFromSpecs, cableFromSpecs, cableAmpacity, type CableCatalogue, type Laying } from '@/lib/bomCalc/specs';
 import { sameValue, catalogueChanges, refreshFromCatalogue, MODULE_FIELDS, INVERTER_FIELDS } from '@/lib/bomCalc/catalogue';
 import { cableTypeFromName } from '@/lib/bomCalc/cables';
@@ -38,7 +38,7 @@ import { CatNum, StringsPerMpptField, CatalogueSelect, Readiness, CatalogueChang
 import { CABLE_TYPES, AC_SIZES_MM2, type CableType } from '@/lib/bomCalc/cables';
 import { bomExportHtml } from '@/lib/bomCalc/exportHtml';
 import { explainKey, usageByKey } from '@/lib/bomCalc/links';
-import { STEPS, SECTION_STEP, placeChecks, stepStates, type Issue, type Section, type StepId } from '@/lib/bomCalc/steps';
+import { STEPS, SECTION_STEP, placeChecks, stepStates, issueKey, issueSpot, type Issue, type Section, type StepId, type StepLink } from '@/lib/bomCalc/steps';
 import { suggestFixes, fixTarget, type Fix, type FixTarget } from '@/lib/bomCalc/fixes';
 import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField } from '@/components/bomCalc/Fields';
 import { TAB_LABEL, fmtN, UsedBy, LinkLines } from '@/components/bomCalc/LinkBits';
@@ -49,7 +49,7 @@ import { WorksTab } from '@/components/bomCalc/WorksTab';
 import { DeleteCalc } from '@/components/bomCalc/DeleteCalc';
 import { ProposalButton } from '@/components/bomCalc/ProposalButton';
 import { StepRail } from '@/components/bomCalc/StepRail';
-import { IssuesPanel, IssuesDrawer, ToFixButton } from '@/components/bomCalc/IssuesPanel';
+import { IssuesPanel, IssuesDrawer, ToFixButton, IssueTip } from '@/components/bomCalc/IssuesPanel';
 import { SingleLine, toneOf, DOT } from '@/components/bomCalc/SingleLine';
 import { FixChips, FixPreview } from '@/components/bomCalc/FixChip';
 import { ReviewStep } from '@/components/bomCalc/ReviewStep';
@@ -72,14 +72,19 @@ const MUST_USE = /^(pv\.modules|dc\.(cable|connectors)\.\d+|ac\.seg\.[^.]+\.(pha
 let uid = 0;
 const newId = (p: string) => `${p}${Date.now().toString(36)}${(uid++).toString(36)}`;
 
+/** The edge on a field with an open problem (data-issue-level, set by the page). A table row gets a tint instead. */
+const ISSUE_EDGES = [
+  '[&_[data-issue-level=error]:not(tr)]:ring-1 [&_[data-issue-level=error]:not(tr)]:ring-red-500/70',
+  '[&_[data-issue-level=warn]:not(tr)]:ring-1 [&_[data-issue-level=warn]:not(tr)]:ring-amber-400/60',
+  '[&_tr[data-issue-level=error]>td]:bg-red-500/[0.06] [&_tr[data-issue-level=warn]>td]:bg-amber-500/[0.05]',
+].join(' ');
+
 const RING = ['ring-2', 'ring-sky-400', 'ring-offset-2', 'ring-offset-slate-950', 'rounded-md'];
 /** Scroll to one line of the calculator and light up the field to check in it: a ring for a
  *  few seconds and the focus in its input, so the engineer sees where to type. Without a
  *  matching field the whole line lights up. */
 function lightUp(anchor: string, field?: string) {
-  const box = document.getElementById(anchor);
-  const sel = field ? `[data-field="${CSS.escape(field)}"]` : null;
-  const el = (sel && (box?.querySelector<HTMLElement>(sel) ?? document.querySelector<HTMLElement>(sel))) || box;
+  const el = spotElement(anchor, field);
   if (!el) return;
   el.scrollIntoView({ behavior: 'smooth', block: 'center' });
   el.classList.add(...RING);
@@ -87,6 +92,27 @@ function lightUp(anchor: string, field?: string) {
   const input = el.matches('input, select, textarea') ? el : el.querySelector<HTMLElement>('input, select, textarea');
   input?.focus({ preventScroll: true });
 }
+
+/** The element of one line of the calculator, or of the field to check inside it. */
+function spotElement(anchor: string, field?: string): HTMLElement | null {
+  const box = document.getElementById(anchor);
+  const sel = field ? `[data-field="${CSS.escape(field)}"]` : null;
+  return (sel && (box?.querySelector<HTMLElement>(sel) ?? document.querySelector<HTMLElement>(sel))) || box;
+}
+
+/** The input a check's edge goes on: the field's own input when it has one, else the field or the line.
+ *  Section anchors are empty markers, so a check that only names its section gets no edge. */
+function markElement(anchor: string | undefined, field?: string): HTMLElement | null {
+  if (!anchor) return null;
+  const el = spotElement(anchor, field);
+  if (!el || (el.id === anchor && anchor.startsWith('sec-'))) return null;
+  if (el.matches('input, select, textarea, tr')) return el;
+  return el.querySelector<HTMLElement>('input, select, textarea') ?? el;
+}
+
+/** The To fix drawer leaves the page beside it from this width; below it the drawer covers the page. */
+const WIDE = '(min-width: 1024px)';
+const isWide = () => typeof window !== 'undefined' && window.matchMedia(WIDE).matches;
 
 export default function BomCalcEditorPage() {
   const { id } = useParams<{ id: string }>();
@@ -200,7 +226,8 @@ export default function BomCalcEditorPage() {
   const goFix = (f: Fix) => {
     const tg = fixTarget(f);
     if (!tg) return;
-    setDrawer(false); setOpenFix(f.id);
+    if (!isWide()) setDrawer(false);
+    setOpenFix(f.id);
     if (tg.kind === 'roof') goSection('dc', `roof-${tg.id}`);
     else if (tg.kind === 'seg') goSection('ac', `seg-${tg.id}`);
     else goSection('raceway', `tray-${tg.id}`);
@@ -320,25 +347,77 @@ export default function BomCalcEditorPage() {
     a.click();
   };
 
-  /** Go to where an open problem is: its BOM row, its roof or segment, or its section. */
+  /** Go to where an open problem is: its BOM row, its roof or segment, or its section.
+   *  On a wide screen the drawer stays open beside the page, with the problem marked. */
+  const [selIssue, setSelIssue] = useState<{ key: string; n: number } | null>(null);
+  const pick = (i: Issue) => setSelIssue((p) => ({ key: issueKey(i), n: (p?.n ?? 0) + 1 }));
   const goIssue = (i: Issue) => {
-    setDrawer(false);
-    if (i.rowId) { goToRow(i.rowId); return; }
-    // A check that names its own roof, group, segment or tray goes straight to it, and to the field.
-    if (doc && i.partId) {
-      const pid = i.partId;
-      if (doc.inverterGroups.some((g) => g.id === pid)) { goSection('strings', `grp-${pid}`, i.field); return; }
-      if (doc.roofs.some((r) => r.id === pid)) { goSection('dc', `roof-${pid}`, i.field); return; }
-      if (doc.acSegments.some((x) => x.id === pid)) { goSection('ac', `seg-${pid}`, i.field); return; }
-      if (racewayOf(doc).trays.some((x) => x.id === pid)) { goSection('raceway', `tray-${pid}`, i.field); return; }
-    }
-    if (i.field) { goSection(i.section, `sec-${i.section}`, i.field); return; }
-    if (doc && i.section === 'raceway') { const tr = racewayOf(doc).trays.find((x) => x.label === i.where); if (tr) { goSection('raceway', `tray-${tr.id}`); return; } }
-    if (doc && i.section === 'ac') { const sg = doc.acSegments.find((x) => x.label === i.where); if (sg) { goSection('ac', `seg-${sg.id}`); return; } }
-    if (doc && i.section === 'dc') { const rf = doc.roofs.find((x) => x.label === i.where); if (rf) { goSection('dc', `roof-${rf.id}`); return; } }
-    if (doc && i.section === 'strings') { const g = doc.inverterGroups.find((x) => x.label === i.where || x.inverter.model === i.where); if (g) { goSection('strings', `grp-${g.id}`); return; } }
-    goSection(i.section);
+    pick(i);
+    if (!isWide()) setDrawer(false);
+    if (!doc) { goSection(i.section); return; }
+    const sp = issueSpot(doc, i);
+    if (sp.rowId) { goToRow(sp.rowId); return; }
+    goSection(sp.section, sp.anchor, sp.field);
   };
+  /** From a field back to its problem: open the drawer on it. */
+  const openIssue = (i: Issue) => { pick(i); setDrawer(true); };
+  /** Jump from the step menu to one part of a step. */
+  const goLink = (l: StepLink & { step: StepId }) => {
+    setStep(l.step);
+    setTimeout(() => document.getElementById(l.anchor)?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 80);
+  };
+
+  // ── The other way: a field with a problem carries an edge, and clicking
+  // into it shows a chip that opens its problem in the drawer. The edge is an
+  // attribute on the element (styled on the page wrapper), so React's own
+  // markup is never changed. Rows waiting for a price get no edge: the BOM
+  // table already shows them, and a fresh calculation would be all edges.
+  const marks = useRef(new Map<HTMLElement, Issue[]>());
+  useEffect(() => {
+    const next = new Map<HTMLElement, Issue[]>();
+    if (doc) for (const i of issues) {
+      if (i.tag === 'unpriced') continue;
+      const sp = issueSpot(doc, i);
+      const el = markElement(sp.anchor, sp.field);
+      if (el) next.set(el, [...(next.get(el) ?? []), i]);
+    }
+    for (const el of marks.current.keys()) if (!next.has(el)) el.removeAttribute('data-issue-level');
+    for (const [el, list] of next) {
+      const lvl = list.some((i) => i.level === 'error') ? 'error' : 'warn';
+      if (el.getAttribute('data-issue-level') !== lvl) el.setAttribute('data-issue-level', lvl);
+    }
+    marks.current = next;
+  });
+  const [tipAt, setTipAt] = useState<HTMLElement | null>(null);
+  const [, setTipTick] = useState(0);
+  useEffect(() => {
+    const at = (target: EventTarget | null) => {
+      const el = target instanceof Element ? target : null;
+      if (el?.closest('[data-issue-tip]')) return;
+      const box = el?.closest<HTMLElement>('[data-issue-level]') ?? null;
+      setTipAt(box && marks.current.has(box) ? box : null);
+    };
+    const onFocus = (e: FocusEvent) => at(e.target);
+    const onDown = (e: PointerEvent) => at(e.target);
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTipAt(null); };
+    let raf = 0;
+    const onMove = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; setTipTick((n) => n + 1); }); };
+    document.addEventListener('focusin', onFocus);
+    document.addEventListener('pointerdown', onDown);
+    document.addEventListener('keydown', onKey);
+    window.addEventListener('scroll', onMove, { capture: true, passive: true });
+    window.addEventListener('resize', onMove);
+    return () => {
+      document.removeEventListener('focusin', onFocus);
+      document.removeEventListener('pointerdown', onDown);
+      document.removeEventListener('keydown', onKey);
+      window.removeEventListener('scroll', onMove, { capture: true });
+      window.removeEventListener('resize', onMove);
+      if (raf) cancelAnimationFrame(raf);
+    };
+  }, []);
+  const tipIssues = tipAt && tipAt.isConnected ? marks.current.get(tipAt) ?? [] : [];
+  const tipRect = tipIssues.length ? tipAt!.getBoundingClientRect() : null;
 
   if (!ready) return null;
   if (notFound) return <div className="max-w-3xl mx-auto px-4 py-10 text-sm text-slate-400">{t('This calculation does not exist or was deleted.')} <Link href="/proposals/bom" className="text-emerald-300">{t('Back to the list')}</Link></div>;
@@ -416,7 +495,7 @@ export default function BomCalcEditorPage() {
 
   return (
     <SuggestContext.Provider value={suggestions}>
-    <div className="max-w-7xl mx-auto px-4 py-5 space-y-4">
+    <div className={`max-w-7xl mx-auto px-4 py-5 space-y-4 transition-[margin] duration-200 ${drawer ? 'lg:mr-[380px]' : ''} ${ISSUE_EDGES}`}>
       {/* ── Header ── */}
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/proposals/bom" className="text-xs text-slate-500 hover:text-slate-300">← {t('BOM Calculator')}</Link>
@@ -462,7 +541,8 @@ export default function BomCalcEditorPage() {
 
       <div className="grid gap-4 lg:grid-cols-[180px_minmax(0,1fr)] items-start">
       <div className="space-y-2 lg:sticky lg:top-4">
-        <StepRail step={step} states={states} onStep={(s) => { setStep(s); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
+        <StepRail step={step} states={states} issues={issues} onLink={goLink}
+          onStep={(s) => { setStep(s); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
         <ToFixButton className="w-full" errors={errors} warns={warns} unpriced={unpriced} ideas={fixes.filter((f) => f.kind === 'optimise').length}
           open={drawer} onClick={() => setDrawer((v) => !v)} />
       </div>
@@ -532,7 +612,7 @@ export default function BomCalcEditorPage() {
             </div>
           </Card>
 
-          <Card title={t('Inverters and strings')} action={
+          <Card id="card-inverters" title={t('Inverters and strings')} action={
             <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, inverterGroups: [...d.inverterGroups, {
               id: newId('g'), label: '', count: 1, stringsEach: 1, modulesPerString: d.inverterGroups[0]?.modulesPerString ?? 18, componentId: null,
               inverter: { model: '', acKw: 0, acVoltageV: 800, acCurrentA: null, maxDcV: 1500, mpptMinV: null, mpptMaxV: null, mppts: null, stringsPerMppt: null, maxIscPerMpptA: null },
@@ -721,7 +801,7 @@ export default function BomCalcEditorPage() {
           onRoof={(rid) => goSection('dc', `roof-${rid}`)} onGroup={(gid) => goSection('strings', `grp-${gid}`)} onSegment={(sid) => goSection('ac', `seg-${sid}`)} />
       )}
       {show('ac') && (
-        <Card title={t('AC cable segments')} action={
+        <Card id="card-ac-segments" title={t('AC cable segments')} action={
           <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, acSegments: [...d.acSegments, { ...d.acSegments[0], id: newId('s'), label: '' }] }))}>{t('+ Segment')}</button>}>
           <p className="text-[11px] text-slate-500">{t('A segment is a set of identical circuits — e.g. 5 inverters at 18 m each. The rating is the catalogue figure for ONE conductor as laid; the calculator applies the derating and the 125 % factor and checks it. Voltage drop uses √3·I·(R·cosφ + X·sinφ)·L.')}</p>
           {doc.acSegments.map((s) => {
@@ -933,8 +1013,12 @@ export default function BomCalcEditorPage() {
       </main>
       </div>
       <IssuesDrawer open={drawer} onClose={closeDrawer}>
-        <IssuesPanel doc={doc} res={res} issues={issues} fixes={fixes} step={step} onGo={goIssue} onApply={applyFix} onGoFix={goFix} onClose={closeDrawer} />
+        <IssuesPanel doc={doc} res={res} issues={issues} fixes={fixes} step={step} selected={selIssue} onGo={goIssue} onApply={applyFix} onGoFix={goFix} onClose={closeDrawer} />
       </IssuesDrawer>
+      {tipRect && tipRect.bottom > 0 && tipRect.top < window.innerHeight && (
+        <IssueTip issues={tipIssues} below={tipRect.top < 32} top={tipRect.top < 32 ? tipRect.bottom + 2 : tipRect.top - 2}
+          left={Math.max(4, tipRect.left)} onOpen={openIssue} />
+      )}
     </div>
     </SuggestContext.Provider>
   );

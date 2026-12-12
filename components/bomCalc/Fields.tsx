@@ -91,9 +91,10 @@ export const GRID_TABLE = [
  */
 export const LINKED_BOX = 'h-[30px] flex items-center justify-end gap-1 px-2 rounded-lg border border-dashed border-sky-500/30 bg-sky-500/5';
 
-export function Card({ title, action, children, className = '' }: { title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+/** `id` lets the step menu jump to the card (lib/bomCalc/steps STEP_LINKS). */
+export function Card({ id, title, action, children, className = '' }: { id?: string; title?: string; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section className={`bg-slate-900/40 rounded-2xl border border-slate-800/80 p-4 space-y-3 ${className}`}>
+    <section id={id} className={`bg-slate-900/40 rounded-2xl border border-slate-800/80 p-4 space-y-3 ${id ? 'scroll-mt-4' : ''} ${className}`}>
       {(title || action) && (
         <div className="flex flex-wrap items-center gap-2">
           {title && <h3 className="text-sm font-bold text-white flex-1">{title}</h3>}

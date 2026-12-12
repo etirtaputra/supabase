@@ -89,7 +89,7 @@ export function ReviewStep({ doc, res, issues, userEmail, calcId, edit, onLinked
         </div>
       </Card>
 
-      <Card title={tf('Open problems ({n})', { n: errors.length + warns.length })}>
+      <Card id="card-open-problems" title={tf('Open problems ({n})', { n: errors.length + warns.length })}>
         {errors.length + warns.length === 0 && <p className="text-xs text-emerald-300">{t('Nothing to fix.')}</p>}
         <ul className="space-y-1.5">
           {[...errors, ...warns].map((c, i) => (
@@ -140,7 +140,7 @@ function ProposalPanel({ doc, res, errors, userEmail, calcId, onLinked }: {
   };
 
   return (
-    <Card title={t('EPC proposal')}>
+    <Card id="card-epc-proposal" title={t('EPC proposal')}>
       {!want ? (
         <div className="flex flex-wrap items-center gap-3">
           <p className="text-[11px] text-slate-400 flex-1 min-w-[240px]">{t('When the calculation is ready, it can become an EPC proposal, or update one. This is optional.')}</p>

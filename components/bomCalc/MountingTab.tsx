@@ -101,7 +101,7 @@ export function MountingTab({ doc, res, edit, explain, usage, onGo, companySets 
         ))}
       </Card>
 
-      <Card title={t('Arrays')} action={
+      <Card id="card-arrays" title={t('Arrays')} action={
         <div className="flex flex-wrap gap-1.5">
           {roofsWithout.length > 0 && md.sets.length > 0 && (
             <button className={SMALL_BTN} onClick={() => setMd((x) => ({ ...x, arrays: [...x.arrays, ...roofsWithout.map((r) => newArray({ label: r.label, roofId: r.id, modulesPerRow: r.modulesPerString ?? usual }))] }))}>

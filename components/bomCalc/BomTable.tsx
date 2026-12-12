@@ -130,7 +130,7 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
         const tot = res.totals.byCategory[cat.key];
         if (filter !== 'all' && rows.length === 0) return null;
         return (
-          <Card key={cat.key} title={filter === 'all' ? cat.label : `${cat.label} · ${rows.length} / ${all.length}`} action={
+          <Card key={cat.key} id={`bomcat-${cat.key}`} title={filter === 'all' ? cat.label : `${cat.label} · ${rows.length} / ${all.length}`} action={
             <div className="flex items-center gap-3">
               {tot && <span className="text-xs tabular-nums text-slate-300">{fmtRp(tot.total)}{tot.perWp != null && <span className="text-slate-500"> · {fmtN(tot.perWp)} Rp/Wp</span>}</span>}
               {filter === 'confirm' && rows.length > 1 && (

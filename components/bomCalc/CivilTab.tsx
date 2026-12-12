@@ -134,7 +134,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
       </Card>
 
       {/* ── Grounding pits and inverter stations ── */}
-      <Card title={t('Grounding pits and inverter stations')}>
+      <Card id="card-grounding" title={t('Grounding pits and inverter stations')}>
         <p className="text-[11px] text-slate-500">{tf('Counted from the {n} inverters. The factors are starting figures — set them to your own practice.', { n: fmtN(cr.inputs.inverters) })}</p>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-3xl">
           <Labeled label={t('Pits per inverter')}><NumField value={st.pitsPerInverter} onChange={(v) => setSt({ pitsPerInverter: v ?? 0 })} /></Labeled>
@@ -145,7 +145,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
       </Card>
 
       {/* ── O&M ── */}
-      <Card title={t('Operation & maintenance')} action={<button className={SMALL_BTN} onClick={addItem}>{t('+ O&M item')}</button>}>
+      <Card id="card-om" title={t('Operation & maintenance')} action={<button className={SMALL_BTN} onClick={addItem}>{t('+ O&M item')}</button>}>
         <p className="text-[11px] text-slate-500">{t('Each item costs a year — per visit (Rp/Wp × plant Wp × visits a year) or a lump per year — and rises by the escalation every year. The years included in this price go into the Bill of Material; a separate long-term O&M contract starts the year after them, so no year is sold twice. One visits figure drives both what is sold and what is costed.')}</p>
         <div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-w-2xl">
           <Labeled label={t('Years in this price')}><NumField value={os.includedYears} onChange={(v) => setOs({ includedYears: v ?? 0 })} /></Labeled>

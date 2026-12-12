@@ -98,7 +98,7 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
       </Card>
 
       {/* ── Manpower ── */}
-      <Card title={t('Manpower')} action={
+      <Card id="card-manpower" title={t('Manpower')} action={
         <button className={SMALL_BTN} onClick={() => setW((x) => ({ ...x, crew: [...x.crew, { id: newId('m'), label: '', category: '', people: 1, days: null, dayRate: null }] }))}>{t('+ Role')}</button>}>
         <p className="text-[11px] text-slate-500">{t('The crew, costed bottom-up: people × days × day rate. Leave the days empty for the whole project. This does not add to the price — it is the check on the installation the Bill of Material sells. Give a role a category to compare that category on its own.')}</p>
         {w.crew.length === 0 ? <p className="text-xs text-slate-500 italic">{t('No crew yet.')}</p> : (

@@ -166,7 +166,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
       </Card>
 
       {/* ── Size table and stick prices ── */}
-      <Card title={t('Tray sizes and stick prices')} action={
+      <Card id="card-tray-sizes" title={t('Tray sizes and stick prices')} action={
         <button className={SMALL_BTN} onClick={() => setRw((r) => ({ ...r, sizes: [...r.sizes, { widthMm: 0, heightMm: 100, stickCost: null, coverCost: null }] }))}>{t('+ Size')}</button>}>
         <p className="text-[11px] text-slate-500">{t('Cost per stick of tray and of cover, from the supplier. A blank cover, clamp, joint or bolt cost means it is included in the stick cost. The blended cost per metre is what the tray row in the Bill of Material takes.')}</p>
         <div className="overflow-x-auto">
@@ -220,7 +220,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
       </Card>
 
       {/* ── Counts ── */}
-      <Card title={t('Conduit, glands, labels, ties and clips')}>
+      <Card id="card-raceway-parts" title={t('Conduit, glands, labels, ties and clips')}>
         <p className="text-[11px] text-slate-500">{tf('Counted from {s} strings, {i} inverters, {m} modules and {c} AC circuits. The factors are starting figures — set them to your own practice.', { s: fmtN(rr.counts.strings), i: fmtN(rr.counts.inverters), m: fmtN(rr.counts.modules), c: fmtN(rr.acCircuits) })}</p>
         <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
           <Labeled label={t('Conduit m per string')}><NumField value={st.conduitPerStringM} onChange={(v) => setSt({ conduitPerStringM: v ?? 0 })} /></Labeled>

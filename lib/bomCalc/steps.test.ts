@@ -7,7 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeBomCalc } from './index.ts';
 import { honChuanR2Example } from './examples.ts';
-import { placeChecks, stepStates, readiness, isConfirmed, typedRows, STEPS, SECTION_STEP } from './steps.ts';
+import { placeChecks, stepStates, readiness, isConfirmed, typedRows, STEPS, SECTION_STEP, STEP_LINKS, issueKey, issueSpot } from './steps.ts';
 
 const doc = honChuanR2Example();
 const res = computeBomCalc(doc);
@@ -78,4 +78,46 @@ test('readiness warns and never blocks; a sign-off goes stale when the total mov
   assert.equal(readiness(signed, res, issues).find((i) => i.id === 'signoff')?.done, true);
   const moved = { ...res, totals: { ...res.totals, total: res.totals.total + 1_000_000 } };
   assert.equal(readiness(signed, moved, issues).find((i) => i.id === 'signoff')?.done, false);
+});
+
+test('every step menu link goes to a section of its own step, or names the step it lives in', () => {
+  for (const st of STEPS) {
+    assert.ok(STEP_LINKS[st.id].length > 0, st.id);
+    for (const l of STEP_LINKS[st.id]) {
+      const home = l.step ?? st.id;
+      assert.equal(SECTION_STEP[l.section], home, `${st.id}: ${l.label}`);
+      if (l.step) assert.ok(STEP_LINKS[l.step].some((x) => x.anchor === l.anchor), `${l.label} is also listed in ${l.step}`);
+    }
+    const anchors = STEP_LINKS[st.id].map((l) => l.anchor);
+    assert.equal(new Set(anchors).size, anchors.length, `${st.id} lists a place twice`);
+  }
+});
+
+test('the cables step menu reaches the DC cable, the AC cable and the trays', () => {
+  const labels = STEP_LINKS.cables.map((l) => l.label);
+  for (const l of ['DC cables', 'AC cables', 'Cable trays']) assert.ok(labels.includes(l), l);
+});
+
+test('a check points at its own line: the roof, the BOM row, or the named part', () => {
+  const at = (where: string) => issues.find((i) => i.where === where)!;
+  const roof = doc.roofs.find((r) => r.label === 'Atap Oil Grinder')!;
+  assert.equal(issueSpot(doc, at('Atap Oil Grinder')).anchor, `roof-${roof.id}`);
+  const row = doc.rows.find((r) => r.description === 'Temporary warehouse')!;
+  assert.deepEqual(issueSpot(doc, at('Temporary warehouse')), { section: 'bom', anchor: `row-${row.id}`, rowId: row.id });
+  for (const i of issues.filter((x) => x.partId)) {
+    const s = issueSpot(doc, i);
+    assert.ok(s.anchor && !s.anchor.startsWith('sec-'), `${i.where} names a part, so it goes to that part`);
+  }
+});
+
+test('no two open checks share a name', () => {
+  const keys = issues.map(issueKey);
+  assert.equal(new Set(keys).size, keys.length);
+});
+
+test('a check keeps its name while the engineer edits something else', () => {
+  const before = issues.map(issueKey);
+  const doc2 = { ...doc, project: { ...doc.project, customer: 'Another customer' } };
+  const after = placeChecks(doc2, computeBomCalc(doc2)).map(issueKey);
+  assert.deepEqual(after, before);
 });

@@ -10,12 +10,18 @@
  * Fix chip with the same preview as on the row. Resize ideas sit on their own
  * cable and tray rows (components/bomCalc/FixChip); here they are only named,
  * so an engineer on another step can jump to them.
+ *
+ * The link goes both ways (owner, 2026-12-12: "if the user clicks the field
+ * it should also show the link to the summary"). Go keeps the drawer open on
+ * a wide screen and marks the problem it went from; a field with a problem
+ * carries a red or amber edge, and clicking into it shows IssueTip, which
+ * opens the drawer on that problem.
  */
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/hooks/useT';
 import type { BomCalcDoc, BomCalcResult } from '@/lib/bomCalc';
 import type { Issue, StepId } from '@/lib/bomCalc/steps';
-import { STEPS } from '@/lib/bomCalc/steps';
+import { STEPS, issueKey } from '@/lib/bomCalc/steps';
 import { fixChipText, type Fix } from '@/lib/bomCalc/fixes';
 import { FixChips, FixPreview, shortRp } from './FixChip';
 
@@ -56,10 +62,12 @@ export function IssuesDrawer({ open, onClose, children }: { open: boolean; onClo
   );
 }
 
-export function IssuesPanel({ doc, res, issues, fixes, step, onGo, onApply, onGoFix, onClose }: {
+export function IssuesPanel({ doc, res, issues, fixes, step, selected, onGo, onApply, onGoFix, onClose }: {
   doc: BomCalcDoc; res: BomCalcResult; issues: Issue[]; fixes: Fix[];
   /** The step on screen: its problems come first. */
   step: StepId;
+  /** The problem last gone to, or picked from its field (issueKey). `n` changes on every pick, so a second pick scrolls again. */
+  selected: { key: string; n: number } | null;
   onGo: (i: Issue) => void;
   onApply: (f: Fix) => void;
   /** Go to the row a resize idea sits on, with its preview open. */
@@ -82,10 +90,31 @@ export function IssuesPanel({ doc, res, issues, fixes, step, onGo, onApply, onGo
   const warns = shown.filter((i) => i.level !== 'error');
   const openFix = fixes.find((f) => f.id === open) ?? null;
 
+  // A problem picked from its field: show it even when it is in another
+  // step or among the folded warnings, and bring it into view.
+  const listRef = useRef<HTMLDivElement>(null);
+  const [seen, setSeen] = useState(0);
+  if (selected && selected.n !== seen) {
+    setSeen(selected.n);
+    const it = issues.find((i) => issueKey(i) === selected.key);
+    if (it && it.step !== step) setScope('all');
+    if (it && it.level !== 'error') setShowWarns(true);
+  }
+  useEffect(() => {
+    if (!selected) return;
+    const tm = setTimeout(() => {
+      listRef.current?.querySelector(`[data-issue-key="${CSS.escape(selected.key)}"]`)?.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }, 60);
+    return () => clearTimeout(tm);
+  }, [selected]);
+
   const item = (i: Issue) => {
     const mine = fixFor.get(`${i.section}|${i.where}`) ?? [];
+    const key = issueKey(i);
+    const on = selected?.key === key;
     return (
-      <li className={`rounded-lg border px-2.5 py-1.5 ${i.level === 'error' ? 'border-red-500/30 bg-red-500/5' : i.tag === 'unpriced' ? 'border-slate-700 bg-slate-900/40' : 'border-amber-500/25 bg-amber-500/5'}`}>
+      <li data-issue-key={key} aria-current={on ? 'true' : undefined}
+        className={`rounded-lg border px-2.5 py-1.5 scroll-my-2 ${on ? 'ring-2 ring-sky-400/80' : ''} ${i.level === 'error' ? 'border-red-500/30 bg-red-500/5' : i.tag === 'unpriced' ? 'border-slate-700 bg-slate-900/40' : 'border-amber-500/25 bg-amber-500/5'}`}>
         <button onClick={() => onGo(i)} className="w-full text-left">
           <span className={`text-[11px] font-semibold ${i.level === 'error' ? 'text-red-200' : 'text-amber-200'}`}>{i.where}</span>
           <span className="text-[10px] text-sky-400/90 float-right">{t('Go')} →</span>
@@ -102,7 +131,7 @@ export function IssuesPanel({ doc, res, issues, fixes, step, onGo, onApply, onGo
   };
 
   return (
-    <div className="space-y-3">
+    <div ref={listRef} className="space-y-3">
       <div className="flex items-center gap-2">
         <h3 className="text-sm font-bold text-white flex-1">{t('To fix')}</h3>
         <div className="flex rounded-lg border border-slate-700 overflow-hidden text-[11px]">
@@ -149,5 +178,32 @@ export function IssuesPanel({ doc, res, issues, fixes, step, onGo, onApply, onGo
         </div>
       )}
     </div>
+  );
+}
+
+/**
+ * The way back from a field to its problem: a small chip over the field the
+ * engineer clicked into, while that field has a problem. It names the problem
+ * and opens the To fix drawer on it. The page places it (fixed, over the
+ * field's top edge) and hides it when the focus leaves the field.
+ */
+export function IssueTip({ issues, top, left, below = false, onOpen }: {
+  issues: Issue[]; top: number; left: number;
+  /** Under the field instead of over it, when the field is at the top of the window. */
+  below?: boolean;
+  onOpen: (i: Issue) => void;
+}) {
+  const { t, tf } = useT();
+  const first = issues[0];
+  if (!first) return null;
+  const err = issues.some((i) => i.level === 'error');
+  return (
+    <button type="button" data-issue-tip="" onMouseDown={(e) => e.preventDefault()} onClick={() => onOpen(first)}
+      style={{ top, left }}
+      className={`fixed z-30 ${below ? '' : '-translate-y-full'} flex items-center gap-1.5 max-w-[360px] rounded-md border px-1.5 py-0.5 text-[10px] leading-tight shadow-lg shadow-black/40 bg-slate-950 ${err ? 'border-red-500/50 text-red-200' : 'border-amber-500/50 text-amber-200'}`}>
+      <span aria-hidden>{err ? '●' : '▲'}</span>
+      <span className="truncate">{issues.length > 1 ? tf('{n} problems here', { n: issues.length }) : first.message}</span>
+      <span className="shrink-0 text-sky-300">{t('Show in list')} →</span>
+    </button>
   );
 }

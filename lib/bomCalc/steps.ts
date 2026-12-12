@@ -15,6 +15,8 @@ import type { BomCalcDoc, BomCalcResult } from './index.ts';
 import type { Check } from './dc.ts';
 import type { SourceTab } from './links.ts';
 import { describeKey, unusedKeys } from './links.ts';
+import { racewayOf } from './index.ts';
+import { STANDARD_CATEGORIES } from './template.ts';
 
 export type StepId = 'project' | 'array' | 'cables' | 'mounting' | 'bom' | 'review';
 /** A panel inside a step. The first seven are the calculation's own source tabs (lib/bomCalc/links SourceTab). */
@@ -34,6 +36,53 @@ export const STEPS: StepDef[] = [
 export const SECTION_STEP: Record<Section, StepId> = Object.fromEntries(
   STEPS.flatMap((s) => s.sections.map((x) => [x, s.id])),
 ) as Record<Section, StepId>;
+
+/**
+ * A place inside a step that the step menu jumps to (owner, 2026-12-12: "the
+ * menu on the left should have links to sub menu … so engineers can quickly
+ * jump to that section"). `anchor` is the element id on the screen. `step` is
+ * set only where the same work lives in another step: the DC string cable
+ * sits with the array, and the cables step points at it too.
+ */
+export interface StepLink { label: string; anchor: string; section: Section; step?: StepId }
+
+/** Each step's links, in the order they show on the screen. */
+export const STEP_LINKS: Record<StepId, StepLink[]> = {
+  project: [
+    { label: 'Project', anchor: 'sec-project', section: 'project' },
+    { label: 'PVsyst', anchor: 'sec-pvsyst', section: 'pvsyst' },
+    { label: 'Parameters', anchor: 'sec-params', section: 'params' },
+  ],
+  array: [
+    { label: 'PV module', anchor: 'sec-strings', section: 'strings' },
+    { label: 'Inverters and strings', anchor: 'card-inverters', section: 'strings' },
+    { label: 'DC cables', anchor: 'sec-dc', section: 'dc' },
+  ],
+  cables: [
+    { label: 'DC cables', anchor: 'sec-dc', section: 'dc', step: 'array' },
+    { label: 'Single line', anchor: 'sec-ac', section: 'ac' },
+    { label: 'AC cables', anchor: 'card-ac-segments', section: 'ac' },
+    { label: 'Cable trays', anchor: 'sec-raceway', section: 'raceway' },
+    { label: 'Tray sizes', anchor: 'card-tray-sizes', section: 'raceway' },
+    { label: 'Conduit and small parts', anchor: 'card-raceway-parts', section: 'raceway' },
+  ],
+  mounting: [
+    { label: 'Mounting sets', anchor: 'sec-mounting', section: 'mounting' },
+    { label: 'Arrays', anchor: 'card-arrays', section: 'mounting' },
+    { label: 'Walkway and lifeline', anchor: 'sec-civil', section: 'civil' },
+    { label: 'Grounding pits', anchor: 'card-grounding', section: 'civil' },
+    { label: 'Operation & maintenance', anchor: 'card-om', section: 'civil' },
+    { label: 'Project works', anchor: 'sec-works', section: 'works' },
+    { label: 'Manpower', anchor: 'card-manpower', section: 'works' },
+  ],
+  bom: STANDARD_CATEGORIES.map((c) => ({ label: c.label, anchor: `bomcat-${c.key}`, section: 'bom' as Section })),
+  review: [
+    { label: 'Ready to quote?', anchor: 'sec-checks', section: 'checks' },
+    { label: 'Open problems', anchor: 'card-open-problems', section: 'checks' },
+    { label: 'EPC proposal', anchor: 'card-epc-proposal', section: 'proposal' },
+    { label: 'What is linked to what', anchor: 'sec-links', section: 'links' },
+  ],
+};
 
 /** One open check, placed in the flow. */
 export interface Issue extends Check {
@@ -90,6 +139,47 @@ export function placeChecks(doc: BomCalcDoc, res: BomCalcResult): Issue[] {
     .map((i, n) => ({ i, n }))
     .sort((a, b) => rank(a.i) - rank(b.i) || stepAt(a.i.step) - stepAt(b.i.step) || a.n - b.n)
     .map((x) => x.i);
+}
+
+/**
+ * A name for one open check that stays the same while the engineer types, so
+ * the To fix list and the field the check is about can point at each other
+ * (owner, 2026-12-12: "the highlight should go both ways").
+ */
+export function issueKey(i: Issue): string {
+  // The message tells two checks on one line apart; its figures move as the engineer types, so they are left out.
+  const kind = i.message.replace(/[\d.,]+/g, '#');
+  return [i.section, i.partId ?? '', i.field ?? '', i.rowId ?? '', i.unusedKey ?? '', i.where, i.tag ?? '', i.level, kind].join('|');
+}
+
+/** Where an open check sits on the screen: the line (element id) and the input in it. */
+export interface IssueSpot { section: Section; anchor?: string; field?: string; rowId?: string }
+
+/**
+ * The line and input a check is about: its BOM row; the roof, inverter
+ * group, AC segment or tray it names; else the line whose name it carries.
+ * Go in the To fix list and the marks on the fields both read this, so they
+ * always agree.
+ */
+export function issueSpot(doc: BomCalcDoc, i: Issue): IssueSpot {
+  if (i.rowId) return { section: 'bom', anchor: `row-${i.rowId}`, rowId: i.rowId };
+  const pid = i.partId;
+  const trays = racewayOf(doc).trays;
+  if (pid) {
+    if (doc.inverterGroups.some((g) => g.id === pid)) return { section: 'strings', anchor: `grp-${pid}`, field: i.field };
+    if (doc.roofs.some((r) => r.id === pid)) return { section: 'dc', anchor: `roof-${pid}`, field: i.field };
+    if (doc.acSegments.some((x) => x.id === pid)) return { section: 'ac', anchor: `seg-${pid}`, field: i.field };
+    if (trays.some((x) => x.id === pid)) return { section: 'raceway', anchor: `tray-${pid}`, field: i.field };
+  }
+  if (i.field) return { section: i.section, anchor: `sec-${i.section}`, field: i.field };
+  if (i.section === 'raceway') { const x = trays.find((t) => t.label === i.where); if (x) return { section: 'raceway', anchor: `tray-${x.id}` }; }
+  if (i.section === 'ac') { const x = doc.acSegments.find((s) => s.label === i.where); if (x) return { section: 'ac', anchor: `seg-${x.id}` }; }
+  if (i.section === 'dc') { const x = doc.roofs.find((r) => r.label === i.where); if (x) return { section: 'dc', anchor: `roof-${x.id}` }; }
+  if (i.section === 'strings') {
+    const x = doc.inverterGroups.find((g) => g.label === i.where || g.inverter.model === i.where);
+    if (x) return { section: 'strings', anchor: `grp-${x.id}` };
+  }
+  return { section: i.section };
 }
 
 export interface StepState { errors: number; warns: number; unpriced: number }

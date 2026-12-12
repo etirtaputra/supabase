@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-12T00:56:00Z",
+    title: "Kalkulator BOM: menu bagian di kiri dan tautan dua arah ke Perlu diperbaiki",
+    details: [
+      "Di bawah langkah yang terbuka kini ada daftar bagiannya. Klik untuk langsung ke bagian itu, misalnya Kabel DC, Kabel AC atau Cable tray.",
+      "Bagian yang sedang terlihat ditandai. Bagian yang punya masalah diberi titik merah atau kuning.",
+      "Klik Buka di daftar Perlu diperbaiki: di layar lebar daftar tetap terbuka di samping, dan masalah yang dipilih ditandai.",
+      "Isian yang punya masalah diberi garis merah atau kuning. Klik isian itu untuk melihat masalahnya dan membukanya di daftar.",
+    ],
+  },
+  {
     at: "2026-12-11T04:00:00Z",
     title: "Kalkulator BOM: single line dan tabel BOM lebih rapi",
     details: [
