@@ -182,28 +182,43 @@ export function IssuesPanel({ doc, res, issues, fixes, step, selected, onGo, onA
 }
 
 /**
- * The way back from a field to its problem: a small chip over the field the
- * engineer clicked into, while that field has a problem. It names the problem
- * and opens the To fix drawer on it. The page places it (fixed, over the
- * field's top edge) and hides it when the focus leaves the field.
+ * The way back from a field to its problem: while the engineer is in a field
+ * that has a problem, a bar docked at the edge of the window names it, in
+ * full, with a link that opens it in the To fix drawer. It used to sit over
+ * the field and hid the value (owner, 2026-12-12: "this is overlapping"); now
+ * it never covers the field or the cells beside it. The page docks it at the
+ * bottom, or at the top when the field itself is near the bottom.
  */
-export function IssueTip({ issues, top, left, below = false, onOpen }: {
-  issues: Issue[]; top: number; left: number;
-  /** Under the field instead of over it, when the field is at the top of the window. */
-  below?: boolean;
+export function IssueTip({ issues, dock, right = 8, onOpen }: {
+  issues: Issue[];
+  dock: 'top' | 'bottom';
+  /** Room kept free on the right, e.g. for the open drawer. */
+  right?: number;
   onOpen: (i: Issue) => void;
 }) {
   const { t, tf } = useT();
-  const first = issues[0];
-  if (!first) return null;
-  const err = issues.some((i) => i.level === 'error');
+  if (issues.length === 0) return null;
+  const shown = issues.slice(0, 3);
   return (
-    <button type="button" data-issue-tip="" onMouseDown={(e) => e.preventDefault()} onClick={() => onOpen(first)}
-      style={{ top, left }}
-      className={`fixed z-30 ${below ? '' : '-translate-y-full'} flex items-center gap-1.5 max-w-[360px] rounded-md border px-1.5 py-0.5 text-[10px] leading-tight shadow-lg shadow-black/40 bg-slate-950 ${err ? 'border-red-500/50 text-red-200' : 'border-amber-500/50 text-amber-200'}`}>
-      <span aria-hidden>{err ? '●' : '▲'}</span>
-      <span className="truncate">{issues.length > 1 ? tf('{n} problems here', { n: issues.length }) : first.message}</span>
-      <span className="shrink-0 text-sky-300">{t('Show in list')} →</span>
-    </button>
+    <div data-issue-tip="" role="status" onMouseDown={(e) => e.preventDefault()}
+      style={{ left: 8, right, [dock]: 8 }}
+      className="fixed z-30 flex justify-center pointer-events-none">
+      <div className="pointer-events-auto w-full max-w-[720px] rounded-lg border border-slate-700 bg-slate-950/95 backdrop-blur shadow-2xl shadow-black/60 px-2.5 py-1.5 space-y-1">
+        {shown.map((i, n) => {
+          const err = i.level === 'error';
+          return (
+            <button key={n} type="button" onClick={() => onOpen(i)}
+              className={`w-full flex items-start gap-1.5 text-left text-[11px] leading-snug hover:text-white ${err ? 'text-red-200' : 'text-amber-200'}`}>
+              <span aria-hidden className="shrink-0">{err ? '●' : '▲'}</span>
+              <span className="flex-1 min-w-0 whitespace-normal break-words">{i.message}</span>
+              <span className="shrink-0 text-sky-300 whitespace-nowrap">{t('Show in list')} →</span>
+            </button>
+          );
+        })}
+        {issues.length > shown.length && (
+          <p className="text-[10px] text-slate-400">{tf('{n} problems here', { n: issues.length })}</p>
+        )}
+      </div>
+    </div>
   );
 }

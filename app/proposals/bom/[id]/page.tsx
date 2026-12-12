@@ -1016,8 +1016,8 @@ export default function BomCalcEditorPage() {
         <IssuesPanel doc={doc} res={res} issues={issues} fixes={fixes} step={step} selected={selIssue} onGo={goIssue} onApply={applyFix} onGoFix={goFix} onClose={closeDrawer} />
       </IssuesDrawer>
       {tipRect && tipRect.bottom > 0 && tipRect.top < window.innerHeight && (
-        <IssueTip issues={tipIssues} below={tipRect.top < 32} top={tipRect.top < 32 ? tipRect.bottom + 2 : tipRect.top - 2}
-          left={Math.max(4, tipRect.left)} onOpen={openIssue} />
+        <IssueTip issues={tipIssues} dock={tipRect.bottom > window.innerHeight - 140 ? 'top' : 'bottom'}
+          right={drawer && isWide() ? 388 : 8} onOpen={openIssue} />
       )}
     </div>
     </SuggestContext.Provider>

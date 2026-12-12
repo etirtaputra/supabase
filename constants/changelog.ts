@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-12T11:10:00Z",
+    title: "Kalkulator BOM: keterangan masalah tidak lagi menutupi isian",
+    details: [
+      "Saat klik isian yang punya masalah, keterangannya kini tampil di bagian bawah layar. Isian dan kolom di sebelahnya tetap terlihat.",
+      "Teks masalah tampil lengkap, tidak terpotong. Klik untuk membukanya di daftar Perlu diperbaiki.",
+      "Jika isian ada di bagian bawah layar, keterangan tampil di bagian atas.",
+    ],
+  },
+  {
     at: "2026-12-12T11:01:00Z",
     title: "Kalkulator BOM: pilihan katalog bisa dicari, barang yang siap tampil paling atas",
     details: [
