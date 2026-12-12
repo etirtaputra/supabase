@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-12T11:22:00Z",
+    title: "Kalkulator BOM: klik isian bermasalah langsung menandai masalahnya di daftar",
+    details: [
+      "Klik isian yang bergaris merah atau kuning: daftar Perlu diperbaiki terbuka di samping dan masalahnya langsung ditandai. Tidak perlu klik Lihat di daftar lagi.",
+      "Keterangan di bagian bawah layar dihapus. Garis merah atau kuning pada isian tetap ada.",
+      "Di layar sempit, pakai tombol Perlu diperbaiki untuk membuka daftar.",
+    ],
+  },
+  {
     at: "2026-12-12T11:10:00Z",
     title: "Kalkulator BOM: keterangan masalah tidak lagi menutupi isian",
     details: [

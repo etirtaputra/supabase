@@ -14,8 +14,8 @@
  * The link goes both ways (owner, 2026-12-12: "if the user clicks the field
  * it should also show the link to the summary"). Go keeps the drawer open on
  * a wide screen and marks the problem it went from; a field with a problem
- * carries a red or amber edge, and clicking into it shows IssueTip, which
- * opens the drawer on that problem.
+ * carries a red or amber edge, and clicking into it opens the drawer and
+ * lights that problem (the page does this; no note over the field).
  */
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/hooks/useT';
@@ -55,7 +55,7 @@ export function IssuesDrawer({ open, onClose, children }: { open: boolean; onClo
     return () => window.removeEventListener('keydown', onKey);
   }, [open, onClose]);
   return (
-    <aside aria-label={t('To fix')} aria-hidden={!open}
+    <aside data-issue-drawer="" aria-label={t('To fix')} aria-hidden={!open}
       className={`fixed top-0 right-0 z-40 h-full w-full sm:w-[380px] border-l border-slate-700 bg-slate-950/95 backdrop-blur shadow-2xl shadow-black/60 overflow-y-auto p-3 transition-transform duration-200 ${open ? 'translate-x-0' : 'translate-x-full pointer-events-none'}`}>
       {open && children}
     </aside>
@@ -177,48 +177,6 @@ export function IssuesPanel({ doc, res, issues, fixes, step, selected, onGo, onA
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-/**
- * The way back from a field to its problem: while the engineer is in a field
- * that has a problem, a bar docked at the edge of the window names it, in
- * full, with a link that opens it in the To fix drawer. It used to sit over
- * the field and hid the value (owner, 2026-12-12: "this is overlapping"); now
- * it never covers the field or the cells beside it. The page docks it at the
- * bottom, or at the top when the field itself is near the bottom.
- */
-export function IssueTip({ issues, dock, right = 8, onOpen }: {
-  issues: Issue[];
-  dock: 'top' | 'bottom';
-  /** Room kept free on the right, e.g. for the open drawer. */
-  right?: number;
-  onOpen: (i: Issue) => void;
-}) {
-  const { t, tf } = useT();
-  if (issues.length === 0) return null;
-  const shown = issues.slice(0, 3);
-  return (
-    <div data-issue-tip="" role="status" onMouseDown={(e) => e.preventDefault()}
-      style={{ left: 8, right, [dock]: 8 }}
-      className="fixed z-30 flex justify-center pointer-events-none">
-      <div className="pointer-events-auto w-full max-w-[720px] rounded-lg border border-slate-700 bg-slate-950/95 backdrop-blur shadow-2xl shadow-black/60 px-2.5 py-1.5 space-y-1">
-        {shown.map((i, n) => {
-          const err = i.level === 'error';
-          return (
-            <button key={n} type="button" onClick={() => onOpen(i)}
-              className={`w-full flex items-start gap-1.5 text-left text-[11px] leading-snug hover:text-white ${err ? 'text-red-200' : 'text-amber-200'}`}>
-              <span aria-hidden className="shrink-0">{err ? '●' : '▲'}</span>
-              <span className="flex-1 min-w-0 whitespace-normal break-words">{i.message}</span>
-              <span className="shrink-0 text-sky-300 whitespace-nowrap">{t('Show in list')} →</span>
-            </button>
-          );
-        })}
-        {issues.length > shown.length && (
-          <p className="text-[10px] text-slate-400">{tf('{n} problems here', { n: issues.length })}</p>
-        )}
-      </div>
     </div>
   );
 }

@@ -49,7 +49,7 @@ import { WorksTab } from '@/components/bomCalc/WorksTab';
 import { DeleteCalc } from '@/components/bomCalc/DeleteCalc';
 import { ProposalButton } from '@/components/bomCalc/ProposalButton';
 import { StepRail } from '@/components/bomCalc/StepRail';
-import { IssuesPanel, IssuesDrawer, ToFixButton, IssueTip } from '@/components/bomCalc/IssuesPanel';
+import { IssuesPanel, IssuesDrawer, ToFixButton } from '@/components/bomCalc/IssuesPanel';
 import { SingleLine, toneOf, DOT } from '@/components/bomCalc/SingleLine';
 import { FixChips, FixPreview } from '@/components/bomCalc/FixChip';
 import { ReviewStep } from '@/components/bomCalc/ReviewStep';
@@ -359,8 +359,6 @@ export default function BomCalcEditorPage() {
     if (sp.rowId) { goToRow(sp.rowId); return; }
     goSection(sp.section, sp.anchor, sp.field);
   };
-  /** From a field back to its problem: open the drawer on it. */
-  const openIssue = (i: Issue) => { pick(i); setDrawer(true); };
   /** Jump from the step menu to one part of a step. */
   const goLink = (l: StepLink & { step: StepId }) => {
     setStep(l.step);
@@ -388,36 +386,35 @@ export default function BomCalcEditorPage() {
     }
     marks.current = next;
   });
-  const [tipAt, setTipAt] = useState<HTMLElement | null>(null);
-  const [, setTipTick] = useState(0);
+  // From a field back to its problem (owner, 2026-12-12: "just highlight the
+  // list"): clicking into a field with a problem opens the To fix list and
+  // lights that problem there, as Go does the other way. No note is drawn
+  // over or under the field; its red or amber edge stays. On a narrow screen
+  // the list would cover the page, so there the edge and the To fix button
+  // are the way in.
+  const lastBox = useRef<HTMLElement | null>(null);
   useEffect(() => {
     const at = (target: EventTarget | null) => {
       const el = target instanceof Element ? target : null;
-      if (el?.closest('[data-issue-tip]')) return;
+      if (el?.closest('[data-issue-drawer]')) return;
       const box = el?.closest<HTMLElement>('[data-issue-level]') ?? null;
-      setTipAt(box && marks.current.has(box) ? box : null);
+      const list = box ? marks.current.get(box) : undefined;
+      if (!box || !list || list.length === 0) { lastBox.current = null; return; }
+      if (box === lastBox.current) return;
+      lastBox.current = box;
+      if (!isWide()) return;
+      setDrawer(true);
+      pick(list.find((i) => i.level === 'error') ?? list[0]);
     };
     const onFocus = (e: FocusEvent) => at(e.target);
     const onDown = (e: PointerEvent) => at(e.target);
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setTipAt(null); };
-    let raf = 0;
-    const onMove = () => { if (!raf) raf = requestAnimationFrame(() => { raf = 0; setTipTick((n) => n + 1); }); };
     document.addEventListener('focusin', onFocus);
     document.addEventListener('pointerdown', onDown);
-    document.addEventListener('keydown', onKey);
-    window.addEventListener('scroll', onMove, { capture: true, passive: true });
-    window.addEventListener('resize', onMove);
     return () => {
       document.removeEventListener('focusin', onFocus);
       document.removeEventListener('pointerdown', onDown);
-      document.removeEventListener('keydown', onKey);
-      window.removeEventListener('scroll', onMove, { capture: true });
-      window.removeEventListener('resize', onMove);
-      if (raf) cancelAnimationFrame(raf);
     };
   }, []);
-  const tipIssues = tipAt && tipAt.isConnected ? marks.current.get(tipAt) ?? [] : [];
-  const tipRect = tipIssues.length ? tipAt!.getBoundingClientRect() : null;
 
   if (!ready) return null;
   if (notFound) return <div className="max-w-3xl mx-auto px-4 py-10 text-sm text-slate-400">{t('This calculation does not exist or was deleted.')} <Link href="/proposals/bom" className="text-emerald-300">{t('Back to the list')}</Link></div>;
@@ -1015,10 +1012,6 @@ export default function BomCalcEditorPage() {
       <IssuesDrawer open={drawer} onClose={closeDrawer}>
         <IssuesPanel doc={doc} res={res} issues={issues} fixes={fixes} step={step} selected={selIssue} onGo={goIssue} onApply={applyFix} onGoFix={goFix} onClose={closeDrawer} />
       </IssuesDrawer>
-      {tipRect && tipRect.bottom > 0 && tipRect.top < window.innerHeight && (
-        <IssueTip issues={tipIssues} dock={tipRect.bottom > window.innerHeight - 140 ? 'top' : 'bottom'}
-          right={drawer && isWide() ? 388 : 8} onOpen={openIssue} />
-      )}
     </div>
     </SuggestContext.Provider>
   );

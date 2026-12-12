@@ -3559,8 +3559,6 @@ export const ID: Record<string, string> = {
   'Walkway and lifeline': 'Walkway dan lifeline',
   'Grounding pits': 'Bak kontrol grounding',
   'Open problems': 'Masalah terbuka',
-  'Show in list': 'Lihat di daftar',
-  '{n} problems here': '{n} masalah di sini',
   'That proposal could not be read.': 'Proposal itu tidak bisa dibaca.',
   'Linked to {q}. {m} of {n} lines matched by catalogue item or description. Nothing in the proposal changed yet: press Update proposal to see what would change.': 'Terhubung ke {q}. {m} dari {n} baris cocok berdasarkan item katalog atau deskripsi. Proposal belum berubah: tekan Update proposal untuk melihat apa yang akan berubah.',
   'EPC proposal': 'Proposal EPC',
