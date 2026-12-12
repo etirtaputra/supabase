@@ -20,6 +20,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-12T12:30:00Z",
+    title: "Kalkulator BOM: tombol Fix untuk inverter, string dan PVsyst",
+    details: [
+      "String terlalu panjang (tegangan dingin di atas batas): Fix ke jumlah modul/string terpanjang yang lolos, plus opsi tambah string agar kWp tetap.",
+      "String per inverter melebihi input MPPT: Fix isi penuh tiap inverter dan tambah jumlah inverter, atau ganti ke inverter katalog yang muat.",
+      "Arus per MPPT melebihi batas: Fix kurangi string per inverter dan tambah inverter, atau inverter katalog dengan batas arus lebih tinggi.",
+      "PVsyst beda (daya AC, string, modul, inverter): tombol Match PVsyst mengikuti jumlah inverter, string dan panjang string di laporan.",
+      "Pembagian string per atap ikut menyesuaikan. Setiap Fix menampilkan pratinjau sebelum diterapkan.",
+    ],
+  },
+  {
     at: "2026-12-12T12:10:00Z",
     title: "Kalkulator BOM: ringkasan terkunci di atas, pilihan katalog di kiri",
     details: [

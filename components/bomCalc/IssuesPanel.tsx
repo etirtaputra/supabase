@@ -109,7 +109,8 @@ export function IssuesPanel({ doc, res, issues, fixes, step, selected, onGo, onA
   }, [selected]);
 
   const item = (i: Issue) => {
-    const mine = fixFor.get(`${i.section}|${i.where}`) ?? [];
+    // A fix that answers one problem (match) sits only under that problem.
+    const mine = (fixFor.get(`${i.section}|${i.where}`) ?? []).filter((f) => !f.match || f.match.test(i.message));
     const key = issueKey(i);
     const on = selected?.key === key;
     return (

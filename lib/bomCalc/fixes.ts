@@ -31,7 +31,8 @@ import { sizeKey, sizeLabel } from './raceway.ts';
 import { costLinked, linkedRow, typedRow } from './template.ts';
 import type { AcSegment } from './ac.ts';
 import type { BomRow } from './bom.ts';
-import type { PvSize } from './dc.ts';
+import type { InverterSpec, PvSize } from './dc.ts';
+import { sameModel } from './pvsyst.ts';
 
 export interface Fix {
   /** Stable for the same change on the same part. */
@@ -50,6 +51,10 @@ export interface Fix {
   delta: number;
   /** The change adds rows with no price yet, so the new total is not the whole price. */
   incomplete?: boolean;
+  /** Which problem on the part it answers (its message). None = every problem on the part. */
+  match?: RegExp;
+  /** The short words on the chip, e.g. "9 modules/string", when the chip cannot read them from the id. */
+  chip?: string;
 }
 
 export interface FixPreview {
@@ -72,7 +77,12 @@ export interface FixPreview {
 export interface FixOptions {
   /** The catalogue's AC cables — the only source of a rating for another size. */
   acCables?: CableCatalogue[];
+  /** The catalogue's inverters — offered in place of one that does not fit the strings. */
+  inverters?: CatalogueInverter[];
 }
+
+/** An inverter from the catalogue, as the calculator reads it (specs.inverterFromSpecs). */
+export interface CatalogueInverter { componentId: string; model: string; spec: InverterSpec }
 
 // ── Helpers ─────────────────────────────────────────────────────────────────
 
@@ -404,6 +414,225 @@ function trayCandidates(base: Run, out: Fix[]) {
   }
 }
 
+// ── Inverter groups and strings (owner, 2026-12-12: "you should provide suggestions here") ──
+//
+// The string checks (dc.ts) say what is wrong with a group; here each one gets
+// the number that makes it pass, found by running the calculation, never by a
+// rule of its own. When the strings change and the roofs cabled every string
+// before, the roofs are scaled with them, so the fix does not open a new gap.
+
+type Group = BomCalcDoc['inverterGroups'][number];
+const groupWhere = (g: Pick<Group, 'label' | 'inverter'>) => g.label || g.inverter.model;
+const RE_VOLT = /modules in series reach/;
+const RE_CAP = /strings per inverter, but/;
+const RE_MPPT = /on one MPPT carry/;
+const kwp = (r: Run) => Math.round(r.res.plantWp / 100) / 10;
+const fmt = (n: number) => n.toLocaleString('en-US');
+let gseq = 0;
+const groupId = () => `g${Date.now().toString(36)}${(gseq++).toString(36)}`;
+
+/** The string inputs of an inverter, one entry per MPPT, or null when not on file. */
+function mpptCaps(inv: InverterSpec): number[] | null {
+  const list = inv.stringsPerMpptList && inv.stringsPerMpptList.length ? inv.stringsPerMpptList : null;
+  return list ?? (inv.mppts && inv.stringsPerMppt ? Array.from({ length: inv.mppts }, () => inv.stringsPerMppt as number) : null);
+}
+
+/**
+ * The roofs after a change to the strings: when they cabled every string
+ * before, each roof keeps its share of the new total (largest remainder), and
+ * a roof that named the old string length takes the new one.
+ */
+function followRoofs(before: BomCalcDoc, after: BomCalcDoc, mps?: { from: number; to: number }): BomCalcDoc {
+  if (!before.roofs.length) return after;
+  const was = computeBomCalc(before).dc.strings;
+  const now = computeBomCalc(after).dc.strings;
+  const cabled = before.roofs.reduce((a, r) => a + Math.max(0, r.strings), 0);
+  let roofs = after.roofs.map((r) => (mps && r.modulesPerString === mps.from ? { ...r, modulesPerString: mps.to } : r));
+  if (cabled === was && was > 0 && now !== was) {
+    const share = roofs.map((r) => (Math.max(0, r.strings) * now) / was);
+    const base = share.map(Math.floor);
+    let left = now - base.reduce((a, b) => a + b, 0);
+    const order = share.map((v, i) => [v - Math.floor(v), i] as const).sort((a, b) => b[0] - a[0]);
+    for (const [, i] of order) { if (left <= 0) break; base[i] += 1; left -= 1; }
+    roofs = roofs.map((r, i) => ({ ...r, strings: base[i] }));
+  }
+  return { ...after, roofs };
+}
+
+function setGroup(gid: string, p: Partial<Group>, mps?: { from: number; to: number }) {
+  return (d: BomCalcDoc): BomCalcDoc => followRoofs(d, { ...d, inverterGroups: d.inverterGroups.map((g) => (g.id === gid ? { ...g, ...p } : g)) }, mps);
+}
+
+function swapInverter(gid: string, it: CatalogueInverter) {
+  return (d: BomCalcDoc): BomCalcDoc => ({ ...d, inverterGroups: d.inverterGroups.map((g) => (g.id === gid
+    ? { ...g, componentId: it.componentId, catalogue: { ...it.spec }, inverter: { ...it.spec } } : g)) });
+}
+
+/** True when the problem the fix answers is gone and the group has no error it did not have. */
+function clearsOnGroup(before: Run, after: Run, where: string, re: RegExp): boolean {
+  const left = after.issues.filter((i) => i.section === 'strings' && i.where === where && i.level === 'error');
+  if (left.some((i) => re.test(i.message))) return false;
+  const had = new Set(errorsOn(before, 'strings', where).map(issueKey));
+  return left.every((i) => had.has(issueKey(i)));
+}
+
+/** Up to two catalogue inverters that clear the problem, nearest in AC power first. */
+function inverterSwaps(base: Run, g: Group, re: RegExp, opts: FixOptions, fits: (inv: InverterSpec) => boolean): Fix[] {
+  const where = groupWhere(g);
+  const cands = (opts.inverters ?? [])
+    .filter((x) => x.spec.acKw > 0 && x.model !== g.inverter.model && fits(x.spec))
+    .sort((a, b) => Math.abs(a.spec.acKw - g.inverter.acKw) - Math.abs(b.spec.acKw - g.inverter.acKw));
+  const out: Fix[] = [];
+  for (const it of cands.slice(0, 8)) {
+    if (out.length >= 2) break;
+    const apply = swapInverter(g.id, it);
+    const after = run(apply(base.doc));
+    if (!clearsOnGroup(base, after, where, re)) continue;
+    const caps = mpptCaps(it.spec);
+    out.push({ id: `inv:${g.id}:model:${it.componentId}`, kind: 'fix', section: 'strings', where, apply, match: re,
+      chip: it.model.length > 26 ? `${it.model.slice(0, 25)}…` : it.model,
+      title: `Use ${it.model} (now ${g.inverter.model || '—'})`,
+      why: `${it.spec.acKw} kW${caps ? `, takes ${caps.reduce((a, b) => a + b, 0)} strings` : ''}${it.spec.maxIscPerMpptA != null ? `, ${it.spec.maxIscPerMpptA} A per MPPT` : ''}${it.spec.maxDcV != null ? `, ${it.spec.maxDcV} V max` : ''}. AC power ${fmt(Math.round(base.res.dc.acKw))} → ${fmt(Math.round(after.res.dc.acKw))} kW.`,
+      ...cost(base, after) });
+  }
+  return out;
+}
+
+function stringCandidates(base: Run, opts: FixOptions, out: Fix[]) {
+  const iscA = base.doc.module.iscA;
+  for (const g of base.doc.inverterGroups) {
+    const where = groupWhere(g);
+    const errs = errorsOn(base, 'strings', where);
+    if (!errs.length) continue;
+    const mps = g.modulesPerString, each = g.stringsEach, count = g.count;
+
+    // ── Cold string voltage above the limit: the longest string that passes ──
+    if (errs.some((i) => RE_VOLT.test(i.message)) && mps > 1) {
+      for (let n = mps - 1; n >= Math.max(1, mps - 30); n--) {
+        const apply = setGroup(g.id, { modulesPerString: n }, { from: mps, to: n });
+        const after = run(apply(base.doc));
+        if (!clearsOnGroup(base, after, where, RE_VOLT)) continue;
+        out.push({ id: `inv:${g.id}:mps:${n}`, kind: 'fix', section: 'strings', where, apply, match: RE_VOLT,
+          chip: `${n} modules/string`,
+          title: `Use ${n} modules per string (now ${mps})`,
+          why: `The longest string that stays under the voltage limit when cold. The plant goes from ${kwp(base)} to ${kwp(after)} kWp.`,
+          ...cost(base, after) });
+        // The same plant size: more strings of the shorter length.
+        const tries: Partial<Group>[] = [
+          { modulesPerString: n, stringsEach: Math.round((each * mps) / n) },
+          { modulesPerString: n, count: Math.round((count * mps) / n) },
+        ];
+        for (const p of tries) {
+          if ((p.stringsEach ?? each) === each && (p.count ?? count) === count) continue;
+          const keep = setGroup(g.id, p, { from: mps, to: n });
+          const a2 = run(keep(base.doc));
+          if (!clearsOnGroup(base, a2, where, RE_VOLT)) continue;
+          const what = p.stringsEach != null ? `${p.stringsEach} strings each` : `${p.count} inverters`;
+          out.push({ id: `inv:${g.id}:mps:${n}:${p.stringsEach != null ? 'each' : 'count'}`, kind: 'fix', section: 'strings', where, apply: keep, match: RE_VOLT,
+            chip: `${n} modules/string · ${what}`,
+            title: `Use ${n} modules per string and ${what} (now ${mps} and ${p.stringsEach != null ? each : count})`,
+            why: `Keeps the plant size: ${kwp(base)} → ${kwp(a2)} kWp.`,
+            ...cost(base, a2) });
+          break;
+        }
+        break;
+      }
+    }
+
+    const caps = mpptCaps(g.inverter);
+    // ── More strings than the inputs take: fill each inverter, add inverters ──
+    if (errs.some((i) => RE_CAP.test(i.message)) && caps) {
+      const cap = caps.reduce((a, b) => a + b, 0);
+      if (cap > 0) {
+        const total = count * each;
+        const apply = setGroup(g.id, { stringsEach: cap, count: Math.ceil(total / cap) });
+        const after = run(apply(base.doc));
+        if (clearsOnGroup(base, after, where, RE_CAP)) {
+          out.push({ id: `inv:${g.id}:each:${cap}:count:${Math.ceil(total / cap)}`, kind: 'fix', section: 'strings', where, apply, match: RE_CAP,
+            chip: `${Math.ceil(total / cap)} inverters × ${cap} strings`,
+            title: `Use ${Math.ceil(total / cap)} inverters with ${cap} strings each (now ${count} × ${each})`,
+            why: `Every inverter takes ${cap} strings, so the same ${fmt(total)} strings need ${Math.ceil(total / cap)} of them. AC power ${fmt(Math.round(base.res.dc.acKw))} → ${fmt(Math.round(after.res.dc.acKw))} kW.`,
+            ...cost(base, after) });
+        }
+      }
+      out.push(...inverterSwaps(base, g, RE_CAP, opts, (inv) => { const c = mpptCaps(inv); return !!c && c.reduce((a, b) => a + b, 0) >= each; }));
+    }
+
+    // ── Too much current on one MPPT: fewer strings per MPPT, or an inverter that takes it ──
+    if (errs.some((i) => RE_MPPT.test(i.message)) && g.inverter.maxIscPerMpptA != null && iscA > 0) {
+      const perMax = Math.floor(g.inverter.maxIscPerMpptA / iscA);
+      if (perMax >= 1 && caps) {
+        const total = count * each;
+        const fit = Math.min(each, caps.reduce((a, c) => a + Math.min(c, perMax), 0));
+        for (let e = fit; e >= 1; e--) {
+          const n = Math.ceil(total / e);
+          const apply = setGroup(g.id, { stringsEach: e, count: n });
+          const after = run(apply(base.doc));
+          if (!clearsOnGroup(base, after, where, RE_MPPT)) continue;
+          out.push({ id: `inv:${g.id}:each:${e}:count:${n}`, kind: 'fix', section: 'strings', where, apply, match: RE_MPPT,
+            chip: `${n} inverters × ${e} strings`,
+            title: `Use ${n} inverters with ${e} strings each (now ${count} × ${each})`,
+            why: `At most ${perMax} string${perMax > 1 ? 's' : ''} per MPPT stay under ${g.inverter.maxIscPerMpptA} A; the same ${fmt(total)} strings need ${n} inverters.`,
+            ...cost(base, after) });
+          break;
+        }
+      }
+      out.push(...inverterSwaps(base, g, RE_MPPT, opts, (inv) => inv.maxIscPerMpptA != null && inv.maxIscPerMpptA >= iscA));
+    }
+  }
+}
+
+// ── PVsyst: take its plant ────────────────────────────────────────────────────
+
+/**
+ * Inverters, strings and string length as PVsyst simulates them: one group per
+ * array layout, the catalogue inverter of PVsyst's model when there is one.
+ */
+function matchPvsyst(opts: FixOptions) {
+  return (d: BomCalcDoc): BomCalcDoc => {
+    const rep = d.pvsyst?.report;
+    const first = d.inverterGroups[0];
+    if (!rep || !first) return d;
+    const cat = rep.inverter.model ? (opts.inverters ?? []).find((x) => sameModel(rep.inverter.model, x.model)) : undefined;
+    const inv = cat && !sameModel(rep.inverter.model, first.inverter.model)
+      ? { componentId: cat.componentId, catalogue: { ...cat.spec }, inverter: { ...cat.spec } }
+      : { componentId: first.componentId, catalogue: first.catalogue, inverter: first.inverter };
+    let groups: Group[];
+    const layouts = new Map<string, { strings: number; mps: number; inverters: number }>();
+    for (const a of rep.arrays) {
+      if (!(a.strings > 0) || !(a.modulesPerString > 0)) continue;
+      const k = `${a.strings}x${a.modulesPerString}`;
+      const was = layouts.get(k);
+      layouts.set(k, { strings: a.strings, mps: a.modulesPerString, inverters: (was?.inverters ?? 0) + Math.max(1, a.inverters) });
+    }
+    if (layouts.size) {
+      groups = [...layouts.values()].map((l, i) => ({
+        ...first, ...inv, id: i === 0 ? first.id : groupId(),
+        label: i === 0 ? first.label : `${first.label || 'INV'} (${i + 1})`,
+        count: l.inverters, stringsEach: l.strings, modulesPerString: l.mps,
+      }));
+    } else if (rep.invertersTotal != null && rep.invertersTotal > 0 && d.inverterGroups.length === 1) {
+      groups = [{ ...first, ...inv, count: rep.invertersTotal }];
+    } else return d;
+    const mps = groups.length === 1 && groups[0].modulesPerString !== first.modulesPerString ? { from: first.modulesPerString, to: groups[0].modulesPerString } : undefined;
+    return followRoofs(d, { ...d, inverterGroups: groups }, mps);
+  };
+}
+
+function pvsystCandidates(base: Run, opts: FixOptions, out: Fix[]) {
+  const before = errorsOn(base, 'pvsyst', 'PVsyst');
+  if (!before.length || !base.doc.pvsyst?.report) return;
+  const apply = matchPvsyst(opts);
+  const after = run(apply(base.doc));
+  const left = errorsOn(after, 'pvsyst', 'PVsyst');
+  if (left.length >= before.length) return;
+  const rep = base.doc.pvsyst.report;
+  out.push({ id: 'pvsyst:match', kind: 'fix', section: 'pvsyst', where: 'PVsyst', apply, chip: 'Match PVsyst',
+    title: 'Set inverters and strings as PVsyst simulates them',
+    why: `${rep.invertersTotal ?? '—'} inverters${rep.inverter.model ? ` (${rep.inverter.model})` : ''}, strings and string length from the report. ${before.length} PVsyst differences → ${left.length}. Plant ${kwp(base)} → ${kwp(after)} kWp.`,
+    ...cost(base, after) });
+}
+
 // ── A result no row takes ───────────────────────────────────────────────────
 
 /** The category a new row for a key goes in. */
@@ -484,6 +713,8 @@ export function suggestFixes(doc: BomCalcDoc, res: BomCalcResult, opts: FixOptio
   acCandidates(base, opts, out);
   dcCandidates(base, out);
   trayCandidates(base, out);
+  stringCandidates(base, opts, out);
+  pvsystCandidates(base, opts, out);
   unusedCandidates(base, out);
   const fixes = out.filter((f) => f.kind === 'fix');
   const ideas = out.filter((f) => f.kind === 'optimise').sort((a, b) => a.delta - b.delta);

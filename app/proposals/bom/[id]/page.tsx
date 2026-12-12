@@ -204,11 +204,15 @@ export default function BomCalcEditorPage() {
     return m;
   }, [issues]);
   const acCables = useMemo(() => specItems.filter((s) => s.category === 'ac_cable').map((s) => cableFromSpecs(s.component_id, s.supplier_model, s.specifications)), [specItems]);
+  // Catalogue inverters a string fix may offer in place of one that does not fit (lib/bomCalc/fixes).
+  const invCatalogue = useMemo(() => specItems.filter((s) => s.category === 'on_grid_inverter')
+    .map((s) => ({ componentId: s.component_id, model: s.supplier_model, spec: inverterFromSpecs(s.supplier_model, s.specifications) }))
+    .filter((x) => x.spec.acKw > 0), [specItems]);
   const lazyDoc = useDeferredValue(doc);
   const fixes = useMemo(() => {
     if (!lazyDoc) return [];
-    try { return suggestFixes(lazyDoc, computeBomCalc(lazyDoc), { acCables }); } catch { return []; }
-  }, [lazyDoc, acCables]);
+    try { return suggestFixes(lazyDoc, computeBomCalc(lazyDoc), { acCables, inverters: invCatalogue }); } catch { return []; }
+  }, [lazyDoc, acCables, invCatalogue]);
   const [focusRow, setFocusRow] = useState<string | null>(null);
   const goToRow = (rowId: string) => {
     setStep('bom'); setFocusRow(rowId);

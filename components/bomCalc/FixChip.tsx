@@ -43,7 +43,7 @@ export function FixChips({ doc, res, fixes, openId, onOpen }: {
           <button key={f.id} type="button" title={f.title} aria-expanded={on} onClick={() => onOpen(on ? null : f.id)}
             className={`inline-flex items-center gap-1 rounded-md border px-1.5 py-0.5 text-[10px] leading-4 whitespace-nowrap tabular-nums transition-colors ${tone}`}>
             {f.kind === 'fix' && <span className="font-semibold">{t('Fix')}</span>}
-            <span>{c?.dir === 'down' ? '↓' : c?.dir === 'up' ? '↑' : '→'} {c?.to ?? f.title}</span>
+            <span>{c?.dir === 'down' ? '↓' : c?.dir === 'up' ? '↑' : '→'} {c?.to ?? f.chip ?? f.title}</span>
             <span className={f.incomplete ? 'text-amber-300' : f.delta < 0 ? 'text-emerald-300' : f.delta > 0 ? 'text-amber-300' : 'text-slate-500'}>
               {f.incomplete ? t('price to add') : Math.abs(f.delta) < 1 ? '' : shortRp(f.delta)}
             </span>
