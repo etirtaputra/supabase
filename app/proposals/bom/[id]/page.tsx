@@ -492,7 +492,9 @@ export default function BomCalcEditorPage() {
 
   return (
     <SuggestContext.Provider value={suggestions}>
-    <div className={`max-w-7xl mx-auto px-4 py-5 space-y-4 transition-[margin] duration-200 ${drawer ? 'lg:mr-[380px]' : ''} ${ISSUE_EDGES}`}>
+    {/* Full width, left edge fixed (owner, 2026-12-12: the page jumped right when To fix opened).
+        The step menu stays at the left; the open drawer (380 px) takes room on the right only. */}
+    <div className={`w-full px-4 lg:px-6 py-5 space-y-4 transition-[padding] duration-200 ${drawer ? 'lg:pr-[400px]' : ''} ${ISSUE_EDGES}`}>
       {/* ── Header ── */}
       <div className="flex flex-wrap items-center gap-2">
         <Link href="/proposals/bom" className="text-xs text-slate-500 hover:text-slate-300">← {t('BOM Calculator')}</Link>

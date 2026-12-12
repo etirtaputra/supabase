@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-12T11:26:00Z",
+    title: "Kalkulator BOM: halaman memakai lebar layar penuh dan tidak bergeser",
+    details: [
+      "Menu langkah kini tetap di kiri layar. Kalkulator mengisi bagian tengah.",
+      "Saat daftar Perlu diperbaiki dibuka, halaman tidak lagi bergeser ke kanan. Daftar tampil di kanan, kalkulator menyempit dari kanan saja.",
+    ],
+  },
+  {
     at: "2026-12-12T11:22:00Z",
     title: "Kalkulator BOM: klik isian bermasalah langsung menandai masalahnya di daftar",
     details: [
