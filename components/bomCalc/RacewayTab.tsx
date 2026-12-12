@@ -11,7 +11,8 @@ import { racewayOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/l
 import { sizeKey, sizeLabel, type RacewayDoc, type RacewaySettings, type TrayCable, type TrayCableSource, type TrayRun } from '@/lib/bomCalc/raceway';
 import type { Explanation } from '@/lib/bomCalc/links';
 import { fixTarget, type Fix } from '@/lib/bomCalc/fixes';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn } from './Fields';
+import { dupAfter, copyTray } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines, UsedBy } from './LinkBits';
 import { FixChips, FixPreview } from './FixChip';
 
@@ -97,7 +98,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
                   </select>
                 </Labeled>
                 {trayFixes(run.id).length > 0 && onOpenFix && <AtField><FixChips doc={doc} res={res} fixes={trayFixes(run.id)} openId={openFix} onOpen={onOpenFix} /></AtField>}
-                <AtField><button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, trays: x.trays.filter((y) => y.id !== run.id) }))}>×</button></AtField>
+                <AtField><DupBtn onClick={() => setRw((x) => ({ ...x, trays: dupAfter(x.trays, run.id, (y) => copyTray(structuredClone(y), newId)) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, trays: x.trays.filter((y) => y.id !== run.id) }))}>×</button></AtField>
               </div>
               {(() => {
                 const f = trayFixes(run.id).find((x) => x.id === openFix);
@@ -142,7 +143,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
                             title={cr?.odSource === 'catalogue' ? t('Read from the cable picked on the DC or AC tab. Type a value to use your own.') : undefined}
                             onChange={(v) => setCable(run.id, c.id, { odMm: v })} /></td>
                           <td className="px-1 text-right tabular-nums text-slate-400">{cr?.areaMm2 != null ? fmtN(cr.areaMm2) : '—'}</td>
-                          <td><button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, trays: x.trays.map((y) => (y.id === run.id ? { ...y, cables: y.cables.filter((z) => z.id !== c.id) } : y)) }))}>×</button></td>
+                          <td className="whitespace-nowrap"><DupBtn onClick={() => setRw((x) => ({ ...x, trays: x.trays.map((y) => (y.id === run.id ? { ...y, cables: dupAfter(y.cables, c.id, (z) => ({ ...structuredClone(z), id: newId('c') })) } : y)) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, trays: x.trays.map((y) => (y.id === run.id ? { ...y, cables: y.cables.filter((z) => z.id !== c.id) } : y)) }))}>×</button></td>
                         </tr>
                       );
                     })}
@@ -186,7 +187,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
                     <td className="px-1"><NumField value={s.stickCost} onChange={(v) => setSize(i, { stickCost: v })} /></td>
                     <td className="px-1"><NumField value={s.coverCost} onChange={(v) => setSize(i, { coverCost: v })} /></td>
                     <td className={`px-1 text-right tabular-nums ${used ? (s.stickCost ? 'text-slate-200' : 'text-amber-300') : 'text-slate-600'}`}>{used ? fmtN(used.m, used.m % 1 ? 2 : 0) : '—'}</td>
-                    <td><button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, sizes: x.sizes.filter((_, j) => j !== i) }))}>×</button></td>
+                    <td className="whitespace-nowrap"><DupBtn onClick={() => setRw((x) => ({ ...x, sizes: [...x.sizes.slice(0, i + 1), structuredClone(x.sizes[i]), ...x.sizes.slice(i + 1)] }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, sizes: x.sizes.filter((_, j) => j !== i) }))}>×</button></td>
                   </tr>
                 );
               })}

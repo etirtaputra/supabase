@@ -40,7 +40,8 @@ import { bomExportHtml } from '@/lib/bomCalc/exportHtml';
 import { explainKey, usageByKey } from '@/lib/bomCalc/links';
 import { STEPS, SECTION_STEP, placeChecks, stepStates, issueKey, issueSpot, type Issue, type Section, type StepId, type StepLink } from '@/lib/bomCalc/steps';
 import { suggestFixes, fixTarget, type Fix, type FixTarget } from '@/lib/bomCalc/fixes';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField } from '@/components/bomCalc/Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn } from '@/components/bomCalc/Fields';
+import { dupAfter } from '@/lib/bomCalc/duplicate';
 import { TAB_LABEL, fmtN, UsedBy, LinkLines } from '@/components/bomCalc/LinkBits';
 import { RacewayTab } from '@/components/bomCalc/RacewayTab';
 import { CivilTab } from '@/components/bomCalc/CivilTab';
@@ -631,7 +632,7 @@ export default function BomCalcEditorPage() {
                   <Labeled label={t('Count')} className="w-20"><NumField value={g.count} onChange={(v) => setGroup(g.id, { count: v ?? 0 })} /></Labeled>
                   <Labeled label={t('Strings each')} className="w-24" field="stringsEach"><NumField value={g.stringsEach} onChange={(v) => setGroup(g.id, { stringsEach: v ?? 0 })} /></Labeled>
                   <Labeled label={t('Modules per string')} className="w-28" field="modulesPerString"><NumField value={g.modulesPerString} onChange={(v) => setGroup(g.id, { modulesPerString: v ?? 0 })} /></Labeled>
-                  <AtField><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, inverterGroups: d.inverterGroups.filter((x) => x.id !== g.id) }))}>×</button></AtField>
+                  <AtField><DupBtn onClick={() => edit((d) => ({ ...d, inverterGroups: dupAfter(d.inverterGroups, g.id, (x) => ({ ...structuredClone(x), id: newId('g') })) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, inverterGroups: d.inverterGroups.filter((x) => x.id !== g.id) }))}>×</button></AtField>
                 </div>
                 <div className="grid grid-cols-3 md:grid-cols-9 gap-2">
                   <Labeled label="kW AC"><CatNum value={g.inverter.acKw || null} cat={invCat(g, 'acKw')} onChange={(v) => setInv(g.id, { acKw: v ?? 0 })} /></Labeled>
@@ -717,7 +718,7 @@ export default function BomCalcEditorPage() {
                       </td>
                       <td className="px-1 text-right tabular-nums text-slate-200">{fmtN(rr?.cableM ?? 0)}</td>
                       <td className={`px-1 text-right tabular-nums ${rr?.vdPct != null && rr.vdPct > doc.dc.maxVdPct ? 'text-red-300' : 'text-slate-400'}`}>{rr?.vdPct ?? '—'}</td>
-                      <td><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, roofs: d.roofs.filter((x) => x.id !== r.id) }))}>×</button></td>
+                      <td className="whitespace-nowrap"><DupBtn onClick={() => edit((d) => ({ ...d, roofs: dupAfter(d.roofs, r.id, (x) => ({ ...structuredClone(x), id: newId('f') })) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, roofs: d.roofs.filter((x) => x.id !== r.id) }))}>×</button></td>
                     </tr>
                     {open && <tr><td colSpan={9} className="pb-2"><FixPreview doc={doc} res={res} fix={open} onApply={(x) => { applyFix(x); setOpenFix(null); }} onClose={() => setOpenFix(null)} /></td></tr>}
                     </Fragment>
@@ -821,7 +822,7 @@ export default function BomCalcEditorPage() {
                   </Labeled>
                   <Labeled label="V" className="w-20"><NumField value={s.voltageV} onChange={(v) => setSeg(s.id, { voltageV: v ?? 0 })} /></Labeled>
                   <Labeled label="cos φ" className="w-16"><NumField value={s.powerFactor} onChange={(v) => setSeg(s.id, { powerFactor: v ?? 0.9 })} /></Labeled>
-                  {!['inv', 'feeder', 'mv'].includes(s.id) && <AtField><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, acSegments: d.acSegments.filter((x) => x.id !== s.id) }))}>×</button></AtField>}
+                  <AtField><DupBtn onClick={() => edit((d) => ({ ...d, acSegments: dupAfter(d.acSegments, s.id, (x) => ({ ...structuredClone(x), id: newId('s') })) }))} />{!['inv', 'feeder', 'mv'].includes(s.id) && <button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, acSegments: d.acSegments.filter((x) => x.id !== s.id) }))}>×</button>}</AtField>
                 </div>
                 <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Cable')} className="w-40">

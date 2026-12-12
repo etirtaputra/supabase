@@ -20,10 +20,14 @@ import { STANDARD_CATEGORIES, typedRow } from '@/lib/bomCalc/template';
 import type { Explanation, SourceTab } from '@/lib/bomCalc/links';
 import { isConfirmed } from '@/lib/bomCalc/steps';
 import type { Component } from '@/types/database';
-import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, LINKED_BOX } from './Fields';
+import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, LINKED_BOX, DupBtn } from './Fields';
+import { dupAfter, copyBomRow } from '@/lib/bomCalc/duplicate';
 import { TAB_LABEL, fmtN, LinkSelect } from './LinkBits';
 import { SuggestInput, useSuggestions } from './Suggest';
 import { rankSuggestions, type Suggestion } from '@/lib/bomCalc/suggest';
+
+let uid = 0;
+const newRowId = () => `r${Date.now().toString(36)}${(uid++).toString(36)}`;
 
 type Filter = 'all' | 'confirm' | 'problems' | 'open';
 
@@ -273,7 +277,7 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                             <div className="text-white font-semibold">{p && p.total ? fmtN(p.total) : '—'}</div>
                             {p?.perWp ? <div className="text-[10px] leading-tight text-slate-500">{fmtN(p.perWp, 1)} Rp/Wp</div> : null}
                           </td>
-                          <td><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, rows: d.rows.filter((x) => x.id !== r.id) }))}>×</button></td>
+                          <td className="whitespace-nowrap"><DupBtn onClick={() => edit((d) => ({ ...d, rows: dupAfter(d.rows, r.id, (x) => copyBomRow(structuredClone(x), newRowId())) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, rows: d.rows.filter((x) => x.id !== r.id) }))}>×</button></td>
                         </tr>
                         {r.qty.mode === 'link' && howOpen.has(r.id) && (() => {
                           const q = r.qty;

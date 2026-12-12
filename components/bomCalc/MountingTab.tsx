@@ -11,7 +11,8 @@ import { mountingOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/
 import { MOUNTING_PART_KEYS, fmtM, newMountingSet, type MountingArray, type MountingDoc, type MountingSet } from '@/lib/bomCalc/mounting';
 import { linkedRow } from '@/lib/bomCalc/template';
 import { describeKey, type Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE } from './Fields';
+import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn } from './Fields';
+import { dupAfter } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines } from './LinkBits';
 import { MountingSetEditor } from './MountingSetEditor';
 
@@ -97,7 +98,8 @@ export function MountingTab({ doc, res, edit, explain, usage, onGo, companySets 
         {md.sets.length === 0 && <p className="text-xs text-slate-500 italic">{t('No sets yet.')}</p>}
         {md.sets.map((s) => (
           <MountingSetEditor key={s.id} set={s} inUse={md.arrays.filter((a) => a.setId === s.id).length}
-            onChange={(p) => setSet(s.id, p)} onRemove={() => setMd((x) => ({ ...x, sets: x.sets.filter((y) => y.id !== s.id) }))} />
+            onChange={(p) => setSet(s.id, p)} onRemove={() => setMd((x) => ({ ...x, sets: x.sets.filter((y) => y.id !== s.id) }))}
+            onDuplicate={() => setMd((x) => ({ ...x, sets: dupAfter(x.sets, s.id, (y) => ({ ...structuredClone(y), id: newId('s') })) }))} />
         ))}
       </Card>
 
@@ -149,7 +151,7 @@ export function MountingTab({ doc, res, edit, explain, usage, onGo, companySets 
                           {' · '}{tf('{s} supports, {j} splices', { s: fmtN(ar.supports), j: fmtN(ar.splices) })}
                         </>}
                       </td>
-                      <td><button className={DEL_BTN} title={t('Remove')} onClick={() => setMd((x) => ({ ...x, arrays: x.arrays.filter((y) => y.id !== a.id) }))}>×</button></td>
+                      <td className="whitespace-nowrap"><DupBtn onClick={() => setMd((x) => ({ ...x, arrays: dupAfter(x.arrays, a.id, (y) => ({ ...structuredClone(y), id: newId('m') })) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setMd((x) => ({ ...x, arrays: x.arrays.filter((y) => y.id !== a.id) }))}>×</button></td>
                     </tr>
                   );
                 })}

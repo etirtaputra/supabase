@@ -11,7 +11,8 @@ import { civilOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/lib
 import type { CivilArea, CivilDoc, CivilSettings, OmItem, OmSettings } from '@/lib/bomCalc/civil';
 import { linkedRow } from '@/lib/bomCalc/template';
 import type { Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn } from './Fields';
+import { dupAfter, dupLinkedRows } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines } from './LinkBits';
 
 let uid = 0;
@@ -44,6 +45,18 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
         ...d,
         civil: { ...c, om: { ...c.om, items: [...c.om.items, { id, label: '', basis: 'year', rate: null, visitsPerYear: 0 }] } },
         rows: [...d.rows, { ...linkedRow('om', '', 'year', 'om.years'), costKey: `om.${id}.perYear` }],
+      };
+    });
+  };
+  /** A copied O&M item takes a copy of its BOM row with it, linked to the copy. */
+  const dupItem = (id: string) => {
+    const nid = newId('o');
+    edit((d) => {
+      const c = civilOf(d);
+      return {
+        ...d,
+        civil: { ...c, om: { ...c.om, items: dupAfter(c.om.items, id, (x) => ({ ...structuredClone(x), id: nid })) } },
+        rows: dupLinkedRows(d.rows, `om.${id}.perYear`, `om.${nid}.perYear`, () => newId('r')),
       };
     });
   };
@@ -113,7 +126,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
                           ar.pipeM > 0 && tf('pipe {m} m', { m: fmtN(ar.pipeM, ar.pipeM % 1 ? 2 : 0) }),
                         ].filter(Boolean).map((x, i) => <div key={i}>{x}</div>)}
                       </td>
-                      <td><button className={DEL_BTN} title={t('Remove')} onClick={() => setCv((c) => ({ ...c, areas: c.areas.filter((x) => x.id !== a.id) }))}>×</button></td>
+                      <td className="whitespace-nowrap"><DupBtn onClick={() => setCv((c) => ({ ...c, areas: dupAfter(c.areas, a.id, (x) => ({ ...structuredClone(x), id: newId('a') })) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setCv((c) => ({ ...c, areas: c.areas.filter((x) => x.id !== a.id) }))}>×</button></td>
                     </tr>
                   );
                 })}
@@ -175,7 +188,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
                     <td className="px-1">{it.basis === 'wpVisit' ? <NumField value={it.visitsPerYear} onChange={(v) => setItem(it.id, { visitsPerYear: v ?? 0 })} /> : <div className="text-right text-slate-600">—</div>}</td>
                     <td className="px-1 text-right tabular-nums text-slate-300">{ir?.firstYear != null ? fmtN(ir.firstYear) : '—'}</td>
                     <td className="px-1 text-right tabular-nums text-white">{ir && ir.perYear ? fmtN(ir.perYear) : '—'}</td>
-                    <td><button className={DEL_BTN} title={t('Remove the item and its Bill of Material row')} onClick={() => removeItem(it.id)}>×</button></td>
+                    <td className="whitespace-nowrap"><DupBtn onClick={() => dupItem(it.id)} /><button className={DEL_BTN} title={t('Remove the item and its Bill of Material row')} onClick={() => removeItem(it.id)}>×</button></td>
                   </tr>
                 );
               })}

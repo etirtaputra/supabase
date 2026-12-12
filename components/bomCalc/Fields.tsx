@@ -6,6 +6,7 @@
  */
 import React, { useState } from 'react';
 import { SuggestInput, useSuggestions } from './Suggest';
+import { useT } from '@/hooks/useT';
 import type { SuggestField, Suggestion } from '@/lib/bomCalc/suggest';
 
 export const CELL = 'w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-500/60 focus:outline-none text-xs text-white placeholder:text-slate-600 transition-colors';
@@ -108,3 +109,10 @@ export function Card({ id, title, action, children, className = '' }: { id?: str
 
 export const SMALL_BTN = 'px-2.5 py-1 rounded-lg border border-slate-700 text-[11px] text-slate-300 hover:text-white hover:border-slate-500 transition-colors';
 export const DEL_BTN = 'text-slate-600 hover:text-red-400 transition-colors text-base leading-none px-1';
+export const DUP_BTN = 'text-slate-600 hover:text-sky-300 transition-colors text-sm leading-none px-1';
+
+/** Copy this line right under itself, every value kept (owner, 2026-12-12: "so engineers dont need to retype"). */
+export function DupBtn({ onClick }: { onClick: () => void }) {
+  const { t } = useT();
+  return <button type="button" className={DUP_BTN} title={t('Duplicate')} aria-label={t('Duplicate')} onClick={onClick}>⧉</button>;
+}

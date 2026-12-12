@@ -7,7 +7,7 @@
 import React, { useState } from 'react';
 import { useT } from '@/hooks/useT';
 import type { MountingSet } from '@/lib/bomCalc/mounting';
-import { NumField, TextField, Labeled, CELL, DEL_BTN, AtField } from './Fields';
+import { NumField, TextField, Labeled, CELL, DEL_BTN, AtField, DupBtn } from './Fields';
 
 /** Rail lengths typed as "4.85, 2.4, 1.2" — kept as text while typing, read on leaving the field. */
 function LengthsField({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
@@ -22,8 +22,8 @@ function LengthsField({ value, onChange }: { value: number[]; onChange: (v: numb
   return <input value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => { if (e.key === 'Enter') commit(); }} className={`${CELL} tabular-nums`} placeholder="4.85, 2.4, 1.2" />;
 }
 
-export function MountingSetEditor({ set, onChange, onRemove, inUse = 0 }: {
-  set: MountingSet; onChange: (p: Partial<MountingSet>) => void; onRemove?: () => void; inUse?: number;
+export function MountingSetEditor({ set, onChange, onRemove, onDuplicate, inUse = 0 }: {
+  set: MountingSet; onChange: (p: Partial<MountingSet>) => void; onRemove?: () => void; onDuplicate?: () => void; inUse?: number;
 }) {
   const { t, tf } = useT();
   return (
@@ -33,7 +33,7 @@ export function MountingSetEditor({ set, onChange, onRemove, inUse = 0 }: {
         <Labeled label={t('Support part')} className="w-44"><TextField suggest="supportName" value={set.supportName} placeholder="L-feet kit" onChange={(v) => onChange({ supportName: v })} /></Labeled>
         <Labeled label={t('Rail')} className="w-28"><TextField suggest="railName" value={set.railName} placeholder="Y-38" onChange={(v) => onChange({ railName: v })} /></Labeled>
         {inUse > 0 && <AtField className="text-[11px] text-slate-500">{tf('{n} arrays', { n: inUse })}</AtField>}
-        {onRemove && <AtField><button className={DEL_BTN} title={t('Remove')} onClick={onRemove}>×</button></AtField>}
+        {(onRemove || onDuplicate) && <AtField>{onDuplicate && <DupBtn onClick={onDuplicate} />}{onRemove && <button className={DEL_BTN} title={t('Remove')} onClick={onRemove}>×</button>}</AtField>}
       </div>
       <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
         <Labeled label={t('Rails per module row')} hint={t('2, or 3 on a long purlin span')}><NumField value={set.railsPerRow} onChange={(v) => onChange({ railsPerRow: Math.max(1, Math.round(v ?? 2)) })} /></Labeled>

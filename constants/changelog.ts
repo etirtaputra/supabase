@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-12T11:51:00Z",
+    title: "Kalkulator BOM: tombol Duplikat (⧉) di setiap baris",
+    details: [
+      "Klik ⧉ di samping tombol hapus untuk menyalin baris. Salinan muncul tepat di bawahnya dengan semua isian yang sama. Tidak perlu ketik ulang.",
+      "Berlaku untuk grup inverter, atap, segmen kabel AC, baris BOM, susunan dan set mounting, jalur tray beserta kabelnya, ukuran tray, area sipil, item O&M, item pekerjaan dan tim kerja.",
+      "Baris BOM yang disalin tetap memakai link jumlah yang sama, barang katalog, merek, catatan, margin dan harga pasang. Tanda sudah dicek gambar tidak ikut disalin.",
+      "Item O&M dan pekerjaan yang disalin ikut membawa baris BOM-nya.",
+    ],
+  },
+  {
     at: "2026-12-12T11:26:00Z",
     title: "Kalkulator BOM: halaman memakai lebar layar penuh dan tidak bergeser",
     details: [

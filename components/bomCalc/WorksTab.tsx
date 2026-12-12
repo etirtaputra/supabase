@@ -12,7 +12,8 @@ import { worksOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/lib
 import type { CrewRole, WorksBasis, WorksDoc, WorksItem, WorksSettings } from '@/lib/bomCalc/works';
 import { STANDARD_CATEGORIES, typedRow } from '@/lib/bomCalc/template';
 import type { Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn } from './Fields';
+import { dupAfter, dupLinkedRows } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines } from './LinkBits';
 
 let uid = 0;
@@ -45,6 +46,18 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
         ...d,
         works: { ...x, items: [...x.items, { id, label: '', basis: 'lump', rate: null }] },
         rows: [...d.rows, { ...typedRow('project', '', 'overall', 1), costKey: `works.${id}.cost` }],
+      };
+    });
+  };
+  /** A copied works item takes a copy of its BOM row with it, linked to the copy. */
+  const dupItem = (id: string) => {
+    const nid = newId('w');
+    edit((d) => {
+      const x = worksOf(d);
+      return {
+        ...d,
+        works: { ...x, items: dupAfter(x.items, id, (y) => ({ ...structuredClone(y), id: nid })) },
+        rows: dupLinkedRows(d.rows, `works.${id}.cost`, `works.${nid}.cost`, () => newId('r')),
       };
     });
   };
@@ -87,7 +100,7 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
                     </td>
                     <td className="px-1"><NumField value={it.rate} placeholder={t(RATE_UNIT[it.basis])} onChange={(v) => setItem(it.id, { rate: v })} /></td>
                     <td className="px-1 text-right tabular-nums text-white">{ir && ir.cost ? fmtN(ir.cost) : '—'}</td>
-                    <td><button className={DEL_BTN} title={t('Remove the item and its Bill of Material row')} onClick={() => removeItem(it.id)}>×</button></td>
+                    <td className="whitespace-nowrap"><DupBtn onClick={() => dupItem(it.id)} /><button className={DEL_BTN} title={t('Remove the item and its Bill of Material row')} onClick={() => removeItem(it.id)}>×</button></td>
                   </tr>
                 );
               })}
@@ -127,7 +140,7 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
                       <td className="px-1"><NumField value={c.dayRate} onChange={(v) => setRole(c.id, { dayRate: v })} /></td>
                       <td className="px-1 text-right tabular-nums text-slate-300">{cr ? fmtN(cr.manDays, cr.manDays % 1 ? 1 : 0) : '—'}</td>
                       <td className="px-1 text-right tabular-nums text-white">{cr?.cost != null ? fmtN(cr.cost) : '—'}</td>
-                      <td><button className={DEL_BTN} title={t('Remove')} onClick={() => setW((x) => ({ ...x, crew: x.crew.filter((y) => y.id !== c.id) }))}>×</button></td>
+                      <td className="whitespace-nowrap"><DupBtn onClick={() => setW((x) => ({ ...x, crew: dupAfter(x.crew, c.id, (y) => ({ ...structuredClone(y), id: newId('m') })) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setW((x) => ({ ...x, crew: x.crew.filter((y) => y.id !== c.id) }))}>×</button></td>
                     </tr>
                   );
                 })}
