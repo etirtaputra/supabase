@@ -83,14 +83,13 @@ export function MountingTab({ doc, res, edit, explain, usage, onGo, companySets 
           ))}
         </ul>
       )}
-      <Card title={t('Mounting sets')} action={
-        <div className="flex flex-wrap gap-1.5">
-          {notYet.length > 0 && (
+      <Card title={t('Mounting sets')} pick={notYet.length > 0 && (
             <select value="" className={`${CELL} !w-auto`} onChange={(e) => { const c = notYet.find((x) => x.id === e.target.value); if (c) setMd((x) => ({ ...x, sets: [...x.sets, { ...c, stockLengthsM: [...c.stockLengthsM] }] })); }}>
               <option value="">{tf('+ Company set ({n})', { n: notYet.length })}</option>
               {notYet.map((c) => <option key={c.id} value={c.id}>{c.label || c.supportName}</option>)}
             </select>
-          )}
+        )} action={
+        <div className="flex flex-wrap gap-1.5">
           <button className={SMALL_BTN} onClick={() => setMd((x) => ({ ...x, sets: [...x.sets, newMountingSet(newId('s'))] }))}>{t('+ Set')}</button>
         </div>}>
         <p className="text-[11px] text-slate-500">{t('A set is the recipe for one roof type: the part the rail sits on, the rails under each module row, the purlin spacing, the rail lengths on the shelf and the clamp. The company sets are kept in Settings › BOM Calculator; a new calculation starts with them.')}</p>

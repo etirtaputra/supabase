@@ -87,7 +87,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
           const r = rr.trays.find((x) => x.id === run.id);
           const over = r?.fillPct != null && r.fillPct > st.fillLimitPct;
           return (
-            <div key={run.id} id={`tray-${run.id}`} className="scroll-mt-24 rounded-xl border border-slate-800 p-3 space-y-2">
+            <div key={run.id} id={`tray-${run.id}`} className="scroll-mt-[calc(var(--sum-h,0px)+24px)] rounded-xl border border-slate-800 p-3 space-y-2">
               <div className="flex flex-wrap items-start gap-2">
                 <Labeled label={t('Tray run')} className="flex-1 min-w-[200px]"><TextField suggest="trayRun" value={run.label} placeholder={t('e.g. DC main route')} onChange={(v) => setRun(run.id, { label: v })} /></Labeled>
                 <Labeled label={t('Route length (m)')} className="w-28"><NumField value={run.lengthM} onChange={(v) => setRun(run.id, { lengthM: v ?? 0 })} /></Labeled>

@@ -2663,7 +2663,6 @@ export const ID: Record<string, string> = {
   'One group per identical set of inverters. The strings here are the only string count in the calculation — the roofs on the DC tab must add up to them.': 'Satu grup untuk setiap set inverter yang identik. String di sini adalah satu-satunya jumlah string dalam kalkulasi — atap di tab DC harus berjumlah sama.',
   'No inverters yet.': 'Belum ada inverter.',
   'Group name': 'Nama grup',
-  'Catalogue…': 'Katalog…',
   'Count': 'Jumlah',
   'Strings each': 'String per unit',
   'Modules per string': 'Modul per string',

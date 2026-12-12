@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-12T12:10:00Z",
+    title: "Kalkulator BOM: ringkasan terkunci di atas, pilihan katalog di kiri",
+    details: [
+      "Ringkasan (kapasitas, modul · string, inverter, total, Rp/Wp, cek) tetap di atas saat halaman digulir, seperti freeze pane.",
+      "Satu baris tipis di semua layar; di HP baris ini bisa digeser ke samping.",
+      "Pilihan katalog sekarang di kiri, dekat judul: modul PV, inverter, kabel AC, kabel arde, set mounting perusahaan.",
+      "Kabel AC: pilihan katalog sekarang di atas tipe dan ukuran kabel, karena pilihan ini yang mengisi keduanya.",
+    ],
+  },
+  {
     at: "2026-12-12T11:51:00Z",
     title: "Kalkulator BOM: tombol Duplikat (⧉) di setiap baris",
     details: [

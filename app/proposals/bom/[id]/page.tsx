@@ -217,6 +217,18 @@ export default function BomCalcEditorPage() {
   // The To fix drawer, the resize chip whose preview is open, and the roof lit
   // up between the single line and the string-cable table.
   const [drawer, setDrawer] = useState(false);
+  // The frozen summary strip: its height goes to --sum-h on the page wrapper, so the
+  // sticky step menu and every scroll-mt jump target stop below it.
+  const [sumEl, sumRef] = useState<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const host = sumEl?.parentElement;
+    if (!sumEl || !host) return;
+    const set = () => host.style.setProperty('--sum-h', `${Math.ceil(sumEl.getBoundingClientRect().height)}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(sumEl);
+    return () => { ro.disconnect(); host.style.removeProperty('--sum-h'); };
+  }, [sumEl]);
   const closeDrawer = useCallback(() => setDrawer(false), []);
   const [openFix, setOpenFix] = useState<string | null>(null);
   const [hotRoof, setHotRoof] = useState<string | null>(null);
@@ -521,8 +533,12 @@ export default function BomCalcEditorPage() {
         </div>
       )}
 
-      {/* ── Summary — always in view ── */}
-      <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
+      {/* ── Summary — frozen at the top while the page scrolls (owner, 2026-12-12:
+          "make that fixed like freeze pane"). One slim row at every width: phones
+          scroll it sideways. Its height goes to --sum-h, so the step menu and the
+          jump targets stop below it. The To fix drawer (z-40) stays above it. */}
+      <div ref={sumRef} className="sticky top-0 z-30 -mx-4 lg:-mx-6 px-4 lg:px-6 py-1.5 bg-[rgb(var(--c-app-bg)/0.92)] backdrop-blur border-b border-slate-800/70">
+      <div className="flex lg:grid lg:grid-cols-6 gap-2 overflow-x-auto scrollbar-none">
         {[
           [t('Plant size'), `${fmtN(res.plantWp / 1000, 2)} kWp`],
           [t('Modules · strings'), `${fmtN(res.dc.modules)} · ${fmtN(res.dc.strings)}`],
@@ -532,15 +548,16 @@ export default function BomCalcEditorPage() {
           [t('Checks'), errors || warns || unpriced ? tf('{e} problems · {w} warnings · {u} not priced', { e: errors, w: warns, u: unpriced }) : t('All clear')],
         ].map(([k, v], i) => (
           <button key={k} onClick={i === 5 ? () => setDrawer(true) : undefined}
-            className={`text-left rounded-xl border px-3 py-2 ${i === 5 && errors ? 'border-red-500/40 bg-red-500/5' : 'border-slate-800 bg-slate-900/40'}`}>
-            <div className="text-[10px] uppercase tracking-wider text-slate-500">{k}</div>
-            <div className={`text-sm font-semibold tabular-nums ${i === 5 && errors ? 'text-red-300' : 'text-white'}`}>{v}</div>
+            className={`shrink-0 lg:shrink text-left rounded-lg border px-2.5 py-1 min-w-0 ${i === 5 && errors ? 'border-red-500/40 bg-red-500/5' : 'border-slate-800 bg-slate-900/40'}`}>
+            <div className="text-[10px] uppercase tracking-wider text-slate-500 whitespace-nowrap">{k}</div>
+            <div className={`text-sm font-semibold tabular-nums whitespace-nowrap truncate ${i === 5 && errors ? 'text-red-300' : 'text-white'}`}>{v}</div>
           </button>
         ))}
       </div>
+      </div>
 
       <div className="grid gap-4 lg:grid-cols-[180px_minmax(0,1fr)] items-start">
-      <div className="space-y-2 lg:sticky lg:top-4">
+      <div className="space-y-2 lg:sticky lg:top-[calc(var(--sum-h,0px)+16px)]">
         <StepRail step={step} states={states} issues={issues} onLink={goLink}
           onStep={(s) => { setStep(s); window.scrollTo({ top: 0, behavior: 'smooth' }); }} />
         <ToFixButton className="w-full" errors={errors} warns={warns} unpriced={unpriced} ideas={fixes.filter((f) => f.kind === 'optimise').length}
@@ -554,7 +571,7 @@ export default function BomCalcEditorPage() {
 
       {/* ── Strings & inverters ── */}
       {show('project') && (
-        <div id="sec-project" className="scroll-mt-4">
+        <div id="sec-project" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]">
           <Card title={t('Project')}>
             <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
               <Labeled label={t('Customer')}><TextField suggest="customer" value={doc.project.customer} onChange={(v) => setProject({ customer: v })} /></Labeled>
@@ -571,12 +588,12 @@ export default function BomCalcEditorPage() {
         </div>
       )}
 
-      {show('strings') && <div id="sec-strings" className="scroll-mt-4" />}
+      {show('strings') && <div id="sec-strings" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]" />}
       {show('strings') && (
         <div className="space-y-4">
-          <Card title={t('PV module')} action={
+          <Card title={t('PV module')} pick={
             <CatalogueSelect items={modules} value={doc.module.componentId} onPick={pickModule}
-              placeholder={t('Fill from the catalogue…')} className="!w-auto max-w-[320px]" />}>
+              placeholder={t('Fill from the catalogue…')} className="!w-full max-w-[420px]" />}>
             <p className="text-[11px] text-slate-500">{t('Pick the module: every value fills from its catalogue specifications. A value you type over shows amber, with the catalogue value under it.')}</p>
             <Readiness item={moduleItem} />
             {moduleItem && canEditCatalogue && (
@@ -620,13 +637,13 @@ export default function BomCalcEditorPage() {
             <p className="text-[11px] text-slate-500">{t('One group per identical set of inverters. The strings here are the only string count in the calculation — the roofs on the DC tab must add up to them.')}</p>
             {doc.inverterGroups.length === 0 && <p className="text-xs text-slate-500 italic">{t('No inverters yet.')}</p>}
             {doc.inverterGroups.map((g) => (
-              <div key={g.id} id={`grp-${g.id}`} className={`scroll-mt-24 rounded-xl border p-3 space-y-2 ${flash === `grp-${g.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
+              <div key={g.id} id={`grp-${g.id}`} className={`scroll-mt-[calc(var(--sum-h,0px)+24px)] rounded-xl border p-3 space-y-2 ${flash === `grp-${g.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
                 <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Group name')} className="w-40"><TextField suggest="groupLabel" value={g.label} placeholder="INV 1–9" onChange={(v) => setGroup(g.id, { label: v })} /></Labeled>
                   <Labeled label={t('Inverter type')} className="flex-1 min-w-[200px]">
                     <div className="flex gap-1.5">
+                      <CatalogueSelect items={inverters} value={g.componentId} onPick={(it) => pickInverter(g.id, it)} placeholder={t('Fill from the catalogue…')} className="!w-56 shrink-0" />
                       <TextField suggest="inverterModel" value={g.inverter.model} onChange={(v) => setInv(g.id, { model: v })} />
-                      <CatalogueSelect items={inverters} value={g.componentId} onPick={(it) => pickInverter(g.id, it)} placeholder={t('Catalogue…')} className="!w-28" />
                     </div>
                   </Labeled>
                   <Labeled label={t('Count')} className="w-20"><NumField value={g.count} onChange={(v) => setGroup(g.id, { count: v ?? 0 })} /></Labeled>
@@ -671,7 +688,7 @@ export default function BomCalcEditorPage() {
       )}
 
       {/* ── DC cable ── */}
-      {show('dc') && <div id="sec-dc" className="scroll-mt-4" />}
+      {show('dc') && <div id="sec-dc" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]" />}
       {show('dc') && (
         <Card title={t('Single line and string cable per roof')} action={
           <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, roofs: [...d.roofs, { id: newId('f'), label: '', strings: 0, modulesPerString: null, distanceM: 0, runM: 0, size: 'auto' }] }))}>{t('+ Roof')}</button>}>
@@ -698,7 +715,7 @@ export default function BomCalcEditorPage() {
                   const open = rf.find((x) => x.id === openFix);
                   return (
                     <Fragment key={r.id}>
-                    <tr id={`roof-${r.id}`} className={`scroll-mt-24 ${lit ? 'bg-sky-500/10' : ''}`} onMouseEnter={() => setHotRoof(r.id)} onMouseLeave={() => setHotRoof(null)}>
+                    <tr id={`roof-${r.id}`} className={`scroll-mt-[calc(var(--sum-h,0px)+24px)] ${lit ? 'bg-sky-500/10' : ''}`} onMouseEnter={() => setHotRoof(r.id)} onMouseLeave={() => setHotRoof(null)}>
                       <td className={`py-1 pr-2 sticky left-0 z-10 min-w-[190px] bg-[rgb(var(--c-app-bg))] bg-gradient-to-r ${lit ? 'from-sky-500/10 to-sky-500/10' : 'from-slate-900/40 to-slate-900/40'}`}>
                         <div className="flex items-center gap-1.5">
                           <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[toneOf(issues, 'dc', [r.label])]}`} />
@@ -795,7 +812,7 @@ export default function BomCalcEditorPage() {
       )}
 
       {/* ── AC cable ── */}
-      {show('ac') && <div id="sec-ac" className="scroll-mt-4" />}
+      {show('ac') && <div id="sec-ac" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]" />}
       {show('ac') && (
         <SingleLine doc={doc} res={res} issues={issues} mode="cables"
           onRoof={(rid) => goSection('dc', `roof-${rid}`)} onGroup={(gid) => goSection('strings', `grp-${gid}`)} onSegment={(sid) => goSection('ac', `seg-${sid}`)} />
@@ -808,7 +825,7 @@ export default function BomCalcEditorPage() {
             const sr = res.ac.segments.find((x) => x.id === s.id);
             const sumInv = doc.inverterGroups.reduce((a, g) => a + g.count * (g.inverter.acCurrentA ?? 0), 0);
             return (
-              <div key={s.id} id={`seg-${s.id}`} className={`scroll-mt-24 rounded-xl border p-3 space-y-2 ${flash === `seg-${s.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
+              <div key={s.id} id={`seg-${s.id}`} className={`scroll-mt-[calc(var(--sum-h,0px)+24px)] rounded-xl border p-3 space-y-2 ${flash === `seg-${s.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
                 <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Segment')} className="flex-1 min-w-[200px]"><TextField suggest="segmentLabel" value={s.label} onChange={(v) => setSeg(s.id, { label: v })} /></Labeled>
                   <Labeled label={t('Circuits')} className="w-20"><NumField value={s.circuits} onChange={(v) => setSeg(s.id, { circuits: v ?? 0 })} /></Labeled>
@@ -823,6 +840,27 @@ export default function BomCalcEditorPage() {
                   <Labeled label="V" className="w-20"><NumField value={s.voltageV} onChange={(v) => setSeg(s.id, { voltageV: v ?? 0 })} /></Labeled>
                   <Labeled label="cos φ" className="w-16"><NumField value={s.powerFactor} onChange={(v) => setSeg(s.id, { powerFactor: v ?? 0.9 })} /></Labeled>
                   <AtField><DupBtn onClick={() => edit((d) => ({ ...d, acSegments: dupAfter(d.acSegments, s.id, (x) => ({ ...structuredClone(x), id: newId('s') })) }))} />{!['inv', 'feeder', 'mv'].includes(s.id) && <button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, acSegments: d.acSegments.filter((x) => x.id !== s.id) }))}>×</button>}</AtField>
+                </div>
+                <div className="flex flex-wrap items-start gap-2">
+                  <Labeled label={t('Catalogue cable')} className="flex-1 min-w-[240px] max-w-[420px]" field="cat" hint={t('Fills the cable type, size, rating, diameter and resistance from the catalogue.')}>
+                    <CatalogueSelect items={acCableItems} value={s.cat?.componentId} onPick={(it) => pickSegCable(s, it)} placeholder={t('Pick from the catalogue…')} />
+                  </Labeled>
+                  <Labeled label={t('Laid')} className="w-32">
+                    <select value={s.laying ?? 'surface'} className={CELL} onChange={(e) => {
+                      const laying = e.target.value as Laying;
+                      const cat = segmentCatalogue(s.cat, s.cableType, s.sizeMm2);
+                      const was = cableAmpacity(cat, s.laying ?? 'surface');
+                      // A rating still at the catalogue value follows the new laying; an engineer's own stays.
+                      setSeg(s.id, { laying, ...(cat && (s.ampacityA == null || s.ampacityA === was) ? { ampacityA: cableAmpacity(cat, laying) } : {}) });
+                    }}>
+                      <option value="surface">{t('On a surface')}</option>
+                      <option value="air">{t('In free air')}</option>
+                    </select>
+                  </Labeled>
+                  {s.cat && <AtField>
+                    <button type="button" className={SMALL_BTN} onClick={() => setSeg(s.id, { cat: null })}>{t('Clear catalogue cable')}</button>
+                    <Readiness item={itemById(s.cat.componentId)} />
+                  </AtField>}
                 </div>
                 <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Cable')} className="w-40">
@@ -852,27 +890,6 @@ export default function BomCalcEditorPage() {
                     {sr && <SourceTag source={sr.rSource} />}
                   </Labeled>
                 </div>
-                <div className="flex flex-wrap items-start gap-2">
-                  <Labeled label={t('Catalogue cable')} className="flex-1 min-w-[240px] max-w-[420px]" field="cat" hint={t('Fills the cable type, size, rating, diameter and resistance from the catalogue.')}>
-                    <CatalogueSelect items={acCableItems} value={s.cat?.componentId} onPick={(it) => pickSegCable(s, it)} placeholder={t('Pick from the catalogue…')} />
-                  </Labeled>
-                  <Labeled label={t('Laid')} className="w-32">
-                    <select value={s.laying ?? 'surface'} className={CELL} onChange={(e) => {
-                      const laying = e.target.value as Laying;
-                      const cat = segmentCatalogue(s.cat, s.cableType, s.sizeMm2);
-                      const was = cableAmpacity(cat, s.laying ?? 'surface');
-                      // A rating still at the catalogue value follows the new laying; an engineer's own stays.
-                      setSeg(s.id, { laying, ...(cat && (s.ampacityA == null || s.ampacityA === was) ? { ampacityA: cableAmpacity(cat, laying) } : {}) });
-                    }}>
-                      <option value="surface">{t('On a surface')}</option>
-                      <option value="air">{t('In free air')}</option>
-                    </select>
-                  </Labeled>
-                  {s.cat && <AtField>
-                    <button type="button" className={SMALL_BTN} onClick={() => setSeg(s.id, { cat: null })}>{t('Clear catalogue cable')}</button>
-                    <Readiness item={itemById(s.cat.componentId)} />
-                  </AtField>}
-                </div>
                 {(() => { const f = fixesOn('seg', s.id).find((x) => x.id === openFix); return f ? <FixPreview doc={doc} res={res} fix={f} onApply={(x) => { applyFix(x); setOpenFix(null); }} onClose={() => setOpenFix(null)} /> : null; })()}
                 <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Earth conductor')} className="w-40">
@@ -882,12 +899,6 @@ export default function BomCalcEditorPage() {
                     </select>
                   </Labeled>
                   {s.pe && <>
-                    <Labeled label="mm²" className="w-20">
-                      <select value={s.pe.sizeMm2} className={CELL} onChange={(e) => setSeg(s.id, { pe: { ...s.pe!, sizeMm2: Number(e.target.value) } })}>
-                        {AC_SIZES_MM2.map((z) => <option key={z} value={z}>{z}</option>)}
-                      </select>
-                    </Labeled>
-                    <Labeled label={t('Per circuit')} className="w-20"><NumField value={s.pe.count} onChange={(v) => setSeg(s.id, { pe: { ...s.pe!, count: v ?? 1 } })} /></Labeled>
                     <Labeled label={t('Catalogue cable')} className="w-56">
                       <CatalogueSelect items={acCableItems} value={s.pe.cat?.componentId} placeholder={t('Pick from the catalogue…')} onPick={(it) => {
                         const cat = cableFromSpecs(it.component_id, it.supplier_model, it.specifications);
@@ -895,6 +906,12 @@ export default function BomCalcEditorPage() {
                         setSeg(s.id, { pe: { ...s.pe!, cat, cableType: fam ?? s.pe!.cableType, sizeMm2: cat.sizeMm2 != null && (AC_SIZES_MM2 as readonly number[]).includes(cat.sizeMm2) ? cat.sizeMm2 : s.pe!.sizeMm2 } });
                       }} />
                     </Labeled>
+                    <Labeled label="mm²" className="w-20">
+                      <select value={s.pe.sizeMm2} className={CELL} onChange={(e) => setSeg(s.id, { pe: { ...s.pe!, sizeMm2: Number(e.target.value) } })}>
+                        {AC_SIZES_MM2.map((z) => <option key={z} value={z}>{z}</option>)}
+                      </select>
+                    </Labeled>
+                    <Labeled label={t('Per circuit')} className="w-20"><NumField value={s.pe.count} onChange={(v) => setSeg(s.id, { pe: { ...s.pe!, count: v ?? 1 } })} /></Labeled>
                   </>}
                   {sr && (
                     <AtField className="flex-1 min-w-[240px]"><div className="text-[11px] text-slate-400 flex flex-wrap gap-x-4">
@@ -913,20 +930,20 @@ export default function BomCalcEditorPage() {
       )}
 
       {/* ── Mounting ── */}
-      {show('mounting') && <div id="sec-mounting" className="scroll-mt-4" />}
+      {show('mounting') && <div id="sec-mounting" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]" />}
       {show('mounting') && <MountingTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} companySets={bomMountingSets} />}
 
       {/* ── Cable raceway ── */}
-      {show('raceway') && <div id="sec-raceway" className="scroll-mt-4" />}
+      {show('raceway') && <div id="sec-raceway" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]" />}
       {show('raceway') && <RacewayTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow}
         fixes={fixes} openFix={openFix} onOpenFix={setOpenFix} onApply={applyFix} />}
 
       {/* ── Civil works and O&M ── */}
-      {show('civil') && <div id="sec-civil" className="scroll-mt-4" />}
+      {show('civil') && <div id="sec-civil" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]" />}
       {show('civil') && <CivilTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} />}
 
       {/* ── Project works and manpower ── */}
-      {show('works') && <div id="sec-works" className="scroll-mt-4" />}
+      {show('works') && <div id="sec-works" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]" />}
       {show('works') && <WorksTab doc={doc} res={res} edit={edit} explain={explain} usage={usage} onGo={goToRow} />}
 
       {/* ── Bill of Material ── */}
@@ -936,11 +953,11 @@ export default function BomCalcEditorPage() {
       )}
 
       {/* ── PVsyst: the simulation against this calculation ── */}
-      {show('pvsyst') && <div id="sec-pvsyst" className="scroll-mt-4" />}
+      {show('pvsyst') && <div id="sec-pvsyst" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]" />}
       {show('pvsyst') && <PvsystTab doc={doc} res={res} edit={edit} />}
 
       {/* ── Parameters: this calculation against the company's figures ── */}
-      {show('params') && <div id="sec-params" className="scroll-mt-4" />}
+      {show('params') && <div id="sec-params" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]" />}
       {show('params') && (
         <ParamsTab doc={doc} res={res} defaults={bomDefaults} edit={edit} onGoTab={(tb) => goSection(tb as Section)}
           canEditDefaults={!!profile && ROLE_PERMISSIONS[profile.role].canManageUsers} />
@@ -948,13 +965,13 @@ export default function BomCalcEditorPage() {
 
       {/* ── Review & proposal ── */}
       {show('checks') && (
-        <div id="sec-checks" className="scroll-mt-4">
+        <div id="sec-checks" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]">
           <ReviewStep doc={doc} res={res} issues={issues} userEmail={user?.email ?? ''} calcId={id} edit={edit} onLinked={linkProposal} onGo={goIssue} />
         </div>
       )}
 
       {/* ── Links: what is linked to what, and how ── */}
-      {show('links') && <div id="sec-links" className="scroll-mt-4" />}
+      {show('links') && <div id="sec-links" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]" />}
       {show('links') && (
         <Card title={t('What is linked to what')}>
           <p className="text-[11px] text-slate-500">{t('Every result the calculation produces: the tab it is calculated on, the rule, the value now, and the Bill of Material rows that use it. Click a tab or a row to go there.')}</p>
