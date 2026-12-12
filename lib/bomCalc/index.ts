@@ -11,7 +11,7 @@
 import { calculateDc, DC_DEFAULTS, type Check, type DcResult, type DcSettings, type InverterGroup, type InverterSpec, type ModuleSpec, type RoofRun } from './dc.ts';
 import { overrides, overrideChecks, MODULE_FIELDS, INVERTER_FIELDS } from './catalogue.ts';
 import { ampacitySource } from './ac.ts';
-import { calculateAc, AC_DEFAULTS, type AcResult, type AcSegment, type AcSettings } from './ac.ts';
+import { calculateAc, AC_DEFAULTS, MV_FROM_V, type AcResult, type AcSegment, type AcSettings } from './ac.ts';
 import { priceBom, type BomRow, type BomTotals, type PricedRow } from './bom.ts';
 import { CABLE_TYPES, type CableType } from './cables.ts';
 import { standardRows, STANDARD_CATEGORIES } from './template.ts';
@@ -166,6 +166,8 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
   const values: Record<string, number> = {
     'pv.modules': dc.modules, 'pv.strings': dc.strings, 'pv.wp': dc.wp, 'pv.kwp': dc.wp / 1000,
     'inv.count': dc.inverters, 'inv.kw': dc.acKw,
+    // 1 when the plant connects at MV (a segment of 1 kV or more has circuits): one MV panel, one step-up transformer.
+    'ac.mv': doc.acSegments.some((s) => s.voltageV >= MV_FROM_V && s.circuits > 0) ? 1 : 0,
   };
   for (const g of doc.inverterGroups) values[`inv.${g.id}`] = g.count;
   for (const s of [4, 6, 10, 16]) {
@@ -281,12 +283,13 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
 export function linkOptions(doc: BomCalcDoc, res: BomCalcResult): { key: string; label: string; tab: SourceTab; unit: string; value: number; cost: boolean }[] {
   const keys = ['pv.modules', 'pv.wp', 'pv.strings', 'inv.count', ...doc.inverterGroups.map((g) => `inv.${g.id}`)];
   for (const s of [4, 6, 10, 16]) if (res.values[`dc.cable.${s}`] > 0 || s === 4 || s === 6) keys.push(`dc.cable.${s}`, `dc.connectors.${s}`);
+  keys.push('ac.mv');
   for (const s of doc.acSegments) keys.push(`ac.seg.${s.id}.phase`, `ac.seg.${s.id}.pe`, `ac.seg.${s.id}.lugs`);
   keys.push(...Object.keys(res.ac.metresByCable).map((k) => `ac.cable.${k}`), ...Object.keys(res.ac.lugsBySize).map((k) => `ac.lugs.${k}`));
   keys.push('mnt.modules', 'mnt.rail.m', ...Object.keys(res.mounting.bought.railPieces).sort(),
     'mnt.splices', 'mnt.endClamps', 'mnt.midClamps', 'mnt.supports',
     ...(doc.mounting && doc.mounting.sets.length > 1 ? doc.mounting.sets.map((s) => `mnt.set.${s.id}.supports`) : []),
-    'mnt.groundClips', 'mnt.groundLugs', 'mnt.cableClips');
+    'mnt.groundClips', 'mnt.groundLugs', 'mnt.cableClips', 'mnt.rows');
   keys.push('rw.tray.m', ...Object.keys(res.raceway.bySize).map((z) => `rw.tray.${z}.m`),
     'rw.tray.pieces', ...Object.keys(res.raceway.bySize).map((z) => `rw.tray.${z}.pieces`),
     'rw.tray.covers', 'rw.tray.clamps', 'rw.tray.joints', 'rw.tray.bolts',

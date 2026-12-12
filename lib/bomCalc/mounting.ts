@@ -307,10 +307,19 @@ export function mountingValues(doc: MountingDoc, r: MountingResult): Record<stri
     'mnt.modules': r.modules, 'mnt.rail.m': r.bought.railM, 'mnt.splices': r.bought.splices, 'mnt.supports': r.bought.supports,
     'mnt.endClamps': r.bought.endClamps, 'mnt.midClamps': r.bought.midClamps, 'mnt.groundClips': r.bought.groundClips,
     'mnt.groundLugs': r.bought.groundLugs, 'mnt.cableClips': r.bought.cableClips,
+    'mnt.rows': moduleRows(doc, r),
     ...r.bought.railPieces,
   };
   if (doc.sets.length > 1) for (const s of doc.sets) v[`mnt.set.${s.id}.supports`] = r.supportsBySet[s.id] ?? 0;
   return v;
+}
+
+/** Module rows over all arrays (rail lines ÷ rails per row) — the workbooks' "Total ARRay". */
+export function moduleRows(doc: MountingDoc, r: MountingResult): number {
+  return r.arrays.reduce((x, a) => {
+    const s = doc.sets.find((z) => z.id === a.setId);
+    return x + Math.round(a.lines / Math.max(1, Math.round(s?.railsPerRow || 1)));
+  }, 0);
 }
 
 /** Part keys in the order a BOM lists them. */

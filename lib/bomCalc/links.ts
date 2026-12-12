@@ -18,7 +18,7 @@
  */
 import type { BomCalcDoc } from './index.ts';
 import type { DcResult } from './dc.ts';
-import type { AcResult } from './ac.ts';
+import { MV_FROM_V, type AcResult } from './ac.ts';
 import type { BomRow } from './bom.ts';
 import { sizeLabel, type RacewayResult } from './raceway.ts';
 import { STANDARD_OM_ITEMS, type CivilResult } from './civil.ts';
@@ -62,6 +62,7 @@ export function describeKey(doc: BomCalcDoc, key: string): KeyInfo | null {
   if (m) return k(`PV cable ${m[1]} mm²`, 'dc', 'm');
   m = /^dc\.connectors\.(\d+)$/.exec(key);
   if (m) return k(`PV connectors ${m[1]} mm`, 'dc', 'pairs');
+  if (key === 'ac.mv') return k('MV connection (1 = yes, 0 = LV only)', 'ac', 'sets');
   m = /^ac\.seg\.([^.]+)\.(phase|pe|lugs)$/.exec(key);
   if (m) {
     const s = doc.acSegments.find((x) => x.id === m![1]);
@@ -105,6 +106,7 @@ export function describeKey(doc: BomCalcDoc, key: string): KeyInfo | null {
     'mnt.splices': ['Rail splices', 'pcs'], 'mnt.endClamps': ['End clamps', 'pcs'], 'mnt.midClamps': ['Mid clamps', 'pcs'],
     'mnt.supports': ['Rail supports (all sets)', 'pcs'], 'mnt.groundClips': ['Grounding clips', 'pcs'],
     'mnt.groundLugs': ['Grounding lugs', 'pcs'], 'mnt.cableClips': ['Module cable clips', 'pcs'],
+    'mnt.rows': ['Module rows on the mounting', 'rows'],
   };
   if (mt[key]) {
     const sets = doc.mounting?.sets ?? [];
@@ -170,6 +172,11 @@ export function explainKey(doc: BomCalcDoc, values: Record<string, number>, dc: 
       [{ label: s.label, detail: `${s.circuits} × (${per}) × ${s.pe?.count ?? 0}`, value }]);
     return out('Conductors × 2 ends', [{ label: s.label, detail: `${s.circuits} × (3 × ${s.runs} + ${s.neutrals}) × 2`, value }]);
   }
+  if (key === 'ac.mv') {
+    const mv = doc.acSegments.filter((s) => s.voltageV >= MV_FROM_V);
+    return out('1 when an AC segment of 1 kV or more has circuits, else 0',
+      mv.map((s) => ({ label: s.label, detail: `${s.voltageV / 1000} kV, ${s.circuits} circuit${s.circuits === 1 ? '' : 's'}`, value: s.circuits > 0 ? 1 : 0 })));
+  }
   m = /^ac\.cable\.(\S+) (\d+)$/.exec(key);
   if (m) {
     const parts = ac.segments.flatMap((r) => {
@@ -211,6 +218,10 @@ function explainMounting(doc: BomCalcDoc, mt: MountingResult, key: string, out: 
     const rows = mt.arrays.filter((a) => a.lines > 0).map((a) => { const [detail, value] = f(a); return { label: name(a), detail, value }; });
     return out(rule, [...rows, ...spare(mt.needed[k] as number, mt.bought[k] as number, parts)]);
   };
+  if (key === 'mnt.rows') return out('Σ arrays: rail lines ÷ rails per row', mt.arrays.map((a) => {
+    const rails = Math.max(1, setOf(a.setId)?.railsPerRow ?? 1);
+    return { label: name(a), detail: `${a.lines} ÷ ${rails}`, value: Math.round(a.lines / rails) };
+  }));
   if (key === 'mnt.modules') return out('Σ arrays: rows × modules per row', mt.arrays.map((a) => ({ label: name(a), detail: `${a.lines / Math.max(1, setOf(a.setId)?.railsPerRow ?? 1)} × ${a.lines ? a.modules / (a.lines / Math.max(1, setOf(a.setId)?.railsPerRow ?? 1)) : 0}`, value: a.modules })));
   if (key === 'mnt.rail.m') {
     const rows = Object.entries(mt.bought.railPieces).map(([k, n]) => { const len = Number(k.slice(9)) / 1000; return { label: `${fmtM(len)} m`, detail: `${n} × ${fmtM(len)}`, value: r2(n * len) }; });

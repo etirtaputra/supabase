@@ -20,6 +20,9 @@ import { acResistance, CABLE_TYPES, cableTypeFromName, type CableType } from './
 import type { Check, ValueSource } from './dc.ts';
 import { cableAmpacity, type CableCatalogue, type Laying } from './specs.ts';
 
+/** A segment at or above this voltage is a medium-voltage (MV) connection. */
+export const MV_FROM_V = 1000;
+
 export interface AcSegment {
   id: string;
   label: string;

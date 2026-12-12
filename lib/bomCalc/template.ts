@@ -58,15 +58,17 @@ export function standardRows(): BomRow[] {
 
     typedRow('switchgear', 'AC Combiner Panel', 'sets', 1),
     typedRow('switchgear', 'Solar Service Breaker panel', 'sets', 1),
-    typedRow('switchgear', 'Panel MVMDP 20 kV', 'sets'),
-    typedRow('switchgear', 'Transformer step-up 0.8 kV – 20 kV', 'sets'),
+    // One MV panel and one step-up transformer when the plant connects at MV, none when LV only.
+    linkedRow('switchgear', 'Panel MVMDP 20 kV', 'sets', 'ac.mv'),
+    linkedRow('switchgear', 'Transformer step-up 0.8 kV – 20 kV', 'sets', 'ac.mv'),
     typedRow('switchgear', 'Termination at interconnection point and modification', 'sets'),
     typedRow('switchgear', 'Zero export', 'sets'),
     linkedRow('switchgear', 'Inverter station (support, canopy, civil)', 'sets', 'civil.stations'),
 
     linkedRow('grounding', 'Grounding cable inverter to AC combiner', 'm', 'ac.seg.inv.pe'),
     linkedRow('grounding', 'Grounding cable AC combiner to grounding rod', 'm', 'ac.seg.feeder.pe'),
-    typedRow('grounding', 'Grounding cable (PV) NYA 1×6 mm²', 'm'),
+    // Hon Chuan workbooks ('Kabel DC'): Total ARRay × 4 + 250 — 4 m a module row, 250 m to the pits.
+    { ...linkedRow('grounding', 'Grounding cable (PV) NYA 1×6 mm²', 'm', 'mnt.rows', 4, 250), remarks: 'Module rows × 4 m + 250 m (EPC workbook rule).' },
     typedRow('grounding', 'Grounding cable (PV) NYA 1×35 mm²', 'm'),
     typedRow('grounding', 'Accessories grounding cable, grounding test box', 'overall', 1),
     linkedRow('grounding', 'Grounding pit, rod and accessories', 'set', 'civil.pits'),

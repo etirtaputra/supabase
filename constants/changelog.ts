@@ -20,6 +20,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-12T13:26:43Z",
+    title: "Kalkulator BOM: baris arde PV dan panel MV terhubung ke hitungan, spesifikasi kabel PV dilengkapi",
+    details: [
+      "Kalkulasi baru: kabel arde PV NYA 1×6 mm² = jumlah baris modul × 4 m + 250 m (aturan workbook EPC 'Total ARRay × 4 + 250'). Jumlah baris modul diambil dari tab Mounting.",
+      "Kalkulasi baru: Panel MVMDP 20 kV dan trafo step-up = 1 bila ada segmen AC tegangan menengah (≥ 1 kV) dengan sirkuit, 0 bila hanya TR.",
+      "Kalkulasi yang sudah tersimpan tidak berubah. Engineer tetap bisa mengganti baris ke angka ketik, atau menghubungkan baris lama lewat pilihan link.",
+      "Tetap diketik: NYA 1×35 mm², kabel RS485, panel AC combiner, panel breaker, terminasi, zero export. Workbook hanya berisi angka ketik untuk baris ini.",
+      "Katalog: 12 kabel PV (JJLAPP, Slocable, Suntree, Sunkean 4/6/10 mm²) kini punya rating 60 °C (EN 50618 Tabel A.3). Kabel PV siap: 19 dari 23.",
+    ],
+  },
+  {
     at: "2026-12-12T12:30:00Z",
     title: "Kalkulator BOM: tombol Fix untuk inverter, string dan PVsyst",
     details: [
