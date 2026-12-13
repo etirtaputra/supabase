@@ -20,6 +20,12 @@
  * 2026-12-10: refreshed to the BOM as submitted to the client (R2, 9 %
  * default margin, panels 15 %, transformer 12 %; the DC combiner panels and
  * the SSB → transformer feeder added; O&M quoted apart, not inside the EPC).
+ *
+ * 2026-12-14: refreshed to R2 as the engineers edited it on 2026-12-10 03:58
+ * (owner: "re-update using the Hon Chuan R2"). The feeder is now 6 × NYY 240
+ * a phase with 3 × NYA 240 earth (it was 4 × NYY 300, too small), the AC
+ * trays are 400 × 100 and 800 × 100, and the tray accessories sit inside
+ * R2's tray prices. Total excl. PPN in R2: Rp 22,308,923,180.
  */
 import { newBomCalcDoc, type BomCalcDoc } from './index.ts';
 import { costLinked, linkedRow, typedRow } from './template.ts';
@@ -100,30 +106,34 @@ export function honChuanR2Example(): BomCalcDoc {
 
   // 'Kabel AC'. Inverter cable E7 = 5 inverters at 18 m and 4 at 16 m, less
   // 1.25 m per position; earth K7 likewise; spares E12/K12 go on the BOM rows.
-  const inv = { currentA: 238.2, cableType: 'NYY' as const, sizeMm2: 185, ampacityA: 511, k1: 0.94, pe: { cableType: 'NYA' as const, sizeMm2: 95, count: 1 } };
+  // Rating: NYY 185 409 A in air (Jembo, 'Kabel AC'!N11).
+  const inv = { currentA: 238.2, cableType: 'NYY' as const, sizeMm2: 185, ampacityA: 409, k1: 0.94, pe: { cableType: 'NYA' as const, sizeMm2: 95, count: 1 } };
   doc.acSegments = [
     seg({ id: 'inv5', label: 'Inverter → AC combiner (INV 1–5)', circuits: 5, lengthM: 18 - 5 * 1.25, ...inv }),
     seg({ id: 'inv4', label: 'Inverter → AC combiner (INV 6–9)', circuits: 4, lengthM: 16 - 4 * 1.25, ...inv }),
-    // C8 = (2+4+8+50+30+5+16+30+6+8) × 3 × 4 — R2 cut the feeder from 5 runs
-    // to 4, while its own ampacity block (rows 139–143) still needs 2,679.75 A.
-    // Earth G8 = 2 × NYA 300 on 151 m (the +8 m of the phase route left off).
-    seg({ id: 'feeder', label: 'AC combiner → interconnection', lengthM: 159, currentA: 9 * 238.2, sizeMm2: 300, runs: 4, ampacityA: 587, k1: 0.91,
-      pe: { cableType: 'NYA', sizeMm2: 300, count: 2 } }),
-    // Submitted R2 'Kabel AC'!C8 adds 20 m SSB → transformer, same 4 × NYY 300 a phase, no separate earth.
-    seg({ id: 'ssbtr', label: 'SSB → transformer', lengthM: 20, currentA: 9 * 238.2, sizeMm2: 300, runs: 4, ampacityA: 587, k1: 0.91 }),
+    // C8 = 159 m × 3 × 6 = 2,862 m: NYY 1C × 240, 6 runs a phase. R2's KHA
+    // block: 485 A in air (Jembo), k1 = 1 ÷ 1.0638 = 0.94; 6 × 485 × 0.94 =
+    // 2,735 A against the 2,679.75 A needed. Earth G8 = 3 × NYA 240 on 151 m
+    // (the +8 m of the phase route left off — the calculator uses 159 m).
+    seg({ id: 'feeder', label: 'AC combiner → interconnection', lengthM: 159, currentA: 9 * 238.2, sizeMm2: 240, runs: 6, ampacityA: 485, k1: 0.94,
+      pe: { cableType: 'NYA', sizeMm2: 240, count: 3 } }),
+    // C9 = 20 m × 3 × 6 = 360 m SSB → transformer, same 6 × NYY 240 a phase, no separate earth.
+    seg({ id: 'ssbtr', label: 'SSB → transformer', lengthM: 20, currentA: 9 * 238.2, sizeMm2: 240, runs: 6, ampacityA: 485, k1: 0.94 }),
     // B10 = (2.5+8+6.5+1.5+4+1.5+2) × 3.
     // MV current = 3,500 kVA ÷ (√3 × 20 kV) = 101 A. R2 gives no rating for the
     // N2XSY 50, and a rating is never invented here — the AC tab asks for it.
     seg({ id: 'mv', label: 'MV transformer → cubicle → interconnection', cableType: 'N2XSY', sizeMm2: 50, voltageV: 20000, lengthM: 26, currentA: 101 }),
   ];
 
-  // 'Tray DCAC'. One price per tray size here (stick = 3 m × R2's Rp/m). R2
-  // prices the same size differently on the DC and AC side (300 × 100:
-  // Rp 356,000 DC, Rp 296,000 AC) — the example takes the side with more metres.
+  // 'Tray DCAC'. One price per tray size here (stick = 3 m × R2's Rp/m), from
+  // R2's detail rows. R2 prices some sizes differently on the DC and AC side
+  // (400 × 100: Rp 440,000 DC, Rp 348,000 AC; 200 × 100: Rp 272,000 DC,
+  // Rp 244,000 AC) — the example takes the side with more metres. R2's BOM
+  // rows 64–67 blend sizes into four classes, so its Rp/m there differs.
   const rw = newRacewayDoc();
   const sizes: [number, number, number][] = [
     [50, 50, 102_000], [100, 50, 144_000], [100, 100, 187_000], [150, 100, 230_000],
-    [200, 100, 272_000], [300, 100, 296_000], [400, 100, 440_000],
+    [200, 100, 272_000], [300, 100, 356_000], [400, 100, 440_000], [800, 100, 568_000],
   ];
   rw.sizes = sizes.map(([w, h, perM]) => ({ widthMm: w, heightMm: h, stickCost: perM * 3, coverCost: null }));
   rw.trays = [
@@ -144,20 +154,21 @@ export function honChuanR2Example(): BomCalcDoc {
     dcTray('t36', 'Factory Timur 1 B', '50x50', 22, 6), dcTray('t37', 'Factory Timur 1 out', '300x100', 26, 318),
     dcTray('t39', 'Factory Timur 2 A', '50x50', 60, 28), dcTray('t40', 'Factory Timur 2 A', '100x50', 12, 36),
     dcTray('t41', 'Factory Timur 2 B', '50x50', 22, 6), dcTray('t42', 'Factory Timur 2 out', '400x100', 40, 360),
-    // AC side (rows 78–94): the cables follow the AC tab — more feeder runs, fuller tray.
+    // AC side (rows 78–94): the cables follow the AC tab. The feeder (18 × NYY 240
+    // + 3 × NYA 240) runs in 800 × 100 from the ACDP to the transformer.
     { id: 'a78', label: 'INV → ACDP', lengthM: 12, size: '400x100', cables: [
       { id: 'a78a', label: 'NYY 185 (INV 1–5)', source: { kind: 'seg', segId: 'inv5', part: 'phase' }, odMm: 24.9 },
       { id: 'a78b', label: 'NYY 185 (INV 6–9)', source: { kind: 'seg', segId: 'inv4', part: 'phase' }, odMm: 24.9 },
       { id: 'a78c', label: 'NYA 95 earth (INV 1–5)', source: { kind: 'seg', segId: 'inv5', part: 'pe' }, odMm: 15.5 },
       { id: 'a78d', label: 'NYA 95 earth (INV 6–9)', source: { kind: 'seg', segId: 'inv4', part: 'pe' }, odMm: 15.5 },
     ] },
-    { id: 'a83', label: 'ACDP → PBI', lengthM: 150, size: '300x100', cables: [
-      { id: 'a83a', label: 'NYY 300 feeder', source: { kind: 'seg', segId: 'feeder', part: 'phase' }, odMm: 31 },
-      { id: 'a83b', label: 'NYA 300 earth', source: { kind: 'seg', segId: 'feeder', part: 'pe' }, odMm: 27 },
+    { id: 'a83', label: 'ACDP → PBI', lengthM: 150, size: '800x100', cables: [
+      { id: 'a83a', label: 'NYY 240 feeder', source: { kind: 'seg', segId: 'feeder', part: 'phase' }, odMm: 28 },
+      { id: 'a83b', label: 'NYA 240 earth', source: { kind: 'seg', segId: 'feeder', part: 'pe' }, odMm: 24.2 },
     ] },
-    { id: 'a88', label: 'PBI → transformer', lengthM: 15, size: '300x100', cables: [
-      { id: 'a88a', label: 'NYY 300 feeder', source: { kind: 'seg', segId: 'feeder', part: 'phase' }, odMm: 31 },
-      { id: 'a88b', label: 'NYA 300 earth', source: { kind: 'seg', segId: 'feeder', part: 'pe' }, odMm: 27 },
+    { id: 'a88', label: 'PBI → transformer', lengthM: 15, size: '800x100', cables: [
+      { id: 'a88a', label: 'NYY 240 feeder', source: { kind: 'seg', segId: 'feeder', part: 'phase' }, odMm: 28 },
+      { id: 'a88b', label: 'NYA 240 earth', source: { kind: 'seg', segId: 'feeder', part: 'pe' }, odMm: 24.2 },
     ] },
     { id: 'a93', label: 'Transformer → interconnection', lengthM: 25, size: '200x100', cables: [
       { id: 'a93a', label: 'N2XSY 50 MV', source: { kind: 'seg', segId: 'mv', part: 'phase' }, odMm: 44.8 },
@@ -241,18 +252,19 @@ export function honChuanR2Example(): BomCalcDoc {
       { cost: 280, install: 90, brand: 'Mibet', remarks: 'Stainless bolts and ring plates named in the offer.' }),
 
     // 4. AC and DC cable
-    priced(linkedRow('ac_dc_cable', 'Solar cable 6 mm²', 'm', 'dc.cable.6'), { cost: 18_249, install: 3_500, brand: 'Sunkean (Leapfrog)' }),
-    priced(linkedRow('ac_dc_cable', 'Solar cable 4 mm²', 'm', 'dc.cable.4'), { cost: 13_860, install: 4_000, brand: 'Jjlap' }),
+    priced(linkedRow('ac_dc_cable', 'Solar cable 6 mm²', 'm', 'dc.cable.6'), { cost: 18_249, install: 3_500, brand: 'Jembo Cable' }),
+    priced(linkedRow('ac_dc_cable', 'Solar cable 4 mm²', 'm', 'dc.cable.4'), { cost: 13_860, install: 4_000, brand: 'Jembo Cable' }),
     priced(linkedRow('ac_dc_cable', 'PV connector and accessories 6 mm', 'pairs', 'dc.connectors.6'), { cost: 35_000, install: 6_000, brand: 'Suntree' }),
     priced(linkedRow('ac_dc_cable', 'PV connector and accessories 4 mm', 'pairs', 'dc.connectors.4'), { cost: 25_000, install: 3_500, brand: 'Suntree',
       remarks: 'R2 counts all 180 strings (540 pairs); only the 82 on 4 mm² need them (246 pairs).' }),
     priced(linkedRow('ac_dc_cable', 'AC cable inverter 330KTL to AC combiner: NYY 1C×185 mm²', 'm', 'ac.cable.NYY 185', 1, 18.75), { cost: 514_500, install: 30_000, brand: 'Jembo Cable',
       remarks: "+18.75 m spare ('Kabel AC'!E12). R2's quote column beside it says Rp 750,000." }),
-    priced(linkedRow('ac_dc_cable', 'AC cable AC combiner to interconnection: NYY 1C×300 mm²', 'm', 'ac.cable.NYY 300', 1, 15), { cost: 812_700, install: 40_000, brand: 'Jembo Cable',
-      remarks: "ACDP → SSB 159 m + SSB → transformer 20 m, 4 runs a phase, +15 m spare ('Kabel AC'!C12)." }),
+    priced(linkedRow('ac_dc_cable', 'AC cable AC combiner to interconnection: NYY 1C×240 mm²', 'm', 'ac.cable.NYY 240', 1, 18), { cost: 656_250, install: 40_000, brand: 'Jembo Cable',
+      remarks: "ACDP → SSB 159 m + SSB → transformer 20 m, 6 runs a phase, +18 m spare ('Kabel AC'!C12)." }),
     priced(linkedRow('ac_dc_cable', 'AC cable MV transformer to cubicle to interconnection: N2XSY 1C×50 mm²', 'm', 'ac.seg.mv.phase', 1, 7), { cost: 240_450, install: 15_000, brand: 'Jembo Cable',
       remarks: "+7 m spare ('Kabel AC'!B12)." }),
-    priced(typedRow('ac_dc_cable', 'Other AC cables and accessories (cable lugs, insulation)', 'lot', 1), { cost: 28_841_000, brand: 'GAE cable lugs' }),
+    priced(typedRow('ac_dc_cable', 'Other AC cables and accessories (cable lugs, insulation)', 'lot', 1), { cost: 48_495_000, brand: 'GAE cable lugs',
+      remarks: 'R2 row 32: lugs for 240, 185 and 95 mm² with vinyl caps.' }),
 
     // 5. AC switchgear
     priced(linkedRow('switchgear', 'DC Combiner Panel (20 DC MCB, one a string)', 'sets', 'inv.count'), { cost: 20_026_000, margin: 0.15, install: 150_000,
@@ -260,8 +272,8 @@ export function honChuanR2Example(): BomCalcDoc {
     priced(typedRow('switchgear', 'AC Combiner Panel (ACB 3200A 66kA 1140V motorised)', 'sets', 1), { cost: 499_000_000, margin: 0.15, install: 10_000_000,
       remarks: 'ACB 3P 3200A motorised ×1, MCCB 3P 320A ×9, MCCB 3P 125A ×1, PM5560, CT 3200/5 ×3, aux trafo, pilot lamps.' }),
     priced(typedRow('switchgear', 'Solar Service Breaker panel (ACB 3200A 66kA 1140V manual)', 'sets', 1), { cost: 172_000_000, margin: 0.15, install: 3_500_000 }),
-    priced(typedRow('switchgear', 'Panel MVMDP 20 kV', 'sets', 1), { cost: 250_000_000, margin: 0.15, install: 17_000_000, brand: 'SM6-4 DM1A motorised, CT 100–200A, VT, P3U30' }),
-    priced(typedRow('switchgear', 'Transformer step-up PLTS 0.8 kV – 20 kV 3,500 kVA Cu', 'sets', 1), { cost: 1_200_000_000, margin: 0.12, install: 30_000_000 }),
+    priced(typedRow('switchgear', 'Panel MV Cubicle 20 kV', 'sets', 1), { cost: 250_000_000, margin: 0.15, install: 17_000_000, brand: 'SM6-4 DM1A motorised, CT 100–200A, VT, P3U30' }),
+    priced(typedRow('switchgear', 'Transformer step-up PLTS 0.8 kV – 20 kV 3,500 kVA Cu', 'sets', 1), { cost: 1_200_000_000, margin: 0.12, install: 30_000_000, brand: 'B&D' }),
     priced(typedRow('switchgear', 'Termination at interconnection point and modification on existing', 'sets', 1), { cost: 29_500_000, install: 7_000_000, brand: 'Raychem MV termination + accessories' }),
     priced(typedRow('switchgear', 'Zero export', 'sets', 1), { cost: 28_000_000, install: 5_000_000, brand: 'Janitza' }),
     priced(linkedRow('switchgear', 'Inverter station (support, canopy, civil)', 'sets', 'civil.stations'), { cost: 28_148_000 / 9, install: 3_000_000,
@@ -270,8 +282,8 @@ export function honChuanR2Example(): BomCalcDoc {
     // 6. Grounding
     priced(linkedRow('grounding', 'Grounding cable inverter 330KTL to AC combiner: NYA 1C×95 mm²', 'm', 'ac.cable.NYA 95', 1, 9.25), { cost: 253_050, install: 15_000, brand: 'Jembo Cable',
       remarks: "+9.25 m spare ('Kabel AC'!K12)." }),
-    priced(linkedRow('grounding', 'Grounding cable AC combiner to grounding rod: NYA 1×300 mm²', 'm', 'ac.seg.feeder.pe', 1, 7), { cost: 800_100, install: 40_000, brand: 'Jembo Cable',
-      remarks: "+7 m spare. R2 measures the earth on 151 m, the phases on 159 m." }),
+    priced(linkedRow('grounding', 'Grounding cable AC combiner to grounding rod: NYA 1×240 mm²', 'm', 'ac.seg.feeder.pe', 1, 7), { cost: 645_750, install: 40_000, brand: 'Jembo Cable',
+      remarks: "+7 m spare. R2 measures the earth on 151 m (460 m), the phases on 159 m." }),
     priced(typedRow('grounding', 'Grounding cable transformer to grounding rod: NYA 1×70 mm²', 'm', 30), { cost: 181_650, install: 15_000, brand: 'Jembo Cable' }),
     priced(typedRow('grounding', 'Grounding cable (PV) NYA 1×6 mm²', 'm', 1758), { cost: 15_750, install: 2_500, brand: 'Jembo Cable', remarks: "'Kabel DC'!T23 = 377 × 4 + 250." }),
     priced(typedRow('grounding', 'Grounding cable (PV) NYA 1×16 mm²', 'm', 188), { cost: 43_050, install: 2_500, brand: 'Jembo Cable', remarks: "'Kabel DC'!T24 = 53 + 135." }),
@@ -283,9 +295,9 @@ export function honChuanR2Example(): BomCalcDoc {
     // 7. Cable raceway — one row per tray size, as R2 prices them by size class.
     tray('50x50', '50 × 50', 20_000), tray('100x50', '100 × 50', 20_000),
     tray('100x100', '100 × 100', 30_000), tray('150x100', '150 × 100', 30_000), tray('200x100', '200 × 100', 30_000),
-    tray('300x100', '300 × 100', 40_000), tray('400x100', '400 × 100', 30_000),
-    priced(typedRow('raceway', 'Tray accessories (R2: 5–10 % on DC trays, 50 % on AC trays)', 'lot', 1), { cost: 4_758_300 + 1_301_200 + 3_446_400 + 29_558_000,
-      remarks: "'Tray DCAC'!H52 + H57 + H63 + H97. The calculator counts clamps, joints and bolts per piece instead; a %-of-tray option is not built yet." }),
+    tray('300x100', '300 × 100', 30_000), tray('400x100', '400 × 100', 30_000), tray('800x100', '800 × 100', 40_000),
+    priced(typedRow('raceway', 'Tray accessories (R2: 5 % on DC trays, 50 % on AC trays)', 'lot', 1), { cost: 4_758_300 + 1_301_200 + 3_446_400 + 51_998_000,
+      remarks: "'Tray DCAC'!H52 + H57 + H63 + H97. R2 puts them inside its tray Rp/m; here they are one lot. A %-of-tray option is not built yet." }),
     priced(linkedRow('raceway', 'Flexible metal conduit, with accessories', 'm', 'rw.conduit', 1, 250), { cost: 14_660_000 / 934, install: 3_750,
       remarks: "+250 m for monitoring ('Tray DCAC'!B120). Cost = R2's Rp 14.66 m ÷ 934 m (20 mm and 32 mm mixed)." }),
     priced(typedRow('raceway', 'Weatherproof sealant for cable conduits', 'overall', 1), { cost: 1_500_000, brand: 'Sika Bom, Duct Seal' }),

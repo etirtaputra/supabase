@@ -20,6 +20,17 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-13T23:50:52Z",
+    title: "Kalkulator BOM: contoh terisi diperbarui ke Hon Chuan R2 terbaru",
+    details: [
+      "Kabel feeder AC combiner ke interkoneksi sekarang 6 × NYY 1C×240 mm² per fasa (dulu 4 × NYY 300, kurang). Kapasitas 2.735 A, kebutuhan 2.680 A: lolos.",
+      "Arde feeder 3 × NYA 1×240 mm². Tray AC ACDP → PBI → trafo pakai ukuran 800 × 100.",
+      "Aksesoris kabel AC (skun 240/185/95) Rp 48,5 jt. Aksesoris tray: 5 % di tray DC, 50 % di tray AC.",
+      "Total tanpa PPN Rp 22,197 M; Excel R2 Rp 22,309 M. Selisih karena kalkulator tidak menghitung dua kali kabel DC Factory Timur 2 dan konektor 4 mm.",
+      "Kalkulasi yang sudah disimpan dari contoh lama tidak berubah. Klik Contoh terisi untuk versi baru.",
+    ],
+  },
+  {
     at: "2026-12-12T13:26:43Z",
     title: "Kalkulator BOM: baris arde PV dan panel MV terhubung ke hitungan, spesifikasi kabel PV dilengkapi",
     details: [

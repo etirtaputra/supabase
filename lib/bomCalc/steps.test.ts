@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeBomCalc } from './index.ts';
 import { honChuanR2Example } from './examples.ts';
+import { honChuanR2Submitted } from './honChuanFixtures.ts';
 import { placeChecks, stepStates, readiness, isConfirmed, typedRows, STEPS, SECTION_STEP, STEP_LINKS, issueKey, issueSpot } from './steps.ts';
 
 const doc = honChuanR2Example();
@@ -28,8 +29,11 @@ test('problems land beside the work that causes them', () => {
   const at = (where: string) => issues.find((i) => i.where === where);
   assert.equal(at('Atap Oil Grinder')?.section, 'dc');
   assert.equal(at('Atap Oil Grinder')?.step, 'array');
-  assert.equal(at('AC combiner → interconnection')?.section, 'ac');
-  assert.equal(at('AC combiner → interconnection')?.step, 'cables');
+  // The 4-run feeder of R2 as submitted lands in the AC cable tab.
+  const sub = honChuanR2Submitted();
+  const feeder = placeChecks(sub, computeBomCalc(sub)).find((i) => i.where === 'AC combiner → interconnection' && i.level === 'error');
+  assert.equal(feeder?.section, 'ac');
+  assert.equal(feeder?.step, 'cables');
   assert.equal(at('PVsyst')?.step, 'project');
   const row = doc.rows.find((r) => r.description === 'Temporary warehouse')!;
   assert.equal(at('Temporary warehouse')?.rowId, row.id);
@@ -47,7 +51,9 @@ test('errors come first, in step order', () => {
 test('step states count the R2 problems', () => {
   const s = stepStates(issues);
   assert.equal(s.array.errors, 1);     // Oil Grinder voltage drop
-  assert.equal(s.cables.errors, 2);    // feeder and SSB → transformer, 4 runs too few
+  assert.equal(s.cables.errors, 0);    // the feeder is 6 × NYY 240 since 2026-12-10
+  const sub = honChuanR2Submitted();
+  assert.equal(stepStates(placeChecks(sub, computeBomCalc(sub))).cables.errors, 2, 'R2 as submitted: feeder and SSB → transformer, 4 runs too few');
   assert.equal(s.bom.errors, 0);
   assert.ok(s.bom.unpriced > 0);
 });

@@ -1,17 +1,18 @@
 /**
  * One-click fixes and resize ideas (lib/bomCalc/fixes.ts) on the Hon Chuan R2
- * worked example. A suggestion is offered only when the calculation says it
- * works, and its preview tells the whole story before the click.
+ * worked example as submitted on 2026-12-10, with its 4-run feeder
+ * (honChuanFixtures.ts). A suggestion is offered only when the calculation
+ * says it works, and its preview tells the whole story before the click.
  */
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeBomCalc } from './index.ts';
-import { honChuanR2Example } from './examples.ts';
+import { honChuanR2Submitted } from './honChuanFixtures.ts';
 import { placeChecks } from './steps.ts';
 import { suggestFixes, previewFix, rowForKey, categoryForKey, fixTarget, fixChipText } from './fixes.ts';
 import type { CableCatalogue } from './specs.ts';
 
-const doc = honChuanR2Example();
+const doc = honChuanR2Submitted();
 const res = computeBomCalc(doc);
 const nyy = (size: number, surface: number): CableCatalogue => ({
   componentId: `nyy${size}`, model: `NYY 1 x ${size} mm2`, sizeMm2: size, cores: 1,

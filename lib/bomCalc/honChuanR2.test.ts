@@ -1,7 +1,8 @@
 /**
  * The Hon Chuan R2 example (lib/bomCalc/examples.ts) against the workbook it
  * was translated from — "Bill of Material - Hon Chuan R2", as submitted to the
- * client (refreshed 2026-12-10 from the 2026-12-02 draft). Each
+ * client (refreshed 2026-12-10 from the 2026-12-02 draft), and as the engineers
+ * edited it on 2026-12-10 03:58 (refreshed 2026-12-14: feeder 6 × NYY 240). Each
  * quantity either equals the R2 cell named beside it, or differs for the
  * reason given (an R2 error the calculator does not repeat). Never change a
  * number here to make a build pass: change the example, or say out loud that
@@ -11,6 +12,7 @@ import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { computeBomCalc } from './index.ts';
 import { honChuanR2Example } from './examples.ts';
+import { honChuanR2Submitted } from './honChuanFixtures.ts';
 import { stringVdPct } from './dc.ts';
 
 const doc = honChuanR2Example();
@@ -47,20 +49,32 @@ test("Hon Chuan R2: the 3.5 % rule passes Oil Grinder only on R2's module figure
   assert.ok(res.checks.some((c) => c.where === 'Atap Oil Grinder' && /10 mm² drops 2\.24 %; 6 mm² passes up to a 662 m loop/.test(c.message)));
 });
 
-test('Hon Chuan R2: AC cable equals R2, and the 4-run feeder is caught', () => {
-  // Submitted R2: the NYY 185 spare fell from 27.75 m to 18.75 m (336 → 327), and the
-  // feeder gained 20 m SSB → transformer: (159 + 20) × 3 × 4 + 15 = 2,163 (was 1,923).
+test('Hon Chuan R2: AC cable equals R2, and the 6-run NYY 240 feeder passes', () => {
+  // R2 of 2026-12-10 03:58: feeder (159 + 20) × 3 × 6 + 18 = 3,240 m of NYY 1C×240.
   assert.equal(row(/inverter 330KTL to AC combiner: NYY/).qty, 327);       // 'Kabel AC'!E13
-  assert.equal(row(/combiner to interconnection: NYY 1C×300/).qty, 2163);  // 'Kabel AC'!C13
+  assert.equal(row(/combiner to interconnection: NYY 1C×240/).qty, 3240);  // 'Kabel AC'!C13
   assert.equal(row(/MV transformer to cubicle/).qty, 85);                   // 'Kabel AC'!B13
   assert.equal(row(/inverter 330KTL to AC combiner: NYA/).qty, 112);       // 'Kabel AC'!K13
-  assert.equal(row(/combiner to grounding rod: NYA 1×300/).qty, 325, "'Kabel AC'!G13 is 309: it measures the earth on 151 m, the phases on 159 m");
-  // 4 × 587 A × 0.91 against 1.25 × 9 × 238.2 A — R2's own block still says 5 runs.
+  assert.equal(row(/combiner to grounding rod: NYA 1×240/).qty, 484, "'Kabel AC'!G13 is 460: it measures the earth on 151 m, the phases on 159 m");
+  // 6 × 485 A × 0.94 = 2,735.4 A against 1.25 × 9 × 238.2 A = 2,679.75 A (R2's KHA block).
   for (const where of ['AC combiner → interconnection', 'SSB → transformer']) {
-    assert.ok(res.checks.some((c) => c.level === 'error' && c.where === where && /2136\.68 A/.test(c.message) && /2679\.75 A/.test(c.message)), where);
+    assert.ok(res.checks.some((c) => c.level === 'ok' && c.where === where && /6 × NYY 240: 2735\.4 A ≥ 2679\.75 A/.test(c.message)), where);
+  }
+});
+
+test('Hon Chuan R2 as submitted: the 4-run NYY 300 feeder is caught', () => {
+  const sub = honChuanR2Submitted();
+  const r = computeBomCalc(sub);
+  const q = (re: RegExp) => r.rows.find((p) => p.id === sub.rows.find((x) => re.test(x.description))!.id)!.qty;
+  // (159 + 20) × 3 × 4 + 15 = 2,163 m; earth 159 × 2 + 7 = 325 m.
+  assert.equal(q(/combiner to interconnection: NYY 1C×300/), 2163);
+  assert.equal(q(/combiner to grounding rod: NYA 1×300/), 325);
+  // 4 × 587 A × 0.91 against 1.25 × 9 × 238.2 A.
+  for (const where of ['AC combiner → interconnection', 'SSB → transformer']) {
+    assert.ok(r.checks.some((c) => c.level === 'error' && c.where === where && /2136\.68 A/.test(c.message) && /2679\.75 A/.test(c.message)), where);
   }
   // The error names the fix: 5 runs give 2,671 A, still short, so it asks for 6.
-  assert.ok(res.checks.some((c) => c.where === 'SSB → transformer' && /needs 6 runs a phase \(6 × NYY 300 = 3205\.0?2? A\)/.test(c.message)));
+  assert.ok(r.checks.some((c) => c.where === 'SSB → transformer' && /needs 6 runs a phase \(6 × NYY 300 = 3205\.0?2? A\)/.test(c.message)));
 });
 
 test('Hon Chuan R2: raceway equals R2 — tray metres by size, conduit, glands', () => {
@@ -68,7 +82,8 @@ test('Hon Chuan R2: raceway equals R2 — tray metres by size, conduit, glands',
   assert.equal(v['rw.tray.100x50.m'], 186);    // 'Tray DCAC'!F51
   const ac = doc.raceway!.trays.filter((t) => t.id.startsWith('a')).reduce((a, t) => a + t.lengthM, 0);
   assert.equal(v['rw.tray.m'] - ac, 1168);     // 'Tray DCAC'!F46, the DC trays
-  assert.equal(ac, 202);                        // 'Tray DCAC'!F96, the AC trays
+  assert.equal(ac, 202);                        // 'Tray DCAC'!F96 is 214: it counts INV → ACDP's 12 m twice
+  assert.equal(v['rw.tray.800x100.m'], 165);   // ACDP → PBI 150 m + PBI → transformer 15 m (rows 83, 88)
   assert.equal(row(/Flexible metal conduit/).qty, 934);   // 'Tray DCAC'!B121
   assert.equal(row(/Cable gland/).qty, 286);              // 'Tray DCAC'!B126
 });
@@ -106,5 +121,5 @@ test('Hon Chuan R2: what the engineers still have to decide shows as checks, not
     'Other communication and control cable, conduit and accessories',         // R2 row 96: no price
     'Temporary warehouse',                                                    // R2 row 119: no price
   ]);
-  assert.equal(res.checks.filter((c) => c.level === 'error').length, 3, 'the feeder (both legs) and Oil Grinder');
+  assert.equal(res.checks.filter((c) => c.level === 'error').length, 1, 'Oil Grinder only; the feeder passes since 2026-12-10');
 });
