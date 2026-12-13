@@ -24,6 +24,7 @@ import type { ProposalLink } from '@/lib/bomCalc/proposal';
 import { findProposals, linkExisting, type ExistingCandidate } from '@/lib/bomProposalWrite';
 import { ProposalButton } from './ProposalButton';
 import { Card } from './Fields';
+import { ScenariosCard } from './ScenariosCard';
 
 export function ReviewStep({ doc, res, issues, userEmail, calcId, edit, onLinked, onGo }: {
   doc: BomCalcDoc; res: BomCalcResult; issues: Issue[]; userEmail: string; calcId: string;
@@ -101,6 +102,8 @@ export function ReviewStep({ doc, res, issues, userEmail, calcId, edit, onLinked
           ))}
         </ul>
       </Card>
+
+      <ScenariosCard doc={doc} res={res} edit={edit} />
 
       <ProposalPanel doc={doc} res={res} errors={errors.length} userEmail={userEmail} calcId={calcId} onLinked={onLinked} />
     </div>

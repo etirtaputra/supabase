@@ -270,7 +270,7 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                               </button>
                             )}
                           </td>
-                          <td className="px-1"><NumField value={r.margin == null ? null : Math.round(r.margin * 10000) / 100} placeholder={String(Math.round(doc.project.defaultMargin * 10000) / 100)} onChange={(v) => setRow(r.id, { margin: v == null ? null : v / 100 })} /></td>
+                          <td className="px-1"><NumField value={r.margin == null ? null : Math.round(r.margin * 10000) / 100} placeholder={String(Math.round((doc.project.categoryMargins?.[r.category] ?? doc.project.defaultMargin) * 10000) / 100)} onChange={(v) => setRow(r.id, { margin: v == null ? null : v / 100 })} /></td>
                           <td className="px-1 text-right tabular-nums text-slate-300">{p && p.materialUnit ? fmtN(p.materialUnit) : '—'}</td>
                           <td className="px-1"><NumField value={r.install} onChange={(v) => setRow(r.id, { install: v })} /></td>
                           <td className="px-1 text-right tabular-nums">

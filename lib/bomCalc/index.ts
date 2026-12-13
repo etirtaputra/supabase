@@ -21,6 +21,7 @@ import { calculateCivil, newCivilDoc, type CivilDoc, type CivilResult } from './
 import { calculateWorks, crossCheckLabour, newWorksDoc, priceWorksPercent, type WorksDoc, type WorksResult } from './works.ts';
 import { describeKey, unusedKeys, isCostKey, type SourceTab } from './links.ts';
 import type { ReviewSignOff } from './steps.ts';
+import type { ScenarioSet } from './scenarios.ts';
 import { crossCheckPvsyst, type PvsystReport } from './pvsyst.ts';
 import { calculateMounting, mountingValues, newMountingDoc, MOUNTING_DEFAULTS, type MountingDoc, type MountingResult } from './mounting.ts';
 
@@ -30,7 +31,11 @@ export interface BomCalcDoc {
   version: 1;
   /** 'standard' (older documents may still say 'hon_chuan' — the same layout). */
   template: 'standard' | 'hon_chuan';
-  project: { customer: string; location: string; defaultMargin: number; ppnPct: number; targetPerWp: number | null };
+  project: {
+    customer: string; location: string; defaultMargin: number; ppnPct: number; targetPerWp: number | null;
+    /** Margin per BOM category, written by a price scenario's "Use for proposal" (lib/bomCalc/scenarios). Absent = the default for all. */
+    categoryMargins?: Record<string, number>;
+  };
   /** `catalogue` = the values the catalogue gave at the pick (lib/bomCalc/catalogue); absent on older calculations. */
   module: ModuleSpec & { componentId: string | null; catalogue?: Partial<ModuleSpec> | null };
   inverterGroups: (InverterGroup & { componentId: string | null; catalogue?: Partial<InverterSpec> | null })[];
@@ -61,6 +66,8 @@ export interface BomCalcDoc {
   proposal?: ProposalLink | null;
   /** The second engineer's sign-off on the Review step (lib/bomCalc/steps). Absent = not checked. */
   review?: ReviewSignOff | null;
+  /** Price scenarios on the Review step (lib/bomCalc/scenarios). Absent = none made. */
+  scenarios?: ScenarioSet | null;
 }
 
 export interface BomCalcResult {
@@ -211,7 +218,7 @@ export function computeBomCalc(doc: BomCalcDoc): BomCalcResult {
   for (const it of works.items) values[`works.${it.id}.cost`] = it.cost;
 
   const plantWp = dc.wp;
-  const opts = { defaultMargin: doc.project.defaultMargin, plantWp, ppnPct: doc.project.ppnPct };
+  const opts = { defaultMargin: doc.project.defaultMargin, plantWp, ppnPct: doc.project.ppnPct, categoryMargins: doc.project.categoryMargins };
   let bom = priceBom(doc.rows, values, opts);
   // Percent items (insurance) are a share of every OTHER row — priced on the
   // first pass's total of rows that do not read one, then the BOM is priced

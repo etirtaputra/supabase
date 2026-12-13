@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-14T00:02:05Z",
+    title: "Kalkulator BOM: Skenario harga di Review & Proposal",
+    details: [
+      "Kartu baru Skenario harga: isi margin per kategori/baris (seperti BOM Hon Chuan) dan energi kWh (P50, P90, garansi).",
+      "Tiap skenario tampil: total, Rp/Wp, margin kotor, Rp/kWh tahun 1 dan selama umur proyek. Skenario termurah ditandai.",
+      "Tombol Pakai untuk proposal: margin skenario terpilih masuk ke BOM.",
+      "Untuk negosiasi tender: lihat harga terendah yang masih bisa diterima.",
+    ],
+  },
+  {
     at: "2026-12-13T23:50:52Z",
     title: "Kalkulator BOM: contoh terisi diperbarui ke Hon Chuan R2 terbaru",
     details: [

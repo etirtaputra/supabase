@@ -95,7 +95,7 @@ export function rowQty(row: BomRow, values: Record<string, number>): { qty: numb
   return { qty: Math.max(0, row.qty.roundUp ? Math.ceil(raw - 1e-9) : round2(raw)), error: null };
 }
 
-export function priceBom(rows: BomRow[], values: Record<string, number>, opts: { defaultMargin: number; plantWp: number; ppnPct: number }): { rows: PricedRow[]; totals: BomTotals; checks: Check[] } {
+export function priceBom(rows: BomRow[], values: Record<string, number>, opts: { defaultMargin: number; plantWp: number; ppnPct: number; categoryMargins?: Record<string, number> }): { rows: PricedRow[]; totals: BomTotals; checks: Check[] } {
   const checks: Check[] = [];
   const priced: PricedRow[] = rows.map((r) => {
     const where = r.description || 'Row';
@@ -107,7 +107,8 @@ export function priceBom(rows: BomRow[], values: Record<string, number>, opts: {
       if (v == null || !Number.isFinite(v)) checks.push({ level: 'error', where, message: `Cost linked to "${r.costKey}", which this calculation does not produce.` });
       else linkedCost = round2(v);
     }
-    const margin = r.margin ?? opts.defaultMargin;
+    // A row's own margin, else its category's (set by a price scenario, lib/bomCalc/scenarios), else the default.
+    const margin = r.margin ?? opts.categoryMargins?.[r.category] ?? opts.defaultMargin;
     if (!(margin < 1)) checks.push({ level: 'error', where, message: `Margin ${Math.round(margin * 100)} % is not possible — a margin must be below 100 %.` });
     const cost = Math.max(0, r.costKey ? linkedCost ?? 0 : r.cost ?? 0);
     const materialUnit = margin < 1 ? round2(cost / (1 - margin)) : 0;

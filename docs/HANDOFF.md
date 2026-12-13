@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-14** · last change: *BOM Calculator worked example refreshed to Hon Chuan R2 as edited 2026-12-10 03:58 — feeder 6 × NYY 1C×240 a phase with 3 × NYA 240 earth (was 4 × NYY 300, too small), AC trays 400 × 100 and 800 × 100, lugs lot Rp 48.495 m, tray accessories lot with 50 % on AC trays; the old 4-run design kept as a test fixture (lib/bomCalc/honChuanFixtures.ts) for the feeder check and one-click fixes.*
+**Last updated: 2026-12-14** · last change: *BOM Calculator Review & Proposal gets a Price scenarios card — margin per category or own-margin row (as in the Hon Chuan BOM) plus an energy figure (PVsyst P50/P90, guaranteed or other) per scenario; shows total, Rp/Wp, gross margin, Rp/kWh year 1 and lifetime, marks the lowest, and "Use for proposal" writes the chosen margins into the BOM (new project.categoryMargins). No DB change.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,29 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-14 — BOM Calculator: Price scenarios in Review & Proposal
+
+Owner: *"Add Price Sensitivity Analysis in Review & Proposal section … margin
+A is for example 10%, B is 9%, C is 8% … with the different PVSyst or Energy
+kWh … choose and select which Margin is the final proposal using. So we can
+also glance or review in Open Bidding negotiation what's the lowest we will
+go."* Approved to go live 2026-12-14 ("Put it live").
+
+- `lib/bomCalc/scenarios.ts` (new): `ScenarioSet` stored on the doc
+  (`doc.scenarios`, JSON in the existing calc row — no migration). Margin keys
+  `cat:<category>` for rows without an own margin, `row:<id>` for rows with
+  one. `priceScenario` reprices via `computeBomCalc` on a copy; energy basis
+  p50/p90/guaranteed/other, years (25) and degradation (0.4 %/y) for Rp/kWh
+  over life. `applyScenario` sets defaultMargin to the most common category
+  margin and the rest in `project.categoryMargins`.
+- `lib/bomCalc/bom.ts`: margin = row margin ?? categoryMargins[category] ??
+  defaultMargin. Setup page shows own category margins with "Use default for
+  all". BomTable placeholder follows the category margin.
+- `components/bomCalc/ScenariosCard.tsx` (new), rendered in ReviewStep before
+  the proposal panel; left-menu link "Price scenarios". Bahasa strings in
+  `lib/i18n.ts`. Tests: `lib/bomCalc/scenarios.test.ts`.
+- Cost and margin stay inside ICAPROC; no supplier names on the card.
 
 ### 2026-12-14 — BOM Calculator: worked example refreshed to Hon Chuan R2 (feeder 6 × NYY 240)
 

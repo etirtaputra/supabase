@@ -79,6 +79,7 @@ export const STEP_LINKS: Record<StepId, StepLink[]> = {
   review: [
     { label: 'Ready to quote?', anchor: 'sec-checks', section: 'checks' },
     { label: 'Open problems', anchor: 'card-open-problems', section: 'checks' },
+    { label: 'Price scenarios', anchor: 'card-price-scenarios', section: 'proposal' },
     { label: 'EPC proposal', anchor: 'card-epc-proposal', section: 'proposal' },
     { label: 'What is linked to what', anchor: 'sec-links', section: 'links' },
   ],

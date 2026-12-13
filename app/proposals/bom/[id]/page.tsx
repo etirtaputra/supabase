@@ -62,6 +62,7 @@ import type { ProposalLink } from '@/lib/bomCalc/proposal';
 import { ParamsTab } from '@/components/bomCalc/ParamsTab';
 import { PvsystTab } from '@/components/bomCalc/PvsystTab';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
+import { catLabel } from '@/lib/bomCalc/scenarios';
 import { PvsystImport } from '@/components/ui/PvsystImport';
 import type { Component } from '@/types/database';
 
@@ -582,6 +583,13 @@ export default function BomCalcEditorPage() {
               <Labeled label={t('Location')}><TextField suggest="location" value={doc.project.location} onChange={(v) => setProject({ location: v })} /></Labeled>
               <Labeled label={t('Default margin %')} hint={t('Used on every row without its own margin. Selling price = cost ÷ (1 − margin).')}>
                 <NumField value={Math.round(doc.project.defaultMargin * 10000) / 100} onChange={(v) => setProject({ defaultMargin: (v ?? 0) / 100 })} />
+                {Object.keys(doc.project.categoryMargins ?? {}).length > 0 && (
+                  <div className="mt-1 text-[10px] leading-tight text-amber-300/90">
+                    {t('Own margin (price scenario):')}{' '}
+                    {Object.entries(doc.project.categoryMargins!).map(([c, m]) => `${catLabel(c).replace(/^\d+\.\s*/, '')} ${Math.round(m * 10000) / 100} %`).join(' · ')}{' '}
+                    <button className="underline hover:text-white" onClick={() => setProject({ categoryMargins: {} })}>{t('Use default for all')}</button>
+                  </div>
+                )}
               </Labeled>
               <Labeled label="PPN %"><NumField value={doc.project.ppnPct} onChange={(v) => setProject({ ppnPct: v ?? 0 })} /></Labeled>
               <Labeled label={t('Target price Rp/Wp')} hint={t('Optional. The checks say how far the total is from it.')}>
