@@ -997,9 +997,9 @@ export default function BomCalcEditorPage() {
         <Card title={t('What is linked to what')}>
           <p className="text-[11px] text-slate-500">{t('Every result the calculation produces: the tab it is calculated on, the rule, the value now, and the Bill of Material rows that use it. Click a tab or a row to go there.')}</p>
           <div className="overflow-x-auto">
-            <table className="w-full table-fixed text-xs min-w-[660px]">
+            <table className="w-full table-fixed text-xs min-w-[700px]">
               <thead><tr className={GRID_HEAD}>
-                <th className={`${COL_NAME} py-1`}>{t('Result')}</th><th className={COL_PICK}>{t('Source tab')}</th><th className={COL_TEXT}>{t('Rule')}</th>
+                <th className={`${COL_NAME} py-1`}>{t('Result')}</th><th className={COL_NAME}>{t('Source tab')}</th><th className={COL_TEXT}>{t('Rule')}</th>
                 <th className={COL_NUM}>{t('Value')}</th><th className={COL_NAME}>{t('Used in BOM rows')}</th>
               </tr></thead>
               <tbody className="divide-y divide-slate-800/50">
@@ -1008,7 +1008,7 @@ export default function BomCalcEditorPage() {
                   return (
                     <tr key={l.key} className="align-top">
                       <td className="py-1.5 px-1.5 text-slate-200">{l.label}</td>
-                      <td className="py-1.5 px-1.5 whitespace-nowrap"><button onClick={() => goSection(l.tab)} className="text-sky-300 hover:text-sky-200">{t(TAB_LABEL[l.tab])}</button></td>
+                      <td className="py-1.5 px-1.5">{/* wraps: "Project works & manpower" ran into the Rule column (owner, 2026-12-14: "clashing texts") */}<button onClick={() => goSection(l.tab)} className="text-left leading-snug text-sky-300 hover:text-sky-200">{t(TAB_LABEL[l.tab])}</button></td>
                       <td className="py-1.5 px-1.5 text-slate-400">{ex ? t(ex.rule) : ''}</td>
                       <td className="py-1.5 px-1.5 text-right tabular-nums text-white whitespace-nowrap">{fmtN(l.value, l.value % 1 ? 2 : 0)} {l.unit}</td>
                       <td className="py-1.5 px-1.5"><UsedBy rows={usage.get(l.key) ?? []} onGo={goToRow} quiet={!MUST_USE.test(l.key)} /></td>

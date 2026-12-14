@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-14** · last change: *BOM Calculator Bahasa labels — step rail "Clear" now `t('All clear')` (Semua aman, not the button word Kosongkan); Array → Array modul, Ready to quote? → Siap dibuat penawaran?, System size → Kapasitas sistem.*
+**Last updated: 2026-12-15** · last change: *BOM Calculator links table — Source tab column wraps (was `whitespace-nowrap`, "Project works & manpower" ran into Rule); BOM table header no longer nowrap.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,14 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-15 — BOM Calculator: no clashing texts in the links table
+
+Owner, screenshot: *"clashing texts"*. In "What is linked to what" the Source
+tab cell was `whitespace-nowrap`, so "Project works & manpower" ran over the
+Rule column. The cell now wraps and the column is `COL_NAME`; table min-w 700.
+The Bill of Material header row lost its `whitespace-nowrap` too, so a long
+header (e.g. Bahasa "Instalasi / unit") wraps instead of reaching the next one.
 
 ### 2026-12-14 — BOM Calculator: Bahasa label fixes
 

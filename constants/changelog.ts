@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-14T23:49:50Z",
+    title: "Kalkulator BOM: Teks tidak bertabrakan",
+    details: [
+      "Tabel \"Apa tertaut ke apa\": nama tab sumber turun baris, tidak menimpa kolom Aturan.",
+      "Judul kolom Bill of Material turun baris bila sempit.",
+    ],
+  },
+  {
     at: "2026-12-14T11:37:15Z",
     title: "Kalkulator BOM: Perbaikan istilah Bahasa",
     details: [
