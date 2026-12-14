@@ -20,7 +20,7 @@ import { STANDARD_CATEGORIES, typedRow } from '@/lib/bomCalc/template';
 import type { Explanation, SourceTab } from '@/lib/bomCalc/links';
 import { isConfirmed } from '@/lib/bomCalc/steps';
 import type { Component } from '@/types/database';
-import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, LINKED_BOX, DupBtn } from './Fields';
+import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, LINKED_BOX, DupBtn, COL_NUM, COL_SHORT, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
 import { dupAfter, copyBomRow } from '@/lib/bomCalc/duplicate';
 import { TAB_LABEL, fmtN, LinkSelect } from './LinkBits';
 import { SuggestInput, useSuggestions } from './Suggest';
@@ -147,12 +147,12 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
               <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, rows: [...d.rows, typedRow(cat.key, '', 'pcs')] }))}>{t('+ Row')}</button>
             </div>}>
             <div className="overflow-x-auto">
-              <table className={`w-full table-fixed text-xs min-w-[900px] ${GRID_TABLE}`}>
-                <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500 whitespace-nowrap">
-                  <th className="text-left py-1 pr-2">{t('Description')}</th><th className="text-right px-1 w-28">{t('Qty')}</th><th className="text-left px-1 w-14">{t('Unit')}</th>
-                  <th className="text-right px-1 w-28">{t('Cost / unit')}</th><th className="text-right px-1 w-14">{t('Margin %')}</th>
-                  <th className="text-right px-1 w-28">{t('Price / unit')}</th><th className="text-right px-1 w-24">{t('Install / unit')}</th>
-                  <th className="text-right px-1 w-28">{t('Total')}</th><th className="w-6" />
+              <table className={`w-full table-fixed text-xs min-w-[1120px] ${GRID_TABLE}`}>
+                <thead><tr className={`${GRID_HEAD} whitespace-nowrap`}>
+                  <th className={`${COL_TEXT} py-1`}>{t('Description')}</th><th className={COL_NUM}>{t('Qty')}</th><th className="w-[72px] px-1.5 text-left">{t('Unit')}</th>
+                  <th className={COL_NUM}>{t('Cost / unit')}</th><th className={COL_SHORT}>{t('Margin %')}</th>
+                  <th className={COL_NUM}>{t('Price / unit')}</th><th className={COL_NUM}>{t('Install / unit')}</th>
+                  <th className={COL_NUM}>{t('Total')}</th><th className={COL_ACT} />
                 </tr></thead>
                 <tbody>
                   {rows.map((r) => {
@@ -160,8 +160,8 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                     const problem = rowChecks.get(r.id);
                     return (
                       <React.Fragment key={r.id}>
-                        <tr id={`row-${r.id}`} className={`align-top ${focusRow === r.id ? 'bg-sky-500/10' : ''}`}>
-                          <td className="py-1 pr-2 relative">
+                        <tr id={`row-${r.id}`} className={`align-top ${GRID_ROW} ${focusRow === r.id ? 'bg-sky-500/10' : ''}`}>
+                          <td className={`${COL_TEXT} py-1 relative`}>
                             <input value={r.description} title={r.componentId ? t('Linked to a catalogue item') : undefined} autoComplete="off"
                               onChange={(e) => { setRow(r.id, { description: e.target.value }); setPickFor(r.id); setQuery(e.target.value); }}
                               onBlur={() => setPickFor((p) => (p === r.id ? null : p))}
@@ -210,7 +210,7 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                             <SuggestInput value={r.remarks ?? ''} onChange={(v) => setRow(r.id, { remarks: v })} placeholder={t('Remark')} list={remarkList ?? []}
                               className="mt-1 w-full bg-transparent border-b border-dashed border-slate-800 focus:border-slate-500 outline-none text-[11px] text-slate-400 placeholder:text-slate-700" />
                           </td>
-                          <td className="px-1">
+                          <td className="px-1.5">
                             {r.qty.mode === 'typed' ? (
                               <div className="flex gap-1">
                                 <LinkSelect links={links} value="" placeholder="↔" title={t('Link the quantity to the calculation')} className="!w-8 shrink-0 !px-0.5 text-slate-500"
@@ -236,8 +236,8 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                               );
                             })()}
                           </td>
-                          <td className="px-1"><TextField suggest="bomUnit" value={r.unit} onChange={(v) => setRow(r.id, { unit: v })} /></td>
-                          <td className="px-1">
+                          <td className="px-1.5"><TextField suggest="bomUnit" value={r.unit} onChange={(v) => setRow(r.id, { unit: v })} /></td>
+                          <td className="px-1.5">
                             {r.costKey ? (() => {
                               const ex = explain(r.costKey);
                               return (
@@ -270,14 +270,14 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                               </button>
                             )}
                           </td>
-                          <td className="px-1"><NumField value={r.margin == null ? null : Math.round(r.margin * 10000) / 100} placeholder={String(Math.round((doc.project.categoryMargins?.[r.category] ?? doc.project.defaultMargin) * 10000) / 100)} onChange={(v) => setRow(r.id, { margin: v == null ? null : v / 100 })} /></td>
-                          <td className="px-1 text-right tabular-nums text-slate-300">{p && p.materialUnit ? fmtN(p.materialUnit) : '—'}</td>
-                          <td className="px-1"><NumField value={r.install} onChange={(v) => setRow(r.id, { install: v })} /></td>
-                          <td className="px-1 text-right tabular-nums">
+                          <td className="px-1.5"><NumField value={r.margin == null ? null : Math.round(r.margin * 10000) / 100} placeholder={String(Math.round((doc.project.categoryMargins?.[r.category] ?? doc.project.defaultMargin) * 10000) / 100)} onChange={(v) => setRow(r.id, { margin: v == null ? null : v / 100 })} /></td>
+                          <td className="px-1.5 text-right tabular-nums text-slate-300">{p && p.materialUnit ? fmtN(p.materialUnit) : '—'}</td>
+                          <td className="px-1.5"><NumField value={r.install} onChange={(v) => setRow(r.id, { install: v })} /></td>
+                          <td className="px-1.5 text-right tabular-nums">
                             <div className="text-white font-semibold">{p && p.total ? fmtN(p.total) : '—'}</div>
                             {p?.perWp ? <div className="text-[10px] leading-tight text-slate-500">{fmtN(p.perWp, 1)} Rp/Wp</div> : null}
                           </td>
-                          <td className="whitespace-nowrap"><DupBtn onClick={() => edit((d) => ({ ...d, rows: dupAfter(d.rows, r.id, (x) => copyBomRow(structuredClone(x), newRowId())) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, rows: d.rows.filter((x) => x.id !== r.id) }))}>×</button></td>
+                          <td className={COL_ACT}><DupBtn onClick={() => edit((d) => ({ ...d, rows: dupAfter(d.rows, r.id, (x) => copyBomRow(structuredClone(x), newRowId())) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, rows: d.rows.filter((x) => x.id !== r.id) }))}>×</button></td>
                         </tr>
                         {r.qty.mode === 'link' && howOpen.has(r.id) && (() => {
                           const q = r.qty;

@@ -18,7 +18,7 @@ import {
   marginLines, priceScenario, nextScenario, applyScenario, inUse, lowest, emptyScenarioSet, defaultEnergy,
   type MarginScenario, type ScenarioSet, type EnergyBasis,
 } from '@/lib/bomCalc/scenarios';
-import { Card, NumField } from './Fields';
+import { Card, NumField, COL_NUM } from './Fields';
 
 const pct = (m: number) => Math.round(m * 10000) / 100;
 const BASES: EnergyBasis[] = ['p50', 'p90', 'guaranteed', 'other'];
@@ -67,9 +67,9 @@ export function ScenariosCard({ doc, res, edit }: {
     );
   }
 
-  const th = 'px-1.5 py-1 text-right font-semibold';
-  /** One width for every scenario column: inputs, headers and totals share its right edge. */
-  const scCol = 'w-[128px] min-w-[128px] px-1.5 text-right';
+  /** One width for every number column (Fields COL_NUM, the grid all BoM tables share): inputs, headers and totals share its right edge. */
+  const th = `${COL_NUM} py-1 font-semibold`;
+  const scCol = COL_NUM;
   const cell = 'px-1.5 py-0.5 text-right tabular-nums';
   const final = set.list.find((s) => s.id === set.finalId) ?? null;
   const finalNow = final ? inUse(lines, final) : false;
@@ -188,7 +188,7 @@ function ResultRow({ label, results, fmt, strong, lowId }: {
     <tr className="border-b border-slate-800/50">
       <td className={`px-1.5 py-0.5 sticky left-0 bg-slate-900 ${strong ? 'text-white font-semibold' : 'text-slate-300'}`} colSpan={3}>{label}</td>
       {results.map((r) => (
-        <td key={r.id} className={`w-[128px] min-w-[128px] px-1.5 py-0.5 text-right tabular-nums whitespace-nowrap ${strong ? (r.id === lowId && results.length > 1 ? 'text-sky-300 font-semibold' : 'text-white font-semibold') : 'text-slate-300'}`}>{fmt(r)}</td>
+        <td key={r.id} className={`${COL_NUM} py-0.5 whitespace-nowrap ${strong ? (r.id === lowId && results.length > 1 ? 'text-sky-300 font-semibold' : 'text-white font-semibold') : 'text-slate-300'}`}>{fmt(r)}</td>
       ))}
     </tr>
   );

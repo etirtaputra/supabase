@@ -40,7 +40,7 @@ import { bomExportHtml } from '@/lib/bomCalc/exportHtml';
 import { explainKey, usageByKey } from '@/lib/bomCalc/links';
 import { STEPS, SECTION_STEP, placeChecks, stepStates, issueKey, issueSpot, type Issue, type Section, type StepId, type StepLink } from '@/lib/bomCalc/steps';
 import { suggestFixes, fixTarget, type Fix, type FixTarget } from '@/lib/bomCalc/fixes';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn } from '@/components/bomCalc/Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_PICK, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from '@/components/bomCalc/Fields';
 import { dupAfter } from '@/lib/bomCalc/duplicate';
 import { TAB_LABEL, fmtN, UsedBy, LinkLines } from '@/components/bomCalc/LinkBits';
 import { RacewayTab } from '@/components/bomCalc/RacewayTab';
@@ -539,25 +539,30 @@ export default function BomCalcEditorPage() {
       )}
 
       {/* ── Summary — frozen at the top while the page scrolls (owner, 2026-12-12:
-          "make that fixed like freeze pane"). One slim row at every width: phones
-          scroll it sideways. Its height goes to --sum-h, so the step menu and the
-          jump targets stop below it. The To fix drawer (z-40) stays above it. */}
-      <div ref={sumRef} className="sticky top-0 z-30 -mx-4 lg:-mx-6 px-4 lg:px-6 py-1.5 bg-[rgb(var(--c-app-bg)/0.92)] backdrop-blur border-b border-slate-800/70">
-      <div className="flex lg:grid lg:grid-cols-6 gap-2 overflow-x-auto scrollbar-none">
-        {[
-          [t('Plant size'), `${fmtN(res.plantWp / 1000, 2)} kWp`],
-          [t('Modules · strings'), `${fmtN(res.dc.modules)} · ${fmtN(res.dc.strings)}`],
-          [t('Inverters · DC/AC'), `${fmtN(res.dc.inverters)} · ${res.dc.dcAcRatio ?? '—'}`],
-          [t('Total (excl. PPN)'), fmtRp(res.totals.total)],
-          ['Rp/Wp', res.totals.perWp == null ? '—' : fmtN(res.totals.perWp)],
-          [t('Checks'), errors || warns || unpriced ? tf('{e} problems · {w} warnings · {u} not priced', { e: errors, w: warns, u: unpriced }) : t('All clear')],
-        ].map(([k, v], i) => (
-          <button key={k} onClick={i === 5 ? () => setDrawer(true) : undefined}
-            className={`shrink-0 lg:shrink text-left rounded-lg border px-2.5 py-1 min-w-0 ${i === 5 && errors ? 'border-red-500/40 bg-red-500/5' : 'border-slate-800 bg-slate-900/40'}`}>
-            <div className="text-[10px] uppercase tracking-wider text-slate-500 whitespace-nowrap">{k}</div>
-            <div className={`text-sm font-semibold tabular-nums whitespace-nowrap truncate ${i === 5 && errors ? 'text-red-300' : 'text-white'}`}>{v}</div>
-          </button>
+          "make that fixed like freeze pane"). One thin line (owner, 2026-12-14, "Build 1
+          and 2": slim summary row), so more of the tables shows: each figure is a small
+          label and its value side by side, the checks at the right end open the To fix
+          list. Phones scroll it sideways. Its height goes to --sum-h, so the step menu and
+          the jump targets stop below it. The To fix drawer (z-40) stays above it. */}
+      <div ref={sumRef} className="sticky top-0 z-30 -mx-4 lg:-mx-6 px-4 lg:px-6 py-1 bg-[rgb(var(--c-app-bg)/0.92)] backdrop-blur border-b border-slate-800/70">
+      <div className="flex items-center gap-x-4 h-7 overflow-x-auto scrollbar-none whitespace-nowrap text-xs">
+        {([
+          [t('Plant size'), `${fmtN(res.plantWp / 1000, 2)} kWp`, true],
+          [t('Modules · strings'), `${fmtN(res.dc.modules)} · ${fmtN(res.dc.strings)}`, false],
+          [t('Inverters · DC/AC'), `${fmtN(res.dc.inverters)} · ${res.dc.dcAcRatio ?? '—'}`, false],
+          [t('Total (excl. PPN)'), fmtRp(res.totals.total), true],
+          ['Rp/Wp', res.totals.perWp == null ? '—' : fmtN(res.totals.perWp), true],
+        ] as [string, string, boolean][]).map(([k, v, main]) => (
+          <span key={k} className="shrink-0 flex items-baseline gap-1.5">
+            <span className="text-[10px] uppercase tracking-wider text-slate-500">{k}</span>
+            <span className={`tabular-nums ${main ? 'font-semibold text-white' : 'text-slate-300'}`}>{v}</span>
+          </span>
         ))}
+        <button type="button" onClick={() => setDrawer(true)} title={t('To fix')}
+          className={`shrink-0 ml-auto flex items-center gap-1.5 h-6 rounded-md border px-2 ${errors ? 'border-red-500/40 bg-red-500/5 text-red-300' : warns || unpriced ? 'border-amber-500/30 text-amber-200' : 'border-slate-800 text-emerald-300'}`}>
+          <span className={`h-1.5 w-1.5 rounded-full ${errors ? 'bg-red-400' : warns || unpriced ? 'bg-amber-400' : 'bg-emerald-400'}`} />
+          <span className="tabular-nums">{errors || warns || unpriced ? tf('{e} problems · {w} warnings · {u} not priced', { e: errors, w: warns, u: unpriced }) : t('All clear')}</span>
+        </button>
       </div>
       </div>
 
@@ -713,11 +718,11 @@ export default function BomCalcEditorPage() {
             <Labeled label={t('Jumpers per string')} hint={t('Connector pairs per string besides its own end pair.')}><NumField value={doc.dc.jumpersPerString} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, jumpersPerString: v ?? 0 } }))} /></Labeled>
           </div>
           <div className="overflow-x-auto">
-            <table className={`w-full text-xs min-w-[720px] ${GRID_TABLE}`}>
-              <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                <th className="text-left py-1 pr-2 sticky left-0 z-10 bg-[rgb(var(--c-app-bg))] bg-gradient-to-r from-slate-900/40 to-slate-900/40 min-w-[190px]">{t('Roof')}</th><th className="text-right px-1">{t('Strings')}</th><th className="text-right px-1">{t('Modules / string')}</th>
-                <th className="text-right px-1">{t('Distance (m)')}</th><th className="text-right px-1">{t('String run (m)')}</th><th className="px-1">{t('Size')}</th>
-                <th className="text-right px-1">{t('Cable (m)')}</th><th className="text-right px-1">{t('Voltage drop %')}</th><th />
+            <table className={`w-full table-fixed text-xs min-w-[960px] ${GRID_TABLE}`}>
+              <thead><tr className={GRID_HEAD}>
+                <th className={`${COL_TEXT} py-1 sticky left-0 z-10 bg-[rgb(var(--c-app-bg))] bg-gradient-to-r from-slate-900/40 to-slate-900/40 min-w-[190px]`}>{t('Roof')}</th><th className={COL_SHORT}>{t('Strings')}</th><th className={COL_SHORT}>{t('Modules / string')}</th>
+                <th className={COL_SHORT}>{t('Distance (m)')}</th><th className={COL_SHORT}>{t('String run (m)')}</th><th className={COL_PICK}>{t('Size')}</th>
+                <th className={COL_NUM}>{t('Cable (m)')}</th><th className={COL_SHORT}>{t('Voltage drop %')}</th><th className={COL_ACT} />
               </tr></thead>
               <tbody>
                 {doc.roofs.map((r) => {
@@ -727,27 +732,27 @@ export default function BomCalcEditorPage() {
                   const open = rf.find((x) => x.id === openFix);
                   return (
                     <Fragment key={r.id}>
-                    <tr id={`roof-${r.id}`} className={`scroll-mt-[calc(var(--sum-h,0px)+24px)] ${lit ? 'bg-sky-500/10' : ''}`} onMouseEnter={() => setHotRoof(r.id)} onMouseLeave={() => setHotRoof(null)}>
-                      <td className={`py-1 pr-2 sticky left-0 z-10 min-w-[190px] bg-[rgb(var(--c-app-bg))] bg-gradient-to-r ${lit ? 'from-sky-500/10 to-sky-500/10' : 'from-slate-900/40 to-slate-900/40'}`}>
+                    <tr id={`roof-${r.id}`} className={`scroll-mt-[calc(var(--sum-h,0px)+24px)] ${GRID_ROW} ${lit ? 'bg-sky-500/10' : ''}`} onMouseEnter={() => setHotRoof(r.id)} onMouseLeave={() => setHotRoof(null)}>
+                      <td className={`${COL_TEXT} py-1 sticky left-0 z-10 min-w-[190px] bg-[rgb(var(--c-app-bg))] bg-gradient-to-r ${lit ? 'from-sky-500/10 to-sky-500/10' : 'from-slate-900/40 to-slate-900/40'}`}>
                         <div className="flex items-center gap-1.5">
                           <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[toneOf(issues, 'dc', [r.label])]}`} />
                           <TextField suggest="roofLabel" value={r.label} onChange={(v) => setRoof(r.id, { label: v })} />
                         </div>
                       </td>
-                      <td className="px-1 w-20"><NumField value={r.strings} onChange={(v) => setRoof(r.id, { strings: v ?? 0 })} /></td>
-                      <td className="px-1 w-24"><NumField value={r.modulesPerString} placeholder={String(doc.inverterGroups[0]?.modulesPerString ?? '')} onChange={(v) => setRoof(r.id, { modulesPerString: v })} /></td>
-                      <td className="px-1 w-24" data-field="distanceM"><NumField value={r.distanceM} onChange={(v) => setRoof(r.id, { distanceM: v ?? 0 })} /></td>
-                      <td className="px-1 w-24"><NumField value={r.runM} onChange={(v) => setRoof(r.id, { runM: v ?? 0 })} /></td>
-                      <td className="px-1 min-w-[96px]" data-field="size">
+                      <td className="px-1.5"><NumField value={r.strings} onChange={(v) => setRoof(r.id, { strings: v ?? 0 })} /></td>
+                      <td className="px-1.5"><NumField value={r.modulesPerString} placeholder={String(doc.inverterGroups[0]?.modulesPerString ?? '')} onChange={(v) => setRoof(r.id, { modulesPerString: v })} /></td>
+                      <td className="px-1.5" data-field="distanceM"><NumField value={r.distanceM} onChange={(v) => setRoof(r.id, { distanceM: v ?? 0 })} /></td>
+                      <td className="px-1.5"><NumField value={r.runM} onChange={(v) => setRoof(r.id, { runM: v ?? 0 })} /></td>
+                      <td className="px-1.5" data-field="size">
                         <select value={String(r.size)} className={CELL} onChange={(e) => setRoof(r.id, { size: e.target.value === 'auto' ? 'auto' : (Number(e.target.value) as 4 | 6 | 10 | 16) })}>
                           <option value="auto">{tf('auto ({s} mm²)', { s: rr?.size ?? '—' })}</option>
                           {[4, 6, 10, 16].map((s) => <option key={s} value={s}>{s} mm²</option>)}
                         </select>
                         {rf.length > 0 && <div className="mt-1"><FixChips doc={doc} res={res} fixes={rf} openId={openFix} onOpen={setOpenFix} /></div>}
                       </td>
-                      <td className="px-1 text-right tabular-nums text-slate-200">{fmtN(rr?.cableM ?? 0)}</td>
-                      <td className={`px-1 text-right tabular-nums ${rr?.vdPct != null && rr.vdPct > doc.dc.maxVdPct ? 'text-red-300' : 'text-slate-400'}`}>{rr?.vdPct ?? '—'}</td>
-                      <td className="whitespace-nowrap"><DupBtn onClick={() => edit((d) => ({ ...d, roofs: dupAfter(d.roofs, r.id, (x) => ({ ...structuredClone(x), id: newId('f') })) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, roofs: d.roofs.filter((x) => x.id !== r.id) }))}>×</button></td>
+                      <td className="px-1.5 text-right tabular-nums text-slate-200">{fmtN(rr?.cableM ?? 0)}</td>
+                      <td className={`px-1.5 text-right tabular-nums ${rr?.vdPct != null && rr.vdPct > doc.dc.maxVdPct ? 'text-red-300' : 'text-slate-400'}`}>{rr?.vdPct ?? '—'}</td>
+                      <td className={COL_ACT}><DupBtn onClick={() => edit((d) => ({ ...d, roofs: dupAfter(d.roofs, r.id, (x) => ({ ...structuredClone(x), id: newId('f') })) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, roofs: d.roofs.filter((x) => x.id !== r.id) }))}>×</button></td>
                     </tr>
                     {open && <tr><td colSpan={9} className="pb-2"><FixPreview doc={doc} res={res} fix={open} onApply={(x) => { applyFix(x); setOpenFix(null); }} onClose={() => setOpenFix(null)} /></td></tr>}
                     </Fragment>
@@ -770,10 +775,10 @@ export default function BomCalcEditorPage() {
               </Labeled>
             </div>
             <div className="overflow-x-auto">
-              <table className={`w-full text-xs min-w-[760px] ${GRID_TABLE}`}>
-                <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                  <th className="text-left py-1 pr-2 w-16">mm²</th><th className="text-left px-1">{t('Catalogue cable')}</th>
-                  <th className="text-right px-1 w-32">R20 Ω/km</th><th className="text-right px-1 w-32">{t('Rating (A)')}</th><th className="text-right px-1 w-20">OD mm</th>
+              <table className={`w-full table-fixed text-xs min-w-[760px] ${GRID_TABLE}`}>
+                <thead><tr className={GRID_HEAD}>
+                  <th className={`${COL_SHORT} py-1`}>mm²</th><th className={COL_TEXT}>{t('Catalogue cable')}</th>
+                  <th className={COL_NUM}>R20 Ω/km</th><th className={COL_NUM}>{t('Rating (A)')}</th><th className={COL_SHORT}>OD mm</th>
                 </tr></thead>
                 <tbody>
                   {([4, 6, 10, 16] as PvSize[]).filter((z) => res.dc.cableBySize[z] || doc.dc.pvCables?.[z] || doc.roofs.some((r) => r.size === z)).map((z) => {
@@ -785,9 +790,9 @@ export default function BomCalcEditorPage() {
                     const catA = cableAmpacity(cat, doc.dc.pvLaying ?? 'surface');
                     const items = pvCableItems.filter((it) => { const c = cableFromSpecs(it.component_id, it.supplier_model, it.specifications); return c.sizeMm2 == null || c.sizeMm2 === z; });
                     return (
-                      <tr key={z} className="align-top" data-field={`pvCable.${z}`}>
-                        <td className="py-1 pr-2 text-slate-300">{z}</td>
-                        <td className="px-1">
+                      <tr key={z} className={`align-top ${GRID_ROW}`} data-field={`pvCable.${z}`}>
+                        <td className="py-1 px-1.5 text-right tabular-nums text-slate-300">{z}</td>
+                        <td className="px-1.5">
                           <div className="flex gap-1">
                             <CatalogueSelect items={items} value={cat?.componentId} placeholder={t('None — IEC 60228')}
                               onPick={(it) => setPvCable(z, cableFromSpecs(it.component_id, it.supplier_model, it.specifications))} />
@@ -795,19 +800,19 @@ export default function BomCalcEditorPage() {
                           </div>
                           {cat && <Readiness item={itemById(cat.componentId)} />}
                         </td>
-                        <td className="px-1 text-right">
+                        <td className="px-1.5 text-right">
                           <CatNum value={own?.r20OhmKm ?? null} placeholder={r.r == null ? '—' : String(r.r)}
                             cat={own?.r20OhmKm != null && catR != null ? { value: catR, over: true, reset: () => setPvOverride(z, { r20OhmKm: null }) } : null}
                             onChange={(v) => setPvOverride(z, { r20OhmKm: v })} />
                           <SourceTag source={r.source} />
                         </td>
-                        <td className="px-1 text-right">
+                        <td className="px-1.5 text-right">
                           <CatNum value={own?.ampacityA ?? null} placeholder={a.a == null ? '—' : String(a.a)}
                             cat={own?.ampacityA != null && catA != null ? { value: catA, over: true, reset: () => setPvOverride(z, { ampacityA: null }) } : null}
                             onChange={(v) => setPvOverride(z, { ampacityA: v })} />
                           <SourceTag source={a.source} />
                         </td>
-                        <td className="px-1 text-right tabular-nums text-slate-400">{cat?.odMm ?? '—'}</td>
+                        <td className="px-1.5 text-right tabular-nums text-slate-400">{cat?.odMm ?? '—'}</td>
                       </tr>
                     );
                   })}

@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-14** · last change: *BOM Calculator Price scenarios card layout fix (owner's screenshot: "some misalignment") — table no longer stretches to full width; every scenario column is 128 px, and its header, one-margin box, margin inputs, kWh field and totals all sit on the column's right edge.*
+**Last updated: 2026-12-14** · last change: *BOM Calculator one table grid + slim summary row (owner: "Build 1 and 2") — the Price scenarios column widths (`COL_NUM` 128 px, `COL_SHORT` 88 px, in `components/bomCalc/Fields.tsx`) now set the roof, PV cable, tray cable, tray size and BOM tables; the frozen summary strip is one thin line.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,24 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-14 — BOM Calculator: one table grid, slim summary row
+
+Owner, after the scenarios fix: *"everything is aligned well, fixed grid,
+symmetrical"*, then *"Build 1 and 2"* (same grid in every table; summary as
+one thin line). Layout only, no calc or DB change.
+
+- `components/bomCalc/Fields.tsx`: `COL_NUM` (128 px, money, metres, qty),
+  `COL_SHORT` (88 px, counts, %, mm), `COL_PICK`, `COL_TEXT`, `COL_ACT`
+  (52 px, ⧉ ×), `GRID_HEAD`, `GRID_ROW`. A table with a text column is
+  `w-full table-fixed` so the header widths hold; number-only tables `w-auto`.
+- Used by: string cable per roof and PV cable tables (page), tray cables and
+  tray sizes (`RacewayTab.tsx`), the priced BOM (`BomTable.tsx`, min 1120 px),
+  and `ScenariosCard.tsx` (its 128 px column is now `COL_NUM`).
+- Summary strip (page): one `h-7` line, label and value side by side; kWp,
+  total and Rp/Wp bold; the checks are a dot + count at the right end that
+  opens To fix. Still sticky, still writes `--sum-h`.
+- Not yet on the grid: Mounting, Civil, Works, Params, PVsyst tables.
 
 ### 2026-12-14 — BOM Calculator: Price scenarios card aligned
 

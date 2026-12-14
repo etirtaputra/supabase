@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-14T00:27:49Z",
+    title: "Kalkulator BOM: Satu grid untuk semua tabel, ringkasan atas satu baris",
+    details: [
+      "Tabel kabel (atap, kabel PV), tray (kabel, ukuran) dan BOM: lebar kolom angka sama, rata kanan, seperti Skenario harga.",
+      "Ringkasan atas jadi satu baris tipis: kWp, modul, inverter, total, Rp/Wp, cek. Tabel tampil lebih banyak.",
+    ],
+  },
+  {
     at: "2026-12-14T00:14:07Z",
     title: "Kalkulator BOM: Skenario harga lebih rapi",
     details: [

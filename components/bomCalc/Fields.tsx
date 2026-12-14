@@ -85,6 +85,28 @@ export const GRID_TABLE = [
   '[&>tbody>tr>td:not(:has(input)):not(:has(select)):not(:has(textarea)):not(:has([data-cell]))]:pt-[11px]',
 ].join(' ');
 
+/*
+ * One grid for every BoM table (owner, 2026-12-14, on the Price scenarios card:
+ * "aligned well, fixed grid, symmetrical"). A number column has one of two
+ * fixed widths, and its header, its inputs and its figures all end on the same
+ * right edge. Text columns stay left and take the space that is left. A table
+ * that holds a text column is `w-full table-fixed`, so the widths in its header
+ * hold; one with only number columns is `w-auto`, like the scenarios card.
+ */
+/** Money, metres, quantities: the scenario column width. */
+export const COL_NUM = 'w-[128px] min-w-[128px] px-1.5 text-right tabular-nums';
+/** Counts, %, mm and other short figures. */
+export const COL_SHORT = 'w-[88px] min-w-[88px] px-1.5 text-right tabular-nums';
+/** A short choice (unit, size) that reads as text. */
+export const COL_PICK = 'w-[128px] min-w-[128px] px-1.5 text-left';
+/** A text column: left, the rest of the width. */
+export const COL_TEXT = 'px-1.5 text-left';
+/** Duplicate and remove, at the right edge. */
+export const COL_ACT = 'w-[52px] min-w-[52px] px-1 text-right whitespace-nowrap';
+/** Header row and body rows: the scenarios card's thin rules. */
+export const GRID_HEAD = 'text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-800';
+export const GRID_ROW = 'border-b border-slate-800/50';
+
 /**
  * A value the calculation fills, drawn as a box the size of an input (dashed,
  * so it reads as "not typed") so it lines up with the typed cells beside it.

@@ -11,7 +11,7 @@ import { racewayOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/l
 import { sizeKey, sizeLabel, type RacewayDoc, type RacewaySettings, type TrayCable, type TrayCableSource, type TrayRun } from '@/lib/bomCalc/raceway';
 import type { Explanation } from '@/lib/bomCalc/links';
 import { fixTarget, type Fix } from '@/lib/bomCalc/fixes';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
 import { dupAfter, copyTray } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines, UsedBy } from './LinkBits';
 import { FixChips, FixPreview } from './FixChip';
@@ -105,18 +105,18 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
                 return f && onApply && onOpenFix ? <FixPreview doc={doc} res={res} fix={f} onApply={(x) => { onApply(x); onOpenFix(null); }} onClose={() => onOpenFix(null)} /> : null;
               })()}
               <div className="overflow-x-auto" data-field="cables">
-                <table className={`w-full text-xs min-w-[700px] ${GRID_TABLE}`}>
-                  <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                    <th className="text-left py-1 pr-2">{t('Cable')}</th><th className="text-left px-1 w-56">{t('Count source')}</th>
-                    <th className="text-right px-1 w-20">{t('Count')}</th><th className="text-right px-1 w-28">OD (mm)</th><th className="text-right px-1 w-24">mm²</th><th className="w-6" />
+                <table className={`w-full table-fixed text-xs min-w-[780px] ${GRID_TABLE}`}>
+                  <thead><tr className={GRID_HEAD}>
+                    <th className={`${COL_TEXT} py-1`}>{t('Cable')}</th><th className={`${COL_TEXT} w-[224px]`}>{t('Count source')}</th>
+                    <th className={COL_SHORT}>{t('Count')}</th><th className={COL_NUM}>OD (mm)</th><th className={COL_SHORT}>mm²</th><th className={COL_ACT} />
                   </tr></thead>
                   <tbody>
                     {run.cables.map((c) => {
                       const cr = r?.cables.find((x) => x.id === c.id);
                       return (
-                        <tr key={c.id} data-field={`cable.${c.id}`}>
-                          <td className="py-1 pr-2"><TextField suggest="trayCable" value={c.label} placeholder={sourceName(c.source)} onChange={(v) => setCable(run.id, c.id, { label: v })} /></td>
-                          <td className="px-1">
+                        <tr key={c.id} className={GRID_ROW} data-field={`cable.${c.id}`}>
+                          <td className="py-1 px-1.5"><TextField suggest="trayCable" value={c.label} placeholder={sourceName(c.source)} onChange={(v) => setCable(run.id, c.id, { label: v })} /></td>
+                          <td className="px-1.5">
                             <select value={srcValue(c.source)} className={CELL} onChange={(e) => pickSource(run.id, c, e.target.value)}>
                               <option value="typed">{t('Typed')}</option>
                               {doc.roofs.length > 0 && <optgroup label={t('DC cable')}>
@@ -133,17 +133,17 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
                                 && <option value={srcValue(c.source)}>{t('(removed)')}</option>}
                             </select>
                           </td>
-                          <td className="px-1">
+                          <td className="px-1.5">
                             {c.source.kind === 'typed'
                               ? <NumField value={c.source.count} onChange={(v) => setCable(run.id, c.id, { source: { kind: 'typed', count: v ?? 0 } })} />
                               : <div className="text-right tabular-nums text-sky-300">{fmtN(cr?.count ?? 0)}</div>}
                           </td>
-                          <td className="px-1"><NumField value={c.odMm}
+                          <td className="px-1.5"><NumField value={c.odMm}
                             placeholder={cr?.odSource === 'catalogue' && cr.odMm != null ? tf('{od} catalogue', { od: fmtN(cr.odMm, 1) }) : t('from catalogue')}
                             title={cr?.odSource === 'catalogue' ? t('Read from the cable picked on the DC or AC tab. Type a value to use your own.') : undefined}
                             onChange={(v) => setCable(run.id, c.id, { odMm: v })} /></td>
-                          <td className="px-1 text-right tabular-nums text-slate-400">{cr?.areaMm2 != null ? fmtN(cr.areaMm2) : '—'}</td>
-                          <td className="whitespace-nowrap"><DupBtn onClick={() => setRw((x) => ({ ...x, trays: x.trays.map((y) => (y.id === run.id ? { ...y, cables: dupAfter(y.cables, c.id, (z) => ({ ...structuredClone(z), id: newId('c') })) } : y)) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, trays: x.trays.map((y) => (y.id === run.id ? { ...y, cables: y.cables.filter((z) => z.id !== c.id) } : y)) }))}>×</button></td>
+                          <td className="px-1.5 text-right tabular-nums text-slate-400">{cr?.areaMm2 != null ? fmtN(cr.areaMm2) : '—'}</td>
+                          <td className={COL_ACT}><DupBtn onClick={() => setRw((x) => ({ ...x, trays: x.trays.map((y) => (y.id === run.id ? { ...y, cables: dupAfter(y.cables, c.id, (z) => ({ ...structuredClone(z), id: newId('c') })) } : y)) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, trays: x.trays.map((y) => (y.id === run.id ? { ...y, cables: y.cables.filter((z) => z.id !== c.id) } : y)) }))}>×</button></td>
                         </tr>
                       );
                     })}
@@ -171,23 +171,23 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
         <button className={SMALL_BTN} onClick={() => setRw((r) => ({ ...r, sizes: [...r.sizes, { widthMm: 0, heightMm: 100, stickCost: null, coverCost: null }] }))}>{t('+ Size')}</button>}>
         <p className="text-[11px] text-slate-500">{t('Cost per stick of tray and of cover, from the supplier. A blank cover, clamp, joint or bolt cost means it is included in the stick cost. The blended cost per metre is what the tray row in the Bill of Material takes.')}</p>
         <div className="overflow-x-auto">
-          <table className={`text-xs min-w-[560px] ${GRID_TABLE}`}>
-            <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-              <th className="text-right px-1 w-24">{t('Width (mm)')}</th><th className="text-right px-1 w-24">{t('Height (mm)')}</th>
-              <th className="text-right px-1 w-32">{t('Stick cost')}</th><th className="text-right px-1 w-32">{t('Cover cost')}</th>
-              <th className="text-right px-1 w-28">{t('Used (m)')}</th><th className="w-6" />
+          <table className={`w-auto text-xs ${GRID_TABLE}`}>
+            <thead><tr className={GRID_HEAD}>
+              <th className={COL_SHORT}>{t('Width (mm)')}</th><th className={COL_SHORT}>{t('Height (mm)')}</th>
+              <th className={COL_NUM}>{t('Stick cost')}</th><th className={COL_NUM}>{t('Cover cost')}</th>
+              <th className={COL_SHORT}>{t('Used (m)')}</th><th className={COL_ACT} />
             </tr></thead>
             <tbody>
               {rw.sizes.map((s, i) => {
                 const used = rr.bySize[sizeKey(s)];
                 return (
-                  <tr key={i}>
-                    <td className="px-1 py-0.5"><NumField value={s.widthMm || null} onChange={(v) => setSize(i, { widthMm: v ?? 0 })} /></td>
-                    <td className="px-1"><NumField value={s.heightMm || null} onChange={(v) => setSize(i, { heightMm: v ?? 0 })} /></td>
-                    <td className="px-1"><NumField value={s.stickCost} onChange={(v) => setSize(i, { stickCost: v })} /></td>
-                    <td className="px-1"><NumField value={s.coverCost} onChange={(v) => setSize(i, { coverCost: v })} /></td>
-                    <td className={`px-1 text-right tabular-nums ${used ? (s.stickCost ? 'text-slate-200' : 'text-amber-300') : 'text-slate-600'}`}>{used ? fmtN(used.m, used.m % 1 ? 2 : 0) : '—'}</td>
-                    <td className="whitespace-nowrap"><DupBtn onClick={() => setRw((x) => ({ ...x, sizes: [...x.sizes.slice(0, i + 1), structuredClone(x.sizes[i]), ...x.sizes.slice(i + 1)] }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, sizes: x.sizes.filter((_, j) => j !== i) }))}>×</button></td>
+                  <tr key={i} className={GRID_ROW}>
+                    <td className="px-1.5"><NumField value={s.widthMm || null} onChange={(v) => setSize(i, { widthMm: v ?? 0 })} /></td>
+                    <td className="px-1.5"><NumField value={s.heightMm || null} onChange={(v) => setSize(i, { heightMm: v ?? 0 })} /></td>
+                    <td className="px-1.5"><NumField value={s.stickCost} onChange={(v) => setSize(i, { stickCost: v })} /></td>
+                    <td className="px-1.5"><NumField value={s.coverCost} onChange={(v) => setSize(i, { coverCost: v })} /></td>
+                    <td className={`px-1.5 text-right tabular-nums ${used ? (s.stickCost ? 'text-slate-200' : 'text-amber-300') : 'text-slate-600'}`}>{used ? fmtN(used.m, used.m % 1 ? 2 : 0) : '—'}</td>
+                    <td className={COL_ACT}><DupBtn onClick={() => setRw((x) => ({ ...x, sizes: [...x.sizes.slice(0, i + 1), structuredClone(x.sizes[i]), ...x.sizes.slice(i + 1)] }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setRw((x) => ({ ...x, sizes: x.sizes.filter((_, j) => j !== i) }))}>×</button></td>
                   </tr>
                 );
               })}
