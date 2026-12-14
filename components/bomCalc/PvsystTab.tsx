@@ -11,7 +11,7 @@ import { useT } from '@/hooks/useT';
 import { createSupabaseClient } from '@/lib/supabase';
 import type { BomCalcDoc, BomCalcResult } from '@/lib/bomCalc';
 import { designLosses, type PvsystReport } from '@/lib/bomCalc/pvsyst';
-import { Card, SMALL_BTN, GRID_TABLE } from './Fields';
+import { Card, SMALL_BTN, GRID_TABLE, COL_TEXT, GRID_HEAD } from './Fields';
 
 const n = (v: number | null | undefined, dp = 0) => (v == null ? '—' : v.toLocaleString('en-US', { maximumFractionDigits: dp }));
 
@@ -96,13 +96,13 @@ export function PvsystTab({ doc, res, edit }: { doc: BomCalcDoc; res: BomCalcRes
         ))}
       </ul>
       <div className="overflow-x-auto">
-        <table className={`w-full text-xs min-w-[720px] ${GRID_TABLE}`}>
-          <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-            <th className="text-left py-1 pr-2">{t('Item')}</th><th className="text-left px-2">PVsyst</th><th className="text-left px-2">{t('This calculation')}</th>
+        <table className={`w-full table-fixed text-xs min-w-[720px] ${GRID_TABLE}`}>
+          <thead><tr className={GRID_HEAD}>
+            <th className={`${COL_TEXT} py-1 w-[220px]`}>{t('Item')}</th><th className={COL_TEXT}>PVsyst</th><th className={COL_TEXT}>{t('This calculation')}</th>
           </tr></thead>
           <tbody className="divide-y divide-slate-800/60">
             {rows.map(([k, a, b]) => (
-              <tr key={k}><td className="py-1.5 pr-2 text-slate-400">{k}</td><td className="px-2 text-slate-200">{a}</td><td className="px-2 text-slate-200">{b}</td></tr>
+              <tr key={k}><td className="py-1.5 px-1.5 text-slate-400">{k}</td><td className="px-1.5 tabular-nums text-slate-200">{a}</td><td className="px-1.5 tabular-nums text-slate-200">{b}</td></tr>
             ))}
           </tbody>
         </table>

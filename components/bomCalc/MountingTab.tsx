@@ -11,7 +11,7 @@ import { mountingOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/
 import { MOUNTING_PART_KEYS, fmtM, newMountingSet, type MountingArray, type MountingDoc, type MountingSet } from '@/lib/bomCalc/mounting';
 import { linkedRow } from '@/lib/bomCalc/template';
 import { describeKey, type Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn } from './Fields';
+import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn, COL_SHORT, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
 import { dupAfter } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines } from './LinkBits';
 import { MountingSetEditor } from './MountingSetEditor';
@@ -114,35 +114,35 @@ export function MountingTab({ doc, res, edit, explain, usage, onGo, companySets 
         <p className="text-[11px] text-slate-500">{t('Rows × modules per row on one set. Tie an array to its DC roof and the calculator checks that the roof mounts exactly the modules its strings hold. Rail per line: leave blank for the best fit (the fewest pieces, then the shortest), or type the pieces from the layout, e.g. 4.85 + 4.85 + 0.6.')}</p>
         {md.arrays.length === 0 ? <p className="text-xs text-slate-500 italic">{md.sets.length ? t('No arrays yet.') : t('Add a set first.')}</p> : (
           <div className="overflow-x-auto">
-            <table className={`w-full text-xs min-w-[980px] ${GRID_TABLE}`}>
-              <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                <th className="text-left py-1 pr-2">{t('Array')}</th><th className="text-left px-1 w-40">{t('DC roof')}</th><th className="text-left px-1 w-44">{t('Set')}</th>
-                <th className="text-right px-1 w-16">{t('Rows')}</th><th className="text-right px-1 w-20">{t('Modules per row')}</th>
-                <th className="text-left px-1 w-44">{t('Rail per line (m)')}</th><th className="text-left px-2">{t('Result')}</th><th className="w-6" />
+            <table className={`w-full table-fixed text-xs min-w-[1120px] ${GRID_TABLE}`}>
+              <thead><tr className={GRID_HEAD}>
+                <th className={`${COL_TEXT} py-1 w-[200px]`}>{t('Array')}</th><th className={`${COL_TEXT} w-[160px]`}>{t('DC roof')}</th><th className={`${COL_TEXT} w-[176px]`}>{t('Set')}</th>
+                <th className={COL_SHORT}>{t('Rows')}</th><th className={COL_SHORT}>{t('Modules per row')}</th>
+                <th className={`${COL_TEXT} w-[176px]`}>{t('Rail per line (m)')}</th><th className={COL_TEXT}>{t('Result')}</th><th className={COL_ACT} />
               </tr></thead>
               <tbody>
                 {md.arrays.map((a) => {
                   const ar = mr.arrays.find((x) => x.id === a.id);
                   const strings = usual > 0 && ar ? ar.modules / usual : null;
                   return (
-                    <tr key={a.id} className="align-top">
-                      <td className="py-1 pr-2"><TextField suggest="mountingArray" value={a.label} onChange={(v) => setArr(a.id, { label: v })} /></td>
-                      <td className="px-1">
+                    <tr key={a.id} className={`align-top ${GRID_ROW}`}>
+                      <td className="py-1 px-1.5"><TextField suggest="mountingArray" value={a.label} onChange={(v) => setArr(a.id, { label: v })} /></td>
+                      <td className="px-1.5">
                         <select value={a.roofId ?? ''} className={CELL} onChange={(e) => setArr(a.id, { roofId: e.target.value || null })}>
                           <option value="">{t('— none —')}</option>
                           {doc.roofs.map((r) => <option key={r.id} value={r.id}>{r.label || t('Roof')}</option>)}
                         </select>
                       </td>
-                      <td className="px-1">
+                      <td className="px-1.5">
                         <select value={a.setId} className={CELL} onChange={(e) => setArr(a.id, { setId: e.target.value })}>
                           {!md.sets.some((s) => s.id === a.setId) && <option value="">{t('Choose…')}</option>}
                           {md.sets.map((s) => <option key={s.id} value={s.id}>{s.label || s.supportName}</option>)}
                         </select>
                       </td>
-                      <td className="px-1"><NumField value={a.rows} onChange={(v) => setArr(a.id, { rows: Math.max(0, Math.round(v ?? 0)) })} /></td>
-                      <td className="px-1"><NumField value={a.modulesPerRow || null} onChange={(v) => setArr(a.id, { modulesPerRow: Math.max(0, Math.round(v ?? 0)) })} /></td>
-                      <td className="px-1"><PiecesField value={a.railPiecesM} best={ar?.bestPiecesM ?? []} onChange={(v) => setArr(a.id, { railPiecesM: v })} /></td>
-                      <td className="px-2 text-[11px] text-slate-400 leading-relaxed">
+                      <td className="px-1.5"><NumField value={a.rows} onChange={(v) => setArr(a.id, { rows: Math.max(0, Math.round(v ?? 0)) })} /></td>
+                      <td className="px-1.5"><NumField value={a.modulesPerRow || null} onChange={(v) => setArr(a.id, { modulesPerRow: Math.max(0, Math.round(v ?? 0)) })} /></td>
+                      <td className="px-1.5"><PiecesField value={a.railPiecesM} best={ar?.bestPiecesM ?? []} onChange={(v) => setArr(a.id, { railPiecesM: v })} /></td>
+                      <td className="px-1.5 text-[11px] text-slate-400 leading-relaxed">
                         {ar && ar.lines > 0 && <>
                           {tf('{m} modules', { m: fmtN(ar.modules) })}{strings != null && ` (${tf('{s} strings of {n}', { s: fmtN(strings, strings % 1 ? 1 : 0), n: usual })})`}
                           {' · '}{tf('{l} rail lines', { l: fmtN(ar.lines) })}
@@ -150,7 +150,7 @@ export function MountingTab({ doc, res, edit, explain, usage, onGo, companySets 
                           {' · '}{tf('{s} supports, {j} splices', { s: fmtN(ar.supports), j: fmtN(ar.splices) })}
                         </>}
                       </td>
-                      <td className="whitespace-nowrap"><DupBtn onClick={() => setMd((x) => ({ ...x, arrays: dupAfter(x.arrays, a.id, (y) => ({ ...structuredClone(y), id: newId('m') })) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setMd((x) => ({ ...x, arrays: x.arrays.filter((y) => y.id !== a.id) }))}>×</button></td>
+                      <td className={COL_ACT}><DupBtn onClick={() => setMd((x) => ({ ...x, arrays: dupAfter(x.arrays, a.id, (y) => ({ ...structuredClone(y), id: newId('m') })) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => setMd((x) => ({ ...x, arrays: x.arrays.filter((y) => y.id !== a.id) }))}>×</button></td>
                     </tr>
                   );
                 })}

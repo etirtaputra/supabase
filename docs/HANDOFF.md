@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-14** · last change: *BOM Calculator one table grid + slim summary row (owner: "Build 1 and 2") — the Price scenarios column widths (`COL_NUM` 128 px, `COL_SHORT` 88 px, in `components/bomCalc/Fields.tsx`) now set the roof, PV cable, tray cable, tray size and BOM tables; the frozen summary strip is one thin line.*
+**Last updated: 2026-12-14** · last change: *BOM Calculator grid on every table (owner: "Do the other tables too") — Mounting, Civil areas and O&M, Works items, Manpower and the crew cross-check, Parameters, PVsyst and the Links table now use the `Fields.tsx` column tokens too.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -138,6 +138,15 @@ page, and it is how the team learns anything changed.)
 
 ## 4. What the previous threads did (for context, all shipped to main)
 
+### 2026-12-14 — BOM Calculator: the grid on every other table
+
+Owner: *"Do the other tables too"*. Layout only. The `COL_*` / `GRID_HEAD` /
+`GRID_ROW` tokens from the entry below now set the Mounting arrays, Civil
+areas and O&M, Works items, Manpower, the installation-vs-crew table,
+Parameters, the PVsyst comparison (two equal text columns) and the Links
+table on the page. Every BoM table is on one grid now; AC segments stay a
+form of labelled fields.
+
 ### 2026-12-14 — BOM Calculator: one table grid, slim summary row
 
 Owner, after the scenarios fix: *"everything is aligned well, fixed grid,
@@ -154,7 +163,7 @@ one thin line). Layout only, no calc or DB change.
 - Summary strip (page): one `h-7` line, label and value side by side; kWp,
   total and Rp/Wp bold; the checks are a dot + count at the right end that
   opens To fix. Still sticky, still writes `--sum-h`.
-- Not yet on the grid: Mounting, Civil, Works, Params, PVsyst tables.
+- The other tables followed the same day (entry above).
 
 ### 2026-12-14 — BOM Calculator: Price scenarios card aligned
 

@@ -993,21 +993,21 @@ export default function BomCalcEditorPage() {
         <Card title={t('What is linked to what')}>
           <p className="text-[11px] text-slate-500">{t('Every result the calculation produces: the tab it is calculated on, the rule, the value now, and the Bill of Material rows that use it. Click a tab or a row to go there.')}</p>
           <div className="overflow-x-auto">
-            <table className="w-full text-xs min-w-[900px]">
-              <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-                <th className="text-left py-1 pr-2">{t('Result')}</th><th className="text-left px-2">{t('Source tab')}</th><th className="text-left px-2">{t('Rule')}</th>
-                <th className="text-right px-2">{t('Value')}</th><th className="text-left px-2">{t('Used in BOM rows')}</th>
+            <table className="w-full table-fixed text-xs min-w-[1000px]">
+              <thead><tr className={GRID_HEAD}>
+                <th className={`${COL_TEXT} py-1 w-[240px]`}>{t('Result')}</th><th className={COL_PICK}>{t('Source tab')}</th><th className={COL_TEXT}>{t('Rule')}</th>
+                <th className={COL_NUM}>{t('Value')}</th><th className={`${COL_TEXT} w-[240px]`}>{t('Used in BOM rows')}</th>
               </tr></thead>
-              <tbody className="divide-y divide-slate-800/60">
+              <tbody className="divide-y divide-slate-800/50">
                 {links.filter((l) => l.value > 0 || usage.has(l.key)).map((l) => {
                   const ex = explain(l.key);
                   return (
                     <tr key={l.key} className="align-top">
-                      <td className="py-1.5 pr-2 text-slate-200">{l.label}</td>
-                      <td className="px-2 whitespace-nowrap"><button onClick={() => goSection(l.tab)} className="text-sky-300 hover:text-sky-200">{t(TAB_LABEL[l.tab])}</button></td>
-                      <td className="px-2 text-slate-400">{ex ? t(ex.rule) : ''}</td>
-                      <td className="px-2 text-right tabular-nums text-white whitespace-nowrap">{fmtN(l.value, l.value % 1 ? 2 : 0)} {l.unit}</td>
-                      <td className="px-2"><UsedBy rows={usage.get(l.key) ?? []} onGo={goToRow} quiet={!MUST_USE.test(l.key)} /></td>
+                      <td className="py-1.5 px-1.5 text-slate-200">{l.label}</td>
+                      <td className="py-1.5 px-1.5 whitespace-nowrap"><button onClick={() => goSection(l.tab)} className="text-sky-300 hover:text-sky-200">{t(TAB_LABEL[l.tab])}</button></td>
+                      <td className="py-1.5 px-1.5 text-slate-400">{ex ? t(ex.rule) : ''}</td>
+                      <td className="py-1.5 px-1.5 text-right tabular-nums text-white whitespace-nowrap">{fmtN(l.value, l.value % 1 ? 2 : 0)} {l.unit}</td>
+                      <td className="py-1.5 px-1.5"><UsedBy rows={usage.get(l.key) ?? []} onGo={goToRow} quiet={!MUST_USE.test(l.key)} /></td>
                     </tr>
                   );
                 })}

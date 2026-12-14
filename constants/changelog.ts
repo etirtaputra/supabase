@@ -20,6 +20,13 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-14T07:00:11Z",
+    title: "Kalkulator BOM: Grid yang sama di semua tabel",
+    details: [
+      "Tabel Mounting, Sipil (area, O&M), Pekerjaan (item, tenaga kerja, cek biaya), Parameter, PVsyst dan Tautan: lebar kolom angka sama, rata kanan.",
+    ],
+  },
+  {
     at: "2026-12-14T00:27:49Z",
     title: "Kalkulator BOM: Satu grid untuk semua tabel, ringkasan atas satu baris",
     details: [

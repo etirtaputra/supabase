@@ -15,7 +15,7 @@ import Link from 'next/link';
 import { useT } from '@/hooks/useT';
 import type { BomCalcDoc, BomCalcResult } from '@/lib/bomCalc';
 import { BOM_PARAMS, PARAM_GROUPS, coerceBomDefaults, differs, type BomDefaults } from '@/lib/bomCalc/params';
-import { NumField, Card, SMALL_BTN, GRID_TABLE } from './Fields';
+import { NumField, Card, SMALL_BTN, GRID_TABLE, COL_NUM, COL_TEXT, GRID_HEAD } from './Fields';
 
 const round = (v: number) => Math.round(v * 10000) / 10000;
 
@@ -44,18 +44,18 @@ export function ParamsTab({ doc, res, defaults, edit, onGoTab, canEditDefaults }
       </p>
       {off.length === 0 && <p className="text-xs text-emerald-300">{t('Every parameter matches the company figures.')}</p>}
       <div className="overflow-x-auto">
-        <table className={`w-full text-xs min-w-[860px] ${GRID_TABLE}`}>
-          <thead><tr className="text-[10px] uppercase tracking-wider text-slate-500">
-            <th className="text-left py-1 pr-2 w-[30%]">{t('Parameter')}</th>
-            <th className="text-right px-2 w-28">{t('This calculation')}</th>
-            <th className="text-right px-2 w-28">{t('Company')}</th>
-            <th className="text-left px-2">{t('What it drives now')}</th>
+        <table className={`w-full table-fixed text-xs min-w-[860px] ${GRID_TABLE}`}>
+          <thead><tr className={GRID_HEAD}>
+            <th className={`${COL_TEXT} py-1 w-[30%]`}>{t('Parameter')}</th>
+            <th className={COL_NUM}>{t('This calculation')}</th>
+            <th className={COL_NUM}>{t('Company')}</th>
+            <th className={COL_TEXT}>{t('What it drives now')}</th>
           </tr></thead>
           {PARAM_GROUPS.map((g) => {
             const ps = BOM_PARAMS.filter((p) => p.group === g.key);
             return (
               <tbody key={g.key} className="divide-y divide-slate-800/60">
-                <tr><td colSpan={4} className="pt-3 pb-1">
+                <tr><td colSpan={4} className="pt-3 pb-1 px-1.5">
                   <button onClick={() => onGoTab(g.tab)} className="text-[11px] font-bold uppercase tracking-wider text-sky-300 hover:text-sky-200">{lang === 'id' ? g.labelId : g.label} →</button>
                 </td></tr>
                 {ps.map((p) => {
@@ -66,16 +66,16 @@ export function ParamsTab({ doc, res, defaults, edit, onGoTab, canEditDefaults }
                   const fx = p.effect?.(doc, res) ?? null;
                   return (
                     <tr key={p.key} className={`align-top ${isOff ? 'bg-amber-500/[0.06]' : ''}`}>
-                      <td className="py-1.5 pr-2 text-slate-200">{lang === 'id' ? p.labelId : p.label}{p.unit && <span className="text-slate-500"> ({p.unit})</span>}</td>
-                      <td className="px-2">
+                      <td className="py-1.5 px-1.5 text-slate-200">{lang === 'id' ? p.labelId : p.label}{p.unit && <span className="text-slate-500"> ({p.unit})</span>}</td>
+                      <td className="px-1.5">
                         <NumField value={round(mine * scale)} className={isOff ? 'border-amber-500/60' : ''}
                           onChange={(v) => { if (v != null) edit((d) => p.set(d, Math.min(p.max, Math.max(p.min, v / scale)))); }} />
                       </td>
-                      <td className="px-2 text-right tabular-nums whitespace-nowrap">
+                      <td className="px-1.5 text-right tabular-nums whitespace-nowrap">
                         <span className={isOff ? 'text-amber-300' : 'text-slate-500'}>{round(theirs * scale)}</span>
                         {isOff && <button onClick={() => edit((d) => p.set(d, theirs))} className="block ml-auto text-[10px] text-sky-300 hover:text-sky-200">{t('use it')}</button>}
                       </td>
-                      <td className="px-2 text-slate-400">{fx ? (lang === 'id' ? fx.id : fx.en) : <span className="text-slate-600">—</span>}</td>
+                      <td className="px-1.5 text-slate-400">{fx ? (lang === 'id' ? fx.id : fx.en) : <span className="text-slate-600">—</span>}</td>
                     </tr>
                   );
                 })}
