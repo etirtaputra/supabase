@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-14** · last change: *BOM Calculator grid on every table (owner: "Do the other tables too") — Mounting, Civil areas and O&M, Works items, Manpower and the crew cross-check, Parameters, PVsyst and the Links table now use the `Fields.tsx` column tokens too.*
+**Last updated: 2026-12-14** · last change: *BOM Calculator fits a laptop screen (owner: "misalignment in smaller monitor size?") — `Fields.tsx` column widths are `clamp()` on the window width, table min-widths lowered, scenarios label column sticky per row, step names and To fix badges wrap.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,21 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-14 — BOM Calculator: fits a laptop screen
+
+Owner, with photos from a laptop: *"misalignment in smaller monitor size?"*.
+Layout only. `COL_NUM`/`COL_PICK` are `clamp(104px,8vw,128px)`, `COL_SHORT`
+`clamp(64px,5.4vw,88px)`, and the new `COL_NAME` `clamp(140px,12vw,224px)`
+replaces the fixed-px name columns, so a column is the same width in every
+table at a given window and shrinks on a smaller one. Table `min-w` values are
+now about the sum of those floors (roof 740, BOM 900, mounting 900, …): below
+it a table scrolls rather than cut figures. Price scenarios: one sticky label
+cell per row (no `colSpan={3}` sticky cells, which overlapped the scenario
+columns when scrolled); Use for proposal wraps. Step rail names wrap at `lg`;
+the To fix button wraps its badges. The summary line shows only the three
+check counts below `2xl` so Total and Rp/Wp stay in view. With the To fix
+drawer open on a 1280–1440 screen the wide tables (BOM, mounting) still scroll.
 
 ### 2026-12-14 — BOM Calculator: the grid on every other table
 

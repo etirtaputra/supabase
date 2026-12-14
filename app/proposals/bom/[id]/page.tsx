@@ -40,7 +40,7 @@ import { bomExportHtml } from '@/lib/bomCalc/exportHtml';
 import { explainKey, usageByKey } from '@/lib/bomCalc/links';
 import { STEPS, SECTION_STEP, placeChecks, stepStates, issueKey, issueSpot, type Issue, type Section, type StepId, type StepLink } from '@/lib/bomCalc/steps';
 import { suggestFixes, fixTarget, type Fix, type FixTarget } from '@/lib/bomCalc/fixes';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_PICK, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from '@/components/bomCalc/Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_PICK, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from '@/components/bomCalc/Fields';
 import { dupAfter } from '@/lib/bomCalc/duplicate';
 import { TAB_LABEL, fmtN, UsedBy, LinkLines } from '@/components/bomCalc/LinkBits';
 import { RacewayTab } from '@/components/bomCalc/RacewayTab';
@@ -545,7 +545,7 @@ export default function BomCalcEditorPage() {
           list. Phones scroll it sideways. Its height goes to --sum-h, so the step menu and
           the jump targets stop below it. The To fix drawer (z-40) stays above it. */}
       <div ref={sumRef} className="sticky top-0 z-30 -mx-4 lg:-mx-6 px-4 lg:px-6 py-1 bg-[rgb(var(--c-app-bg)/0.92)] backdrop-blur border-b border-slate-800/70">
-      <div className="flex items-center gap-x-4 h-7 overflow-x-auto scrollbar-none whitespace-nowrap text-xs">
+      <div className="flex items-center gap-x-3 2xl:gap-x-4 h-7 overflow-x-auto scrollbar-none whitespace-nowrap text-xs">
         {([
           [t('Plant size'), `${fmtN(res.plantWp / 1000, 2)} kWp`, true],
           [t('Modules · strings'), `${fmtN(res.dc.modules)} · ${fmtN(res.dc.strings)}`, false],
@@ -558,10 +558,14 @@ export default function BomCalcEditorPage() {
             <span className={`tabular-nums ${main ? 'font-semibold text-white' : 'text-slate-300'}`}>{v}</span>
           </span>
         ))}
-        <button type="button" onClick={() => setDrawer(true)} title={t('To fix')}
+        {/* Below 1536 px wide only the three counts show, so Total and Rp/Wp stay in view on a laptop screen (owner, 2026-12-14). */}
+        <button type="button" onClick={() => setDrawer(true)} title={errors || warns || unpriced ? tf('{e} problems · {w} warnings · {u} not priced', { e: errors, w: warns, u: unpriced }) : t('To fix')}
           className={`shrink-0 ml-auto flex items-center gap-1.5 h-6 rounded-md border px-2 ${errors ? 'border-red-500/40 bg-red-500/5 text-red-300' : warns || unpriced ? 'border-amber-500/30 text-amber-200' : 'border-slate-800 text-emerald-300'}`}>
           <span className={`h-1.5 w-1.5 rounded-full ${errors ? 'bg-red-400' : warns || unpriced ? 'bg-amber-400' : 'bg-emerald-400'}`} />
-          <span className="tabular-nums">{errors || warns || unpriced ? tf('{e} problems · {w} warnings · {u} not priced', { e: errors, w: warns, u: unpriced }) : t('All clear')}</span>
+          {errors || warns || unpriced ? (<>
+            <span className="tabular-nums hidden 2xl:inline">{tf('{e} problems · {w} warnings · {u} not priced', { e: errors, w: warns, u: unpriced })}</span>
+            <span className="tabular-nums 2xl:hidden">{errors} · {warns} · {unpriced}</span>
+          </>) : <span>{t('All clear')}</span>}
         </button>
       </div>
       </div>
@@ -718,9 +722,9 @@ export default function BomCalcEditorPage() {
             <Labeled label={t('Jumpers per string')} hint={t('Connector pairs per string besides its own end pair.')}><NumField value={doc.dc.jumpersPerString} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, jumpersPerString: v ?? 0 } }))} /></Labeled>
           </div>
           <div className="overflow-x-auto">
-            <table className={`w-full table-fixed text-xs min-w-[960px] ${GRID_TABLE}`}>
+            <table className={`w-full table-fixed text-xs min-w-[740px] ${GRID_TABLE}`}>
               <thead><tr className={GRID_HEAD}>
-                <th className={`${COL_TEXT} py-1 sticky left-0 z-10 bg-[rgb(var(--c-app-bg))] bg-gradient-to-r from-slate-900/40 to-slate-900/40 min-w-[190px]`}>{t('Roof')}</th><th className={COL_SHORT}>{t('Strings')}</th><th className={COL_SHORT}>{t('Modules / string')}</th>
+                <th className={`${COL_TEXT} py-1 sticky left-0 z-10 bg-[rgb(var(--c-app-bg))] bg-gradient-to-r from-slate-900/40 to-slate-900/40`}>{t('Roof')}</th><th className={COL_SHORT}>{t('Strings')}</th><th className={COL_SHORT}>{t('Modules / string')}</th>
                 <th className={COL_SHORT}>{t('Distance (m)')}</th><th className={COL_SHORT}>{t('String run (m)')}</th><th className={COL_PICK}>{t('Size')}</th>
                 <th className={COL_NUM}>{t('Cable (m)')}</th><th className={COL_SHORT}>{t('Voltage drop %')}</th><th className={COL_ACT} />
               </tr></thead>
@@ -733,7 +737,7 @@ export default function BomCalcEditorPage() {
                   return (
                     <Fragment key={r.id}>
                     <tr id={`roof-${r.id}`} className={`scroll-mt-[calc(var(--sum-h,0px)+24px)] ${GRID_ROW} ${lit ? 'bg-sky-500/10' : ''}`} onMouseEnter={() => setHotRoof(r.id)} onMouseLeave={() => setHotRoof(null)}>
-                      <td className={`${COL_TEXT} py-1 sticky left-0 z-10 min-w-[190px] bg-[rgb(var(--c-app-bg))] bg-gradient-to-r ${lit ? 'from-sky-500/10 to-sky-500/10' : 'from-slate-900/40 to-slate-900/40'}`}>
+                      <td className={`${COL_TEXT} py-1 sticky left-0 z-10 bg-[rgb(var(--c-app-bg))] bg-gradient-to-r ${lit ? 'from-sky-500/10 to-sky-500/10' : 'from-slate-900/40 to-slate-900/40'}`}>
                         <div className="flex items-center gap-1.5">
                           <span className={`h-2 w-2 shrink-0 rounded-full ${DOT[toneOf(issues, 'dc', [r.label])]}`} />
                           <TextField suggest="roofLabel" value={r.label} onChange={(v) => setRoof(r.id, { label: v })} />
@@ -775,7 +779,7 @@ export default function BomCalcEditorPage() {
               </Labeled>
             </div>
             <div className="overflow-x-auto">
-              <table className={`w-full table-fixed text-xs min-w-[760px] ${GRID_TABLE}`}>
+              <table className={`w-full table-fixed text-xs min-w-[560px] ${GRID_TABLE}`}>
                 <thead><tr className={GRID_HEAD}>
                   <th className={`${COL_SHORT} py-1`}>mm²</th><th className={COL_TEXT}>{t('Catalogue cable')}</th>
                   <th className={COL_NUM}>R20 Ω/km</th><th className={COL_NUM}>{t('Rating (A)')}</th><th className={COL_SHORT}>OD mm</th>
@@ -993,10 +997,10 @@ export default function BomCalcEditorPage() {
         <Card title={t('What is linked to what')}>
           <p className="text-[11px] text-slate-500">{t('Every result the calculation produces: the tab it is calculated on, the rule, the value now, and the Bill of Material rows that use it. Click a tab or a row to go there.')}</p>
           <div className="overflow-x-auto">
-            <table className="w-full table-fixed text-xs min-w-[1000px]">
+            <table className="w-full table-fixed text-xs min-w-[660px]">
               <thead><tr className={GRID_HEAD}>
-                <th className={`${COL_TEXT} py-1 w-[240px]`}>{t('Result')}</th><th className={COL_PICK}>{t('Source tab')}</th><th className={COL_TEXT}>{t('Rule')}</th>
-                <th className={COL_NUM}>{t('Value')}</th><th className={`${COL_TEXT} w-[240px]`}>{t('Used in BOM rows')}</th>
+                <th className={`${COL_NAME} py-1`}>{t('Result')}</th><th className={COL_PICK}>{t('Source tab')}</th><th className={COL_TEXT}>{t('Rule')}</th>
+                <th className={COL_NUM}>{t('Value')}</th><th className={COL_NAME}>{t('Used in BOM rows')}</th>
               </tr></thead>
               <tbody className="divide-y divide-slate-800/50">
                 {links.filter((l) => l.value > 0 || usage.has(l.key)).map((l) => {

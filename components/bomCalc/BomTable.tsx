@@ -147,9 +147,9 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
               <button className={SMALL_BTN} onClick={() => edit((d) => ({ ...d, rows: [...d.rows, typedRow(cat.key, '', 'pcs')] }))}>{t('+ Row')}</button>
             </div>}>
             <div className="overflow-x-auto">
-              <table className={`w-full table-fixed text-xs min-w-[1120px] ${GRID_TABLE}`}>
+              <table className={`w-full table-fixed text-xs min-w-[900px] ${GRID_TABLE}`}>
                 <thead><tr className={`${GRID_HEAD} whitespace-nowrap`}>
-                  <th className={`${COL_TEXT} py-1`}>{t('Description')}</th><th className={COL_NUM}>{t('Qty')}</th><th className="w-[72px] px-1.5 text-left">{t('Unit')}</th>
+                  <th className={`${COL_TEXT} py-1`}>{t('Description')}</th><th className={COL_NUM}>{t('Qty')}</th><th className="w-[clamp(56px,4.5vw,72px)] px-1.5 text-left">{t('Unit')}</th>
                   <th className={COL_NUM}>{t('Cost / unit')}</th><th className={COL_SHORT}>{t('Margin %')}</th>
                   <th className={COL_NUM}>{t('Price / unit')}</th><th className={COL_NUM}>{t('Install / unit')}</th>
                   <th className={COL_NUM}>{t('Total')}</th><th className={COL_ACT} />

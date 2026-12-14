@@ -12,7 +12,7 @@ import { worksOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/lib
 import type { CrewRole, WorksBasis, WorksDoc, WorksItem, WorksSettings } from '@/lib/bomCalc/works';
 import { STANDARD_CATEGORIES, typedRow } from '@/lib/bomCalc/template';
 import type { Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
 import { dupAfter, dupLinkedRows } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines } from './LinkBits';
 
@@ -79,9 +79,9 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
           <AtField className="text-[11px] text-slate-400">{tf('{d} working days on site', { d: fmtN(wr.projectDays) })}</AtField>
         </div>
         <div className="overflow-x-auto">
-          <table className={`w-full table-fixed text-xs min-w-[720px] ${GRID_TABLE}`}>
+          <table className={`w-full table-fixed text-xs min-w-[520px] ${GRID_TABLE}`}>
             <thead><tr className={GRID_HEAD}>
-              <th className={`${COL_TEXT} py-1`}>{t('Item')}</th><th className={`${COL_TEXT} w-[176px]`}>{t('Priced')}</th>
+              <th className={`${COL_TEXT} py-1`}>{t('Item')}</th><th className={COL_NAME}>{t('Priced')}</th>
               <th className={COL_NUM}>{t('Rate')}</th><th className={COL_NUM}>{t('Cost')}</th><th className={COL_ACT} />
             </tr></thead>
             <tbody>
@@ -116,9 +116,9 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
         <p className="text-[11px] text-slate-500">{t('The crew, costed bottom-up: people × days × day rate. Leave the days empty for the whole project. This does not add to the price — it is the check on the installation the Bill of Material sells. Give a role a category to compare that category on its own.')}</p>
         {w.crew.length === 0 ? <p className="text-xs text-slate-500 italic">{t('No crew yet.')}</p> : (
           <div className="overflow-x-auto">
-            <table className={`w-full table-fixed text-xs min-w-[960px] ${GRID_TABLE}`}>
+            <table className={`w-full table-fixed text-xs min-w-[700px] ${GRID_TABLE}`}>
               <thead><tr className={GRID_HEAD}>
-                <th className={`${COL_TEXT} py-1`}>{t('Role')}</th><th className={`${COL_TEXT} w-[192px]`}>{t('Category')}</th>
+                <th className={`${COL_TEXT} py-1`}>{t('Role')}</th><th className={COL_NAME}>{t('Category')}</th>
                 <th className={COL_SHORT}>{t('People')}</th><th className={COL_SHORT}>{t('Days')}</th>
                 <th className={COL_NUM}>{t('Day rate')}</th><th className={COL_SHORT}>{t('Man-days')}</th>
                 <th className={COL_NUM}>{t('Cost')}</th><th className={COL_ACT} />
@@ -168,7 +168,7 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
           {cc.byCategory.length > 0 && (
             <div className="overflow-x-auto"><table className={`w-auto text-xs ${GRID_TABLE}`}>
               <thead><tr className={GRID_HEAD}>
-                <th className={`${COL_TEXT} py-1 w-[240px] min-w-[240px]`}>{t('Category')}</th><th className={COL_NUM}>{t('Installation sold')}</th><th className={COL_NUM}>{t('Crew cost')}</th>
+                <th className={`${COL_NAME} py-1`}>{t('Category')}</th><th className={COL_NUM}>{t('Installation sold')}</th><th className={COL_NUM}>{t('Crew cost')}</th>
               </tr></thead>
               <tbody>
                 {cc.byCategory.map((b) => (

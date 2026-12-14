@@ -34,8 +34,9 @@ export function ToFixButton({ errors, warns, unpriced, ideas, open, onClick, cla
   return (
     <button type="button" onClick={onClick} aria-expanded={open}
       title={clear ? t('Nothing to fix.') : tf('{e} problems · {w} warnings · {u} not priced', { e: errors, w: warns, u: unpriced })}
-      className={`flex items-center gap-1.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${open ? 'border-sky-500/50 bg-sky-500/10' : errors ? 'border-red-500/40 bg-red-500/5 hover:border-red-400/60' : 'border-slate-800 bg-slate-900/40 hover:border-slate-600'} ${className}`}>
-      <span className="text-[12px] font-semibold text-white flex-1 whitespace-nowrap">{t('To fix')}</span>
+      className={`flex flex-wrap items-center gap-1.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${open ? 'border-sky-500/50 bg-sky-500/10' : errors ? 'border-red-500/40 bg-red-500/5 hover:border-red-400/60' : 'border-slate-800 bg-slate-900/40 hover:border-slate-600'} ${className}`}>
+      {/* The label and the badges wrap inside the menu's width (owner, 2026-12-14: on a laptop screen they ran out of the box). */}
+      <span className="text-[12px] font-semibold text-white mr-auto leading-tight break-words">{t('To fix')}</span>
       {clear && <span className="text-[11px] text-emerald-300">✓</span>}
       {errors > 0 && <span className="min-w-[20px] text-center rounded-full bg-red-500/80 text-white text-[10px] font-bold px-1.5 tabular-nums">{errors}</span>}
       {warns > 0 && <span className="min-w-[20px] text-center rounded-full bg-amber-500/80 text-slate-950 text-[10px] font-bold px-1.5 tabular-nums">{warns}</span>}

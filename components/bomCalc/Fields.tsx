@@ -93,16 +93,26 @@ export const GRID_TABLE = [
  * that holds a text column is `w-full table-fixed`, so the widths in its header
  * hold; one with only number columns is `w-auto`, like the scenarios card.
  */
-/** Money, metres, quantities: the scenario column width. */
-export const COL_NUM = 'w-[128px] min-w-[128px] px-1.5 text-right tabular-nums';
-/** Counts, %, mm and other short figures. */
-export const COL_SHORT = 'w-[88px] min-w-[88px] px-1.5 text-right tabular-nums';
+/*
+ * The widths follow the window (owner, 2026-12-14, on a laptop screen:
+ * "misalignment in smaller monitor size?"): each one is a clamp on the window
+ * width, so a column is the same width in every table at a given window, and
+ * shrinks on a smaller screen down to a floor where its figures still fit. Each
+ * table's min-width is the sum of those floors, so below it the table scrolls
+ * rather than cut figures.
+ */
+/** Money, metres, quantities: the scenario column width. 104 px at 1280 wide, 128 px from 1600. */
+export const COL_NUM = 'w-[clamp(104px,8vw,128px)] px-1.5 text-right tabular-nums';
+/** Counts, %, mm and other short figures. 69 px at 1280 wide, 88 px from about 1630. */
+export const COL_SHORT = 'w-[clamp(64px,5.4vw,88px)] px-1.5 text-right tabular-nums';
 /** A short choice (unit, size) that reads as text. */
-export const COL_PICK = 'w-[128px] min-w-[128px] px-1.5 text-left';
+export const COL_PICK = 'w-[clamp(104px,8vw,128px)] px-1.5 text-left';
+/** A named choice or label (array, set, category, priced as). 154 px at 1280 wide, 224 px from about 1870. */
+export const COL_NAME = 'w-[clamp(140px,12vw,224px)] px-1.5 text-left';
 /** A text column: left, the rest of the width. */
 export const COL_TEXT = 'px-1.5 text-left';
 /** Duplicate and remove, at the right edge. */
-export const COL_ACT = 'w-[52px] min-w-[52px] px-1 text-right whitespace-nowrap';
+export const COL_ACT = 'w-[52px] px-1 text-right whitespace-nowrap';
 /** Header row and body rows: the scenarios card's thin rules. */
 export const GRID_HEAD = 'text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-800';
 export const GRID_ROW = 'border-b border-slate-800/50';

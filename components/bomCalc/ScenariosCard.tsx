@@ -20,6 +20,9 @@ import {
 } from '@/lib/bomCalc/scenarios';
 import { Card, NumField, COL_NUM } from './Fields';
 
+/** The row label column: wide enough for "Total excl. PPN, IDR" on a laptop screen, then truncated with the full name on hover. */
+const LABEL_W = 'w-[clamp(170px,15vw,260px)] max-w-[clamp(170px,15vw,260px)]';
+
 const pct = (m: number) => Math.round(m * 10000) / 100;
 const BASES: EnergyBasis[] = ['p50', 'p90', 'guaranteed', 'other'];
 const BASIS_LABEL: Record<EnergyBasis, string> = { p50: 'PVsyst P50', p90: 'PVsyst P90', guaranteed: 'Guaranteed', other: 'Other' };
@@ -71,6 +74,9 @@ export function ScenariosCard({ doc, res, edit }: {
   const th = `${COL_NUM} py-1 font-semibold`;
   const scCol = COL_NUM;
   const cell = 'px-1.5 py-0.5 text-right tabular-nums';
+  /** The label column stays at the left while the scenarios scroll under it on a small screen. One cell per row
+   *  (no colSpan), so every row's label sticks at the same edge and covers the same columns. */
+  const lab = `${LABEL_W} px-1.5 sticky left-0 z-10 bg-slate-900`;
   const final = set.list.find((s) => s.id === set.finalId) ?? null;
   const finalNow = final ? inUse(lines, final) : false;
 
@@ -87,7 +93,7 @@ export function ScenariosCard({ doc, res, edit }: {
         <table className="text-[11px] w-auto">
           <thead className="text-slate-400">
             <tr className="border-b border-slate-800">
-              <th className="px-1.5 py-1 text-left font-semibold sticky left-0 bg-slate-900">Margin %</th>
+              <th className={`${lab} py-1 text-left font-semibold`}>Margin %</th>
               <th className={th}>{t('Cost, IDR')}</th>
               <th className={th}>{t('Now')}</th>
               {set.list.map((sc) => (
@@ -102,7 +108,8 @@ export function ScenariosCard({ doc, res, edit }: {
               ))}
             </tr>
             <tr className="border-b border-slate-800">
-              <td className="px-1.5 py-0.5 text-slate-500 sticky left-0 bg-slate-900" colSpan={3}>{t('One margin for every line')}</td>
+              <td className={`${lab} py-0.5 text-slate-500`}>{t('One margin for every line')}</td>
+              <td colSpan={2} />
               {set.list.map((sc) => (
                 <td key={sc.id} className={`${scCol} py-0.5`}>
                   <div className="flex items-center justify-end gap-1">
@@ -116,7 +123,7 @@ export function ScenariosCard({ doc, res, edit }: {
           <tbody>
             {lines.map((l) => (
               <tr key={l.key} className="border-b border-slate-800/50">
-                <td className={`px-1.5 py-0.5 sticky left-0 bg-slate-900 max-w-[260px] truncate ${l.kind === 'row' ? 'pl-4 text-slate-400' : 'text-slate-200'}`} title={l.label}>{l.label}</td>
+                <td className={`${lab} py-0.5 truncate ${l.kind === 'row' ? 'pl-4 text-slate-400' : 'text-slate-200'}`} title={l.label}>{l.label}</td>
                 <td className={`${cell} text-slate-500`}>{fmtMoneyCell(l.cost)}</td>
                 <td className={`${cell} text-slate-400`}>{pct(l.margin)}</td>
                 {set.list.map((sc) => {
@@ -130,10 +137,11 @@ export function ScenariosCard({ doc, res, edit }: {
               </tr>
             ))}
             <tr className="border-y border-slate-700">
-              <td className="px-1.5 py-1 text-slate-200 sticky left-0 bg-slate-900" colSpan={3}>
+              <td className={`${lab} py-1 text-slate-200`}>
                 {t('Energy a year, kWh')}
-                {doc.pvsyst && <span className="text-slate-500"> · P50 {fmtMoneyCell(doc.pvsyst.report.production.p50Kwh ?? 0)} · P90 {fmtMoneyCell(doc.pvsyst.report.production.p90Kwh ?? 0)}</span>}
+                {doc.pvsyst && <span className="block text-slate-500">P50 {fmtMoneyCell(doc.pvsyst.report.production.p50Kwh ?? 0)} · P90 {fmtMoneyCell(doc.pvsyst.report.production.p90Kwh ?? 0)}</span>}
               </td>
+              <td colSpan={2} />
               {set.list.map((sc) => (
                 <td key={sc.id} className={`${scCol} py-0.5 space-y-0.5`}>
                   <select value={sc.basis} className="w-full bg-slate-800 border border-slate-700 rounded text-[10px] text-slate-300 text-right"
@@ -158,12 +166,13 @@ export function ScenariosCard({ doc, res, edit }: {
             <ResultRow label={t('Rp/kWh, first year')} results={results} fmt={(r) => (r.rpPerKwhYear1 == null ? '—' : r.rpPerKwhYear1.toLocaleString('en-US', { maximumFractionDigits: 0 }))} />
             <ResultRow label={tf('Rp/kWh over {y} years', { y: set.years })} results={results} fmt={(r) => (r.rpPerKwhLife == null ? '—' : r.rpPerKwhLife.toLocaleString('en-US', { maximumFractionDigits: 0 }))} />
             <tr>
-              <td className="px-1.5 py-1 sticky left-0 bg-slate-900" colSpan={3} />
+              <td className={`${lab} py-1`} />
+              <td colSpan={2} />
               {set.list.map((sc) => (
                 <td key={sc.id} className={`${scCol} py-1`}>
                   {set.finalId === sc.id && finalNow
                     ? <span className="text-[10px] text-emerald-300">{t('In use')}</span>
-                    : <button onClick={() => pickFinal(sc)} className="px-2 py-0.5 rounded-md border border-emerald-500/40 text-emerald-300 hover:text-white whitespace-nowrap">{t('Use for proposal')}</button>}
+                    : <button onClick={() => pickFinal(sc)} className="w-full px-1.5 py-0.5 rounded-md border border-emerald-500/40 text-emerald-300 hover:text-white leading-tight">{t('Use for proposal')}</button>}
                 </td>
               ))}
             </tr>
@@ -186,7 +195,8 @@ function ResultRow({ label, results, fmt, strong, lowId }: {
 }) {
   return (
     <tr className="border-b border-slate-800/50">
-      <td className={`px-1.5 py-0.5 sticky left-0 bg-slate-900 ${strong ? 'text-white font-semibold' : 'text-slate-300'}`} colSpan={3}>{label}</td>
+      <td className={`${LABEL_W} px-1.5 py-0.5 sticky left-0 z-10 bg-slate-900 ${strong ? 'text-white font-semibold' : 'text-slate-300'}`} title={label}><div className="truncate">{label}</div></td>
+      <td colSpan={2} />
       {results.map((r) => (
         <td key={r.id} className={`${COL_NUM} py-0.5 whitespace-nowrap ${strong ? (r.id === lowId && results.length > 1 ? 'text-sky-300 font-semibold' : 'text-white font-semibold') : 'text-slate-300'}`}>{fmt(r)}</td>
       ))}

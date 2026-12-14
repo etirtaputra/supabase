@@ -44,7 +44,7 @@ export function ParamsTab({ doc, res, defaults, edit, onGoTab, canEditDefaults }
       </p>
       {off.length === 0 && <p className="text-xs text-emerald-300">{t('Every parameter matches the company figures.')}</p>}
       <div className="overflow-x-auto">
-        <table className={`w-full table-fixed text-xs min-w-[860px] ${GRID_TABLE}`}>
+        <table className={`w-full table-fixed text-xs min-w-[620px] ${GRID_TABLE}`}>
           <thead><tr className={GRID_HEAD}>
             <th className={`${COL_TEXT} py-1 w-[30%]`}>{t('Parameter')}</th>
             <th className={COL_NUM}>{t('This calculation')}</th>

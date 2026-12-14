@@ -49,8 +49,8 @@ export function StepRail({ step, states, issues, onStep, onLink }: {
               className={`w-full flex items-center gap-2.5 rounded-xl border px-2.5 py-2 text-left transition-colors ${on ? 'border-emerald-500/40 bg-emerald-500/10' : 'border-slate-800 bg-slate-900/40 hover:border-slate-600'}`}>
               <span className={`w-6 h-6 shrink-0 rounded-full border-2 grid place-items-center text-[11px] font-bold ${ring}`}>{!open ? '✓' : i + 1}</span>
               <span className="min-w-0">
-                <span className={`block text-[12px] font-semibold whitespace-nowrap ${on ? 'text-white' : 'text-slate-300'}`}>{t(s.label)}</span>
-                <span className={`block text-[10px] whitespace-nowrap ${st.errors ? 'text-red-300' : open ? 'text-amber-300/90' : 'text-slate-500'}`}>{note}</span>
+                <span className={`block text-[12px] font-semibold leading-tight whitespace-nowrap lg:whitespace-normal ${on ? 'text-white' : 'text-slate-300'}`}>{t(s.label)}</span>
+                <span className={`block text-[10px] whitespace-nowrap lg:whitespace-normal ${st.errors ? 'text-red-300' : open ? 'text-amber-300/90' : 'text-slate-500'}`}>{note}</span>
               </span>
             </button>
             {on && links.length > 1 && (

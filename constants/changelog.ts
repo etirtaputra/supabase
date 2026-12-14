@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-14T11:29:07Z",
+    title: "Kalkulator BOM: Pas di layar laptop",
+    details: [
+      "Lebar kolom ikut lebar layar, angka tetap rata kanan dan sama di semua tabel.",
+      "Skenario harga: kolom label tetap di kiri saat digeser, tombol tidak terpotong.",
+      "Menu langkah: nama panjang turun baris, lencana Perlu diperbaiki tetap di dalam kotak.",
+      "Baris ringkasan atas: di bawah 1536 px hanya angka cek, Total dan Rp/Wp tetap terlihat.",
+    ],
+  },
+  {
     at: "2026-12-14T07:00:11Z",
     title: "Kalkulator BOM: Grid yang sama di semua tabel",
     details: [

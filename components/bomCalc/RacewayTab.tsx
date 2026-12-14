@@ -11,7 +11,7 @@ import { racewayOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/l
 import { sizeKey, sizeLabel, type RacewayDoc, type RacewaySettings, type TrayCable, type TrayCableSource, type TrayRun } from '@/lib/bomCalc/raceway';
 import type { Explanation } from '@/lib/bomCalc/links';
 import { fixTarget, type Fix } from '@/lib/bomCalc/fixes';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
 import { dupAfter, copyTray } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines, UsedBy } from './LinkBits';
 import { FixChips, FixPreview } from './FixChip';
@@ -105,9 +105,9 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
                 return f && onApply && onOpenFix ? <FixPreview doc={doc} res={res} fix={f} onApply={(x) => { onApply(x); onOpenFix(null); }} onClose={() => onOpenFix(null)} /> : null;
               })()}
               <div className="overflow-x-auto" data-field="cables">
-                <table className={`w-full table-fixed text-xs min-w-[780px] ${GRID_TABLE}`}>
+                <table className={`w-full table-fixed text-xs min-w-[600px] ${GRID_TABLE}`}>
                   <thead><tr className={GRID_HEAD}>
-                    <th className={`${COL_TEXT} py-1`}>{t('Cable')}</th><th className={`${COL_TEXT} w-[224px]`}>{t('Count source')}</th>
+                    <th className={`${COL_TEXT} py-1`}>{t('Cable')}</th><th className={COL_NAME}>{t('Count source')}</th>
                     <th className={COL_SHORT}>{t('Count')}</th><th className={COL_NUM}>OD (mm)</th><th className={COL_SHORT}>mm²</th><th className={COL_ACT} />
                   </tr></thead>
                   <tbody>

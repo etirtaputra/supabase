@@ -11,7 +11,7 @@ import { civilOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/lib
 import type { CivilArea, CivilDoc, CivilSettings, OmItem, OmSettings } from '@/lib/bomCalc/civil';
 import { linkedRow } from '@/lib/bomCalc/template';
 import type { Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn, COL_NUM, COL_SHORT, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn, COL_NUM, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
 import { dupAfter, dupLinkedRows } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines } from './LinkBits';
 
@@ -96,9 +96,9 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
         </div>
         {cv.areas.length === 0 ? <p className="text-xs text-slate-500 italic">{t('No areas yet.')}</p> : (
           <div className="overflow-x-auto">
-            <table className={`w-full table-fixed text-xs min-w-[1160px] ${GRID_TABLE}`}>
+            <table className={`w-full table-fixed text-xs min-w-[740px] ${GRID_TABLE}`}>
               <thead><tr className={GRID_HEAD}>
-                <th className={`${COL_TEXT} py-1 w-[220px]`}>{t('Area')}</th>
+                <th className={`${COL_NAME} py-1`}>{t('Area')}</th>
                 <th className={COL_SHORT}>{t('Walkway (m)')}</th><th className={COL_SHORT}>{t('Lifeline (m)')}</th><th className={COL_SHORT}>{t('Water pipe (m)')}</th>
                 <th className={COL_SHORT} title={t('Anchor counts off the layout. Blank = counted from the length.')}>{t('End anchors')}</th>
                 <th className={COL_SHORT} title={t('Anchor counts off the layout. Blank = counted from the length.')}>{t('Middle-end')}</th>
@@ -166,9 +166,9 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
           <Labeled label={t('Separate contract (years)')} hint={t('Optional. Priced here for reference only — it is not in this Bill of Material.')}><NumField value={os.contractYears} onChange={(v) => setOs({ contractYears: v ?? 0 })} /></Labeled>
         </div>
         <div className="overflow-x-auto">
-          <table className={`w-full table-fixed text-xs min-w-[900px] ${GRID_TABLE}`}>
+          <table className={`w-full table-fixed text-xs min-w-[680px] ${GRID_TABLE}`}>
             <thead><tr className={GRID_HEAD}>
-              <th className={`${COL_TEXT} py-1`}>{t('Item')}</th><th className={`${COL_TEXT} w-[176px]`}>{t('Priced')}</th>
+              <th className={`${COL_TEXT} py-1`}>{t('Item')}</th><th className={COL_NAME}>{t('Priced')}</th>
               <th className={COL_NUM}>{t('Rate')}</th><th className={COL_SHORT}>{t('Visits a year')}</th>
               <th className={COL_NUM}>{t('Year 1')}</th><th className={COL_NUM}>{t('Average year')}</th><th className={COL_ACT} />
             </tr></thead>
