@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-14T00:14:07Z",
+    title: "Kalkulator BOM: Skenario harga lebih rapi",
+    details: [
+      "Kolom skenario lebih ringkas, lebar sama.",
+      "Isian margin, kWh, judul dan total rata kanan, satu garis.",
+    ],
+  },
+  {
     at: "2026-12-14T00:02:05Z",
     title: "Kalkulator BOM: Skenario harga di Review & Proposal",
     details: [

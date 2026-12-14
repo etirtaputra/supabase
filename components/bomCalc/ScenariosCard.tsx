@@ -68,6 +68,8 @@ export function ScenariosCard({ doc, res, edit }: {
   }
 
   const th = 'px-1.5 py-1 text-right font-semibold';
+  /** One width for every scenario column: inputs, headers and totals share its right edge. */
+  const scCol = 'w-[128px] min-w-[128px] px-1.5 text-right';
   const cell = 'px-1.5 py-0.5 text-right tabular-nums';
   const final = set.list.find((s) => s.id === set.finalId) ?? null;
   const finalNow = final ? inUse(lines, final) : false;
@@ -82,17 +84,17 @@ export function ScenariosCard({ doc, res, edit }: {
         </p>
       )}
       <div className="overflow-x-auto">
-        <table className="text-[11px] min-w-full">
+        <table className="text-[11px] w-auto">
           <thead className="text-slate-400">
             <tr className="border-b border-slate-800">
               <th className="px-1.5 py-1 text-left font-semibold sticky left-0 bg-slate-900">Margin %</th>
               <th className={th}>{t('Cost, IDR')}</th>
               <th className={th}>{t('Now')}</th>
               {set.list.map((sc) => (
-                <th key={sc.id} className={`${th} min-w-[110px] align-top`}>
+                <th key={sc.id} className={`${scCol} py-1 font-semibold align-top`}>
                   <div className="flex items-center justify-end gap-1">
-                    <input value={sc.name} onChange={(e) => setSc(sc.id, { name: e.target.value })} className="w-16 bg-transparent text-right text-white font-bold outline-none border-b border-transparent focus:border-slate-600" />
                     <button className="text-slate-500 hover:text-red-300" title={t('Remove')} onClick={() => remove(sc.id)}>×</button>
+                    <input value={sc.name} onChange={(e) => setSc(sc.id, { name: e.target.value })} className="w-16 bg-transparent text-right text-white font-bold outline-none border-b border-transparent focus:border-slate-600" />
                   </div>
                   {set.finalId === sc.id && <div className={`text-[10px] ${finalNow ? 'text-emerald-300' : 'text-amber-300'}`}>Final</div>}
                   {low && low.id === sc.id && set.list.length > 1 && <div className="text-[10px] text-sky-300">{t('Lowest')}</div>}
@@ -102,10 +104,10 @@ export function ScenariosCard({ doc, res, edit }: {
             <tr className="border-b border-slate-800">
               <td className="px-1.5 py-0.5 text-slate-500 sticky left-0 bg-slate-900" colSpan={3}>{t('One margin for every line')}</td>
               {set.list.map((sc) => (
-                <td key={sc.id} className="px-1.5 py-0.5">
+                <td key={sc.id} className={`${scCol} py-0.5`}>
                   <div className="flex items-center justify-end gap-1">
-                    <NumField className="!w-14" value={setAll[sc.id] ?? null} placeholder="%" onChange={(v) => setSetAll((m) => ({ ...m, [sc.id]: v }))} />
                     <button className="text-slate-400 hover:text-white disabled:opacity-30" disabled={setAll[sc.id] == null} onClick={() => allTo(sc.id)}>{t('Set')}</button>
+                    <NumField className="!w-16" value={setAll[sc.id] ?? null} placeholder="%" onChange={(v) => setSetAll((m) => ({ ...m, [sc.id]: v }))} />
                   </div>
                 </td>
               ))}
@@ -120,8 +122,8 @@ export function ScenariosCard({ doc, res, edit }: {
                 {set.list.map((sc) => {
                   const m = sc.margins[l.key];
                   return (
-                    <td key={sc.id} className="px-1.5 py-0.5">
-                      <NumField className="!w-16 ml-auto" value={m == null ? null : pct(m)} placeholder={String(pct(l.margin))} onChange={(v) => setMargin(sc.id, l.key, v)} />
+                    <td key={sc.id} className={`${scCol} py-0.5`}>
+                      <NumField className="!w-16 block ml-auto" value={m == null ? null : pct(m)} placeholder={String(pct(l.margin))} onChange={(v) => setMargin(sc.id, l.key, v)} />
                     </td>
                   );
                 })}
@@ -133,7 +135,7 @@ export function ScenariosCard({ doc, res, edit }: {
                 {doc.pvsyst && <span className="text-slate-500"> · P50 {fmtMoneyCell(doc.pvsyst.report.production.p50Kwh ?? 0)} · P90 {fmtMoneyCell(doc.pvsyst.report.production.p90Kwh ?? 0)}</span>}
               </td>
               {set.list.map((sc) => (
-                <td key={sc.id} className="px-1.5 py-0.5 space-y-0.5">
+                <td key={sc.id} className={`${scCol} py-0.5 space-y-0.5`}>
                   <select value={sc.basis} className="w-full bg-slate-800 border border-slate-700 rounded text-[10px] text-slate-300 text-right"
                     onChange={(e) => {
                       const basis = e.target.value as EnergyBasis;
@@ -143,7 +145,7 @@ export function ScenariosCard({ doc, res, edit }: {
                     }}>
                     {BASES.map((b) => <option key={b} value={b}>{b === 'p50' || b === 'p90' ? BASIS_LABEL[b] : t(BASIS_LABEL[b])}</option>)}
                   </select>
-                  <NumField className="!w-28 ml-auto" value={sc.kwhYear} placeholder={String(defaultEnergy(doc).kwhYear ?? '')} onChange={(v) => setSc(sc.id, { kwhYear: v })} />
+                  <NumField className="!w-full block" value={sc.kwhYear} placeholder={String(defaultEnergy(doc).kwhYear ?? '')} onChange={(v) => setSc(sc.id, { kwhYear: v })} />
                 </td>
               ))}
             </tr>
@@ -158,7 +160,7 @@ export function ScenariosCard({ doc, res, edit }: {
             <tr>
               <td className="px-1.5 py-1 sticky left-0 bg-slate-900" colSpan={3} />
               {set.list.map((sc) => (
-                <td key={sc.id} className="px-1.5 py-1 text-right">
+                <td key={sc.id} className={`${scCol} py-1`}>
                   {set.finalId === sc.id && finalNow
                     ? <span className="text-[10px] text-emerald-300">{t('In use')}</span>
                     : <button onClick={() => pickFinal(sc)} className="px-2 py-0.5 rounded-md border border-emerald-500/40 text-emerald-300 hover:text-white whitespace-nowrap">{t('Use for proposal')}</button>}
@@ -186,7 +188,7 @@ function ResultRow({ label, results, fmt, strong, lowId }: {
     <tr className="border-b border-slate-800/50">
       <td className={`px-1.5 py-0.5 sticky left-0 bg-slate-900 ${strong ? 'text-white font-semibold' : 'text-slate-300'}`} colSpan={3}>{label}</td>
       {results.map((r) => (
-        <td key={r.id} className={`px-1.5 py-0.5 text-right tabular-nums whitespace-nowrap ${strong ? (r.id === lowId && results.length > 1 ? 'text-sky-300 font-semibold' : 'text-white font-semibold') : 'text-slate-300'}`}>{fmt(r)}</td>
+        <td key={r.id} className={`w-[128px] min-w-[128px] px-1.5 py-0.5 text-right tabular-nums whitespace-nowrap ${strong ? (r.id === lowId && results.length > 1 ? 'text-sky-300 font-semibold' : 'text-white font-semibold') : 'text-slate-300'}`}>{fmt(r)}</td>
       ))}
     </tr>
   );

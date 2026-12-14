@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-14** · last change: *BOM Calculator Review & Proposal gets a Price scenarios card — margin per category or own-margin row (as in the Hon Chuan BOM) plus an energy figure (PVsyst P50/P90, guaranteed or other) per scenario; shows total, Rp/Wp, gross margin, Rp/kWh year 1 and lifetime, marks the lowest, and "Use for proposal" writes the chosen margins into the BOM (new project.categoryMargins). No DB change.*
+**Last updated: 2026-12-14** · last change: *BOM Calculator Price scenarios card layout fix (owner's screenshot: "some misalignment") — table no longer stretches to full width; every scenario column is 128 px, and its header, one-margin box, margin inputs, kWh field and totals all sit on the column's right edge.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,15 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-14 — BOM Calculator: Price scenarios card aligned
+
+Owner, with a screenshot of the live card: *"some misalignment"*. Margin and
+kWh inputs sat at the left of each scenario column, headers and totals at the
+right, and columns stretched across a wide screen. `ScenariosCard.tsx`: table
+`w-auto`, one `scCol` width (128 px) on every scenario cell, inputs `block
+ml-auto`, the × and Set buttons moved to the left of their fields so the field
+keeps the right edge. Layout only.
 
 ### 2026-12-14 — BOM Calculator: Price scenarios in Review & Proposal
 
