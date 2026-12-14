@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-14T11:37:15Z",
+    title: "Kalkulator BOM: Perbaikan istilah Bahasa",
+    details: [
+      "Menu langkah tanpa masalah: \"Semua aman\" (sebelumnya \"Kosongkan\").",
+      "\"Siap dibuat penawaran?\", \"Array modul\", \"Kapasitas sistem (kWp)\".",
+    ],
+  },
+  {
     at: "2026-12-14T11:29:07Z",
     title: "Kalkulator BOM: Pas di layar laptop",
     details: [

@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-14** · last change: *BOM Calculator fits a laptop screen (owner: "misalignment in smaller monitor size?") — `Fields.tsx` column widths are `clamp()` on the window width, table min-widths lowered, scenarios label column sticky per row, step names and To fix badges wrap.*
+**Last updated: 2026-12-14** · last change: *BOM Calculator Bahasa labels — step rail "Clear" now `t('All clear')` (Semua aman, not the button word Kosongkan); Array → Array modul, Ready to quote? → Siap dibuat penawaran?, System size → Kapasitas sistem.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,17 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-14 — BOM Calculator: Bahasa label fixes
+
+Owner agreed "Ukuran tanaman" was a wrong translation. That text came from the
+browser's own page translation of the English screen, not from `lib/i18n.ts`
+(which already has `Plant size` → `Kapasitas PLTS`). Same for "Untuk
+memperbaikinya", "Hapus" and "Gunakan untuk proposal" in his photos. Real fixes
+in our dictionary: the step rail's status word used `t('Clear')`, whose Bahasa
+is the button word `Kosongkan`; it now uses `t('All clear')` (`Semua aman`).
+`Array` → `Array modul` (was `Larik panel`), `Ready to quote?` → `Siap dibuat
+penawaran?` (was `Siap dikutip?`), `System size (kWp)` → `Kapasitas sistem (kWp)`.
 
 ### 2026-12-14 — BOM Calculator: fits a laptop screen
 

@@ -42,7 +42,7 @@ export function StepRail({ step, states, issues, onStep, onLink }: {
         const ring = st.errors ? 'border-red-400 text-red-300' : open ? 'border-amber-400 text-amber-300' : 'border-emerald-400 text-emerald-300 bg-emerald-500/10';
         const note = st.errors ? tf('{n} to fix', { n: st.errors })
           : st.warns ? tf('{n} to check', { n: st.warns })
-          : st.unpriced ? tf('{n} to price', { n: st.unpriced }) : t('Clear');
+          : st.unpriced ? tf('{n} to price', { n: st.unpriced }) : t('All clear'); // not 'Clear': in Bahasa that is the button word Kosongkan
         return (
           <div key={s.id} className="shrink-0 lg:w-full">
             <button onClick={() => onStep(s.id)} title={t(s.hint)} aria-current={on ? 'step' : undefined}
