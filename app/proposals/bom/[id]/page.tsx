@@ -79,6 +79,9 @@ const ISSUE_EDGES = [
   '[&_[data-issue-level=error]:not(tr)]:ring-1 [&_[data-issue-level=error]:not(tr)]:ring-red-500/70',
   '[&_[data-issue-level=warn]:not(tr)]:ring-1 [&_[data-issue-level=warn]:not(tr)]:ring-amber-400/60',
   '[&_tr[data-issue-level=error]>td]:bg-red-500/[0.06] [&_tr[data-issue-level=warn]>td]:bg-amber-500/[0.05]',
+  // The card or box that holds it gets a light tint of the same colour (owner, 2026-12-15).
+  '[&_[data-issue-box-level=error]]:bg-red-500/[0.05] [&_[data-issue-box-level=error]]:border-red-500/30',
+  '[&_[data-issue-box-level=warn]]:bg-amber-500/[0.05] [&_[data-issue-box-level=warn]]:border-amber-400/30',
 ].join(' ');
 
 const RING = ['ring-2', 'ring-sky-400', 'ring-offset-2', 'ring-offset-slate-950', 'rounded-md'];
@@ -389,6 +392,7 @@ export default function BomCalcEditorPage() {
   // markup is never changed. Rows waiting for a price get no edge: the BOM
   // table already shows them, and a fresh calculation would be all edges.
   const marks = useRef(new Map<HTMLElement, Issue[]>());
+  const boxMarks = useRef(new Set<HTMLElement>());
   useEffect(() => {
     const next = new Map<HTMLElement, Issue[]>();
     if (doc) for (const i of issues) {
@@ -398,11 +402,18 @@ export default function BomCalcEditorPage() {
       if (el) next.set(el, [...(next.get(el) ?? []), i]);
     }
     for (const el of marks.current.keys()) if (!next.has(el)) el.removeAttribute('data-issue-level');
+    // The nearest card or box around each marked field takes the worst level inside it.
+    const boxes = new Map<HTMLElement, 'error' | 'warn'>();
     for (const [el, list] of next) {
       const lvl = list.some((i) => i.level === 'error') ? 'error' : 'warn';
       if (el.getAttribute('data-issue-level') !== lvl) el.setAttribute('data-issue-level', lvl);
+      const box = el.closest<HTMLElement>('[data-issue-box]');
+      if (box && boxes.get(box) !== 'error') boxes.set(box, lvl);
     }
+    for (const box of boxMarks.current) if (!boxes.has(box)) box.removeAttribute('data-issue-box-level');
+    for (const [box, lvl] of boxes) if (box.getAttribute('data-issue-box-level') !== lvl) box.setAttribute('data-issue-box-level', lvl);
     marks.current = next;
+    boxMarks.current = new Set(boxes.keys());
   });
   // From a field back to its problem (owner, 2026-12-12: "just highlight the
   // list"): clicking into a field with a problem opens the To fix list and
@@ -658,7 +669,7 @@ export default function BomCalcEditorPage() {
             <p className="text-[11px] text-slate-500">{t('One group per identical set of inverters. The strings here are the only string count in the calculation — the roofs on the DC tab must add up to them.')}</p>
             {doc.inverterGroups.length === 0 && <p className="text-xs text-slate-500 italic">{t('No inverters yet.')}</p>}
             {doc.inverterGroups.map((g) => (
-              <div key={g.id} id={`grp-${g.id}`} className={`scroll-mt-[calc(var(--sum-h,0px)+24px)] rounded-xl border p-3 space-y-2 ${flash === `grp-${g.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
+              <div key={g.id} id={`grp-${g.id}`} data-issue-box="" className={`scroll-mt-[calc(var(--sum-h,0px)+24px)] rounded-xl border p-3 space-y-2 ${flash === `grp-${g.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
                 <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Group name')} className="w-40"><TextField suggest="groupLabel" value={g.label} placeholder="INV 1–9" onChange={(v) => setGroup(g.id, { label: v })} /></Labeled>
                   <Labeled label={t('Inverter type')} className="flex-1 min-w-[200px]">
@@ -765,7 +776,7 @@ export default function BomCalcEditorPage() {
               </tbody>
             </table>
           </div>
-          <div className="rounded-xl border border-slate-800 p-3 space-y-2">
+          <div data-issue-box="" className="rounded-xl border border-slate-800 p-3 space-y-2">
             <div className="flex flex-wrap items-end gap-3">
               <div className="flex-1 min-w-[240px]">
                 <div className="text-xs font-semibold text-white">{t('PV cable from the catalogue')}</div>
@@ -846,7 +857,7 @@ export default function BomCalcEditorPage() {
             const sr = res.ac.segments.find((x) => x.id === s.id);
             const sumInv = doc.inverterGroups.reduce((a, g) => a + g.count * (g.inverter.acCurrentA ?? 0), 0);
             return (
-              <div key={s.id} id={`seg-${s.id}`} className={`scroll-mt-[calc(var(--sum-h,0px)+24px)] rounded-xl border p-3 space-y-2 ${flash === `seg-${s.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
+              <div key={s.id} id={`seg-${s.id}`} data-issue-box="" className={`scroll-mt-[calc(var(--sum-h,0px)+24px)] rounded-xl border p-3 space-y-2 ${flash === `seg-${s.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
                 <div className="flex flex-wrap items-start gap-2">
                   <Labeled label={t('Segment')} className="flex-1 min-w-[200px]"><TextField suggest="segmentLabel" value={s.label} onChange={(v) => setSeg(s.id, { label: v })} /></Labeled>
                   <Labeled label={t('Circuits')} className="w-20"><NumField value={s.circuits} onChange={(v) => setSeg(s.id, { circuits: v ?? 0 })} /></Labeled>

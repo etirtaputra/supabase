@@ -27,7 +27,7 @@ export function MountingSetEditor({ set, onChange, onRemove, onDuplicate, inUse 
 }) {
   const { t, tf } = useT();
   return (
-    <div className="rounded-xl border border-slate-800 p-3 space-y-2">
+    <div data-issue-box="" className="rounded-xl border border-slate-800 p-3 space-y-2">
       <div className="flex flex-wrap items-start gap-2">
         <Labeled label={t('Set name')} className="flex-1 min-w-[200px]"><TextField suggest="mountingSet" value={set.label} placeholder={t('e.g. Factory roof — Kliplok, Y-38 rail')} onChange={(v) => onChange({ label: v })} /></Labeled>
         <Labeled label={t('Support part')} className="w-44"><TextField suggest="supportName" value={set.supportName} placeholder="L-feet kit" onChange={(v) => onChange({ supportName: v })} /></Labeled>

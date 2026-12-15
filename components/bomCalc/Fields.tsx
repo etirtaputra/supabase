@@ -124,12 +124,14 @@ export const GRID_ROW = 'border-b border-slate-800/50';
  */
 export const LINKED_BOX = 'h-[30px] flex items-center justify-end gap-1 px-2 rounded-lg border border-dashed border-sky-500/30 bg-sky-500/5';
 
-/** `id` lets the step menu jump to the card (lib/bomCalc/steps STEP_LINKS).
+/** `data-issue-box` marks a card or box that takes a light red or amber tint while a field in it
+ *  has a problem (owner, 2026-12-15; styled by ISSUE_EDGES on the page).
+ *  `id` lets the step menu jump to the card (lib/bomCalc/steps STEP_LINKS).
  *  `pick` (a catalogue picker) sits right after the title, at the left where the eye
  *  starts (owner, 2026-12-12); `action` (add/remove buttons) stays at the right. */
 export function Card({ id, title, pick, action, children, className = '' }: { id?: string; title?: string; pick?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section id={id} className={`bg-slate-900/40 rounded-2xl border border-slate-800/80 p-4 space-y-3 ${id ? 'scroll-mt-[calc(var(--sum-h,0px)+16px)]' : ''} ${className}`}>
+    <section id={id} data-issue-box="" className={`bg-slate-900/40 rounded-2xl border border-slate-800/80 p-4 space-y-3 ${id ? 'scroll-mt-[calc(var(--sum-h,0px)+16px)]' : ''} ${className}`}>
       {(title || pick || action) && (
         <div className="flex flex-wrap items-center gap-2">
           {title && <h3 className={`text-sm font-bold text-white ${pick ? 'mr-1' : 'flex-1'}`}>{title}</h3>}

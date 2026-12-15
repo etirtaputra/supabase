@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-15T00:11:31Z",
+    title: "Kalkulator BOM: Kartu bermasalah diberi warna",
+    details: [
+      "Kartu atau kotak yang berisi isian Perlu diperbaiki: latar merah muda.",
+      "Isian Perlu dicek: latar kuning muda.",
+      "Garis merah/kuning di isian tetap ada.",
+    ],
+  },
+  {
     at: "2026-12-14T23:49:50Z",
     title: "Kalkulator BOM: Teks tidak bertabrakan",
     details: [

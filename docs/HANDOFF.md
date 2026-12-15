@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-15** · last change: *BOM Calculator links table — Source tab column wraps (was `whitespace-nowrap`, "Project works & manpower" ran into Rule); BOM table header no longer nowrap.*
+**Last updated: 2026-12-15** · last change: *BOM Calculator — the nearest card/box (`data-issue-box`) around a field with an open problem gets a light red/amber tint (`data-issue-box-level`, set by the marks effect on the page, styled in ISSUE_EDGES).*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,16 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-15 — BOM Calculator: tint the card of a field with a problem
+
+Owner: *"for a field that has something to fix or to check, it's a better UI if
+the whole card or box is slightly highlighted in the color of the to fix or to
+check color, this is in addition to highlight the field."* Cards (`Card`) and the
+inner boxes (inverter group, AC segment, tray run, mounting set, single line,
+roof-line options box) carry `data-issue-box`. The marks effect sets
+`data-issue-box-level` (worst level inside) on the nearest such box and clears it
+when the problem goes; ISSUE_EDGES tints it red or amber. Layout only.
 
 ### 2026-12-15 — BOM Calculator: no clashing texts in the links table
 
