@@ -10,11 +10,10 @@
  * makes it amber again. Each row has a visible remark and an open-item flag.
  * Quantity and cost cells take "=" formulas, as in Excel.
  */
-import React, { useMemo, useState } from 'react';
+import React, { useState } from 'react';
 import { useT } from '@/hooks/useT';
 import { fmtRp } from '@/lib/formatters';
 import { evalFormula } from '@/lib/formula';
-import { catalogMatches } from '@/lib/catalogSearch';
 import type { BomCalcDoc, BomCalcResult, BomRow, linkOptions } from '@/lib/bomCalc';
 import { STANDARD_CATEGORIES, typedRow } from '@/lib/bomCalc/template';
 import type { Explanation, SourceTab } from '@/lib/bomCalc/links';
@@ -24,7 +23,8 @@ import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, LINKED
 import { dupAfter, copyBomRow } from '@/lib/bomCalc/duplicate';
 import { TAB_LABEL, fmtN, LinkSelect } from './LinkBits';
 import { SuggestInput, useSuggestions } from './Suggest';
-import { rankSuggestions, type Suggestion } from '@/lib/bomCalc/suggest';
+import { DescPicker } from './DescPicker';
+import type { Suggestion } from '@/lib/bomCalc/suggest';
 
 let uid = 0;
 const newRowId = () => `r${Date.now().toString(36)}${(uid++).toString(36)}`;
@@ -90,26 +90,21 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
     open: doc.rows.filter((r) => r.open).length,
   };
   const confirm = (r: BomRow) => setRow(r.id, { confirmed: { by: userEmail, at: new Date().toISOString(), value: r.qty.mode === 'typed' ? r.qty.value : null } });
-  const [pickFor, setPickFor] = useState<string | null>(null);
-  const [query, setQuery] = useState('');
-  const matches = useMemo(() => (pickFor && query.trim().length >= 2 ? catalogMatches(offerable, query, { limit: 8 }).shown : []), [pickFor, query, offerable]);
-
   const pick = (rowId: string, c: Component) => {
     const cost = costFor(String(c.component_id));
     setRow(rowId, { componentId: String(c.component_id), description: c.internal_description || c.supplier_model, brand: c.brand ?? '', cost: cost ? Math.round(cost.cost) : null, costKey: null });
-    setPickFor(null); setQuery('');
   };
-  // Wordings used in earlier calculations and the EPC Description Library
-  // (lib/bomCalc/suggest). A past row that was a catalogue item still on sale
-  // links the same way a catalogue pick does, at today's cost.
+  // Wordings from the EPC Description Library, past proposals and earlier
+  // calculations (lib/bomCalc/suggest), searched in DescPicker as in EPC
+  // Proposal. A past row that was a catalogue item still on sale links the
+  // same way a catalogue pick does, at today's cost.
   const pastList = useSuggestions('bomDescription');
   const remarkList = useSuggestions('bomRemark');
-  const past = useMemo(() => (pickFor && query.trim() ? rankSuggestions(pastList, query, 6) : []), [pickFor, query, pastList]);
   const pickPast = (r: BomRow, sug: Suggestion) => {
+    const unit = sug.unit ? { unit: sug.unit } : {};
     const c = sug.componentId ? offerable.find((o) => String(o.component_id) === sug.componentId) : undefined;
-    if (c) { pick(r.id, c); setRow(r.id, { description: sug.value, ...(sug.unit ? { unit: sug.unit } : {}) }); return; }
-    setRow(r.id, { description: sug.value, ...(sug.unit ? { unit: sug.unit } : {}) });
-    setPickFor(null); setQuery('');
+    if (c) { pick(r.id, c); setRow(r.id, { description: sug.value, ...unit }); return; }
+    setRow(r.id, { description: sug.value, ...unit, ...(sug.brand && !r.brand ? { brand: sug.brand } : {}) });
   };
 
   return (
@@ -162,33 +157,9 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                       <React.Fragment key={r.id}>
                         <tr id={`row-${r.id}`} className={`align-top ${GRID_ROW} ${focusRow === r.id ? 'bg-sky-500/10' : ''}`}>
                           <td className={`${COL_TEXT} py-1 relative`}>
-                            <input value={r.description} title={r.componentId ? t('Linked to a catalogue item') : undefined} autoComplete="off"
-                              onChange={(e) => { setRow(r.id, { description: e.target.value }); setPickFor(r.id); setQuery(e.target.value); }}
-                              onBlur={() => setPickFor((p) => (p === r.id ? null : p))}
-                              onKeyDown={(e) => { if (e.key === 'Escape') setPickFor(null); }}
-                              className={CELL} />
-                            {pickFor === r.id && (matches.length > 0 || past.length > 0) && (
-                              <div className="absolute z-20 left-0 right-2 mt-1 bg-slate-900 border border-slate-700 rounded-lg shadow-2xl overflow-hidden max-h-80 overflow-y-auto">
-                                {matches.length > 0 && past.length > 0 && <p className="px-2.5 pt-1.5 pb-1 text-[9px] uppercase tracking-wider text-slate-500">{t('Catalogue')}</p>}
-                                {matches.map((c) => (
-                                  <button key={c.component_id} onMouseDown={(e) => { e.preventDefault(); pick(r.id, c); }}
-                                    className="w-full text-left px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-white/10 border-b border-white/[0.04] last:border-0">
-                                    {c.internal_description || c.supplier_model} <span className="text-slate-500">· {c.supplier_model}</span>
-                                  </button>
-                                ))}
-                                {past.length > 0 && <p className="px-2.5 pt-1.5 pb-1 text-[9px] uppercase tracking-wider text-slate-500 border-t border-slate-800">{t('Used before')}</p>}
-                                {past.map((sug) => (
-                                  <button key={`past-${sug.value}`} onMouseDown={(e) => { e.preventDefault(); pickPast(r, sug); }}
-                                    className="w-full flex items-center gap-2 text-left px-2.5 py-1.5 text-[11px] text-slate-300 hover:bg-white/10 border-b border-white/[0.04] last:border-0">
-                                    <span className="flex-1 min-w-0 truncate" title={sug.value}>{sug.value}</span>
-                                    {sug.source === 'library' && <span className="shrink-0 px-1 rounded bg-slate-800 text-[9px] text-slate-400">{t('Library')}</span>}
-                                    {sug.unit && <span className="shrink-0 text-[10px] text-slate-500">{sug.unit}</span>}
-                                    {sug.uses > 1 && <span className="shrink-0 text-[10px] tabular-nums text-slate-500">{sug.uses}×</span>}
-                                  </button>
-                                ))}
-                                <button onMouseDown={(e) => { e.preventDefault(); setPickFor(null); }} className="w-full text-left px-2.5 py-1 text-[10px] text-slate-500 hover:text-slate-300">{t('Keep as typed')}</button>
-                              </div>
-                            )}
+                            <DescPicker value={r.description} linked={!!r.componentId} offerable={offerable} costFor={costFor} past={pastList}
+                              onType={(v) => setRow(r.id, { description: v })}
+                              onPickComponent={(c) => pick(r.id, c)} onPickPast={(sug) => pickPast(r, sug)} />
                             {problem && <div className="text-[10px] text-amber-300 mt-0.5">{problem}</div>}
                             <div className="flex flex-wrap items-center gap-1 mt-1">
                               <span className={`px-1.5 rounded text-[9px] font-semibold uppercase tracking-wide ${r.qty.mode === 'link' ? 'bg-sky-500/15 text-sky-300' : toConfirm(r) ? 'bg-amber-500/15 text-amber-300' : 'bg-slate-700/60 text-slate-300'}`}

@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-15T00:31:06Z",
+    title: "Kalkulator BOM: Cari barang seperti di EPC Proposal",
+    details: [
+      "Deskripsi baris BOM: ketik untuk cari katalog, Description Library, proposal lama dan kalkulasi lama.",
+      "Katalog: merek, kategori, harga hari ini.",
+      "Panah atas/bawah, Enter pilih, Tab pilih lalu lanjut, Esc tutup.",
+      "Daftar tidak lagi terpotong oleh tabel.",
+    ],
+  },
+  {
     at: "2026-12-15T00:21:35Z",
     title: "Kalkulator BOM: Warna kartu ikut angka terbaru",
     details: [

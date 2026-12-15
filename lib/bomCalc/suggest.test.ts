@@ -94,3 +94,18 @@ test('the hook loads nothing for a role that cannot open the calculator (sales)'
   const src = readFileSync('hooks/useBomSuggestions.ts', 'utf8');
   assert.ok(src.includes("canOpenPath(ROLE_PERMISSIONS[role], '/proposals/bom')"));
 });
+
+test('BOM descriptions carry brand and catalogue link from past proposal lines (owner, 2026-12-15)', () => {
+  const calc = { rows: [{ description: 'MC4 connector', unit: 'pairs', brand: '', componentId: '' }] };
+  let book = harvestCalcs([{ calcId: 'a', doc: calc, updatedAt: '2026-12-01' }]);
+  book = addSource(book, 'bomDescription', [
+    { value: 'MC4 Connector', source: 'proposal', uses: 3, unit: 'pairs', brand: 'Stäubli', componentId: '42' },
+    { value: 'Cable ties UV 300 mm', source: 'proposal', uses: 2, brand: 'Hellerman' },
+  ]);
+  const mc4 = book.bomDescription!.find((s) => s.value.toLowerCase() === 'mc4 connector')!;
+  assert.equal(mc4.brand, 'Stäubli');
+  assert.equal(mc4.componentId, '42');
+  assert.equal(mc4.uses, 4);
+  const ties = rankSuggestions(book.bomDescription, 'ties 300', 5);
+  assert.deepEqual(ties.map((s) => [s.value, s.source, s.brand]), [['Cable ties UV 300 mm', 'proposal', 'Hellerman']]);
+});

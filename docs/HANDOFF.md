@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-15** · last change: *BOM Calculator issue marks moved to lib/bomCalc/issueMarks.ts (applyIssueMarks, worstLevel) with tests: tint clears when fixed, follows level changes, red wins in a box.*
+**Last updated: 2026-12-15** · last change: *BOM Calculator — BOM row description is a searchable picker like EPC Proposal (components/bomCalc/DescPicker.tsx); past EPC proposal lines (10.2) added to bomDescription suggestions with brand + catalogue link.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,20 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-15 — BOM Calculator: searchable item picker on BOM descriptions
+
+Owner: *"For the Bill of Material item description should be searchable
+autocomplete like the item list in EPC Proposal."* The old dropdown was
+`absolute` inside the table's `overflow-x-auto`, so it was clipped, and had no
+keys. New `DescPicker`: `fixed` list (follows scroll), opens on typing or on
+focus with text, ↑ ↓ Enter Tab Esc. Catalogue part: catalogMatches, brand ·
+category · model, today's cost, "+n more". Second part: LIB / PREV / BOM tagged
+wordings (rankSuggestions) with brand, unit, uses, today's cost when linked.
+useBomSuggestions now also reads the newest 1,000 `10.2_quote_items` lines
+(description, brand, unit, component_id; no supplier columns); Suggestion has
+`brand`. A past pick fills brand only when the row has none and no catalogue
+link. Typing still keeps an existing catalogue link (unlike EPC). No DB change.
 
 ### 2026-12-15 — BOM Calculator: card tint follows the live problems (tests)
 

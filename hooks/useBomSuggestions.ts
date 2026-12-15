@@ -13,10 +13,11 @@ import { createSupabaseClient } from '@/lib/supabase';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
 import { canOpenPath } from '@/constants/navigation';
 import type { UserRole } from '@/constants/roles';
+import { libNorm } from '@/lib/libraryMatch';
 import { harvestCalcs, addSource, type PastCalc, type SourceItem, type SuggestionBook } from '@/lib/bomCalc/suggest';
 
-interface Extra { customers: SourceItem[]; locations: SourceItem[]; library: SourceItem[]; units: SourceItem[] }
-const NONE: Extra = { customers: [], locations: [], library: [], units: [] };
+interface Extra { customers: SourceItem[]; locations: SourceItem[]; library: SourceItem[]; lines: SourceItem[]; units: SourceItem[] }
+const NONE: Extra = { customers: [], locations: [], library: [], lines: [], units: [] };
 
 export function useBomSuggestions(ready: boolean, role: UserRole | null | undefined, calcId: string | null, liveDoc: unknown): SuggestionBook {
   const allowed = ready && !!role && canOpenPath(ROLE_PERMISSIONS[role], '/proposals/bom');
@@ -37,9 +38,12 @@ export function useBomSuggestions(ready: boolean, role: UserRole | null | undefi
     Promise.all([
       supabase.from('20.0_customers').select('display_name, legal_name, is_active'),
       supabase.from('10.0_project_quotes').select('customer_name, location, updated_at').order('updated_at', { ascending: false }).limit(1000),
-      supabase.from('10.4_description_library').select('entry_id, description, unit').is('archived_at', null).is('merged_into', null),
+      supabase.from('10.4_description_library').select('entry_id, description, brand, unit').is('archived_at', null).is('merged_into', null),
       supabase.from('v_epc_library_usage').select('entry_id, uses, last_used'),
-    ]).then(([crm, quotes, lib, usage]) => {
+      // Past EPC proposal lines, as EPC Proposal's own item list offers them
+      // (owner, 2026-12-15): the newest 1,000 lines. No supplier column is read.
+      supabase.from('10.2_quote_items').select('description, brand, unit, component_id, created_at').order('created_at', { ascending: false }).limit(1000),
+    ]).then(([crm, quotes, lib, usage, items]) => {
       if (!alive) return;
       const customers: SourceItem[] = [];
       for (const c of (crm.data ?? []) as { display_name: string | null; legal_name: string | null; is_active: boolean | null }[]) {
@@ -54,14 +58,25 @@ export function useBomSuggestions(ready: boolean, role: UserRole | null | undefi
       const used = new Map(((usage.data ?? []) as { entry_id: string; uses: number | null; last_used: string | null }[]).map((u) => [u.entry_id, u]));
       const library: SourceItem[] = [];
       const units: SourceItem[] = [];
-      for (const e of (lib.data ?? []) as { entry_id: string; description: string | null; unit: string | null }[]) {
+      for (const e of (lib.data ?? []) as { entry_id: string; description: string | null; brand: string | null; unit: string | null }[]) {
         const desc = (e.description ?? '').trim();
         if (desc.length < 3) continue;
         const u = used.get(e.entry_id);
-        library.push({ value: desc, source: 'library', uses: Number(u?.uses ?? 0), last: u?.last_used ?? null, unit: e.unit?.trim() || undefined });
+        library.push({ value: desc, source: 'library', uses: Number(u?.uses ?? 0), last: u?.last_used ?? null, unit: e.unit?.trim() || undefined, brand: e.brand?.trim() || undefined });
         if (e.unit?.trim()) units.push({ value: e.unit, source: 'library', uses: Number(u?.uses ?? 0) });
       }
-      setExtra({ customers, locations, library, units });
+      // One entry per wording, newest line first, counted once per line.
+      const lines = new Map<string, SourceItem>();
+      for (const l of (items.data ?? []) as { description: string | null; brand: string | null; unit: string | null; component_id: string | null; created_at: string | null }[]) {
+        const desc = (l.description ?? '').trim();
+        const key = libNorm(desc);
+        if (desc.length < 3 || !key) continue;
+        const hit = lines.get(key);
+        if (hit) { hit.uses = (hit.uses ?? 0) + 1; continue; }
+        lines.set(key, { value: desc, source: 'proposal', uses: 1, last: l.created_at, unit: l.unit?.trim() || undefined,
+          brand: l.brand?.trim() || undefined, componentId: l.component_id ? String(l.component_id) : null });
+      }
+      setExtra({ customers, locations, library, lines: [...lines.values()], units });
     }, () => { /* fewer suggestions, nothing else */ });
     return () => { alive = false; };
   }, [allowed]);
@@ -73,6 +88,7 @@ export function useBomSuggestions(ready: boolean, role: UserRole | null | undefi
     book = addSource(book, 'customer', extra.customers);
     book = addSource(book, 'location', extra.locations);
     book = addSource(book, 'bomDescription', extra.library);
+    book = addSource(book, 'bomDescription', extra.lines);
     book = addSource(book, 'bomUnit', extra.units);
     return book;
   }, [allowed, calcs, extra, live, calcId]);

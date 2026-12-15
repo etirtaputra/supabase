@@ -2752,6 +2752,7 @@ export const ID: Record<string, string> = {
   'Install / unit': 'Instalasi / unit',
   'Linked to a catalogue item': 'Tertaut ke barang katalog',
   'Keep as typed': 'Biarkan seperti diketik',
+  'Type to search the catalogue and earlier rows…': 'Ketik untuk cari katalog dan baris sebelumnya…',
   'Link the quantity to the calculation': 'Tautkan jumlah ke kalkulasi',
   'Type the quantity instead': 'Ketik jumlahnya sendiri',
   'Take the cost from the catalogue again (paid POs first, then the latest supplier quote)': 'Ambil lagi biaya dari katalog (PO yang sudah dibayar dulu, lalu penawaran supplier terbaru)',

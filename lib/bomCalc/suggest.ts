@@ -7,7 +7,8 @@
  *  - every saved calculation (10.6_bom_calcs) and the one on screen — every
  *    free-text field below;
  *  - CRM customers (20.0) and past EPC proposals (10.0) — customer, location;
- *  - the EPC Description Library (10.4) — BOM row descriptions and units.
+ *  - the EPC Description Library (10.4) and past EPC proposal lines (10.2) —
+ *    BOM row descriptions, with unit, brand and catalogue link.
  *
  * No source carries a supplier name: the BOM Calculator never stores one, and
  * the supplier tables are not read. Sales cannot open the calculator, and the
@@ -38,12 +39,14 @@ export interface Suggestion {
   /** For a BOM description: what the row it came from carried. */
   unit?: string;
   componentId?: string | null;
+  /** For a BOM description: the brand the row or library entry carried. */
+  brand?: string;
 }
 
 export type SuggestionBook = Partial<Record<SuggestField, Suggestion[]>>;
 
 /** A wording from a source other than the calculations. */
-export interface SourceItem { value: string; source: SuggestSource; uses?: number; last?: string | null; unit?: string; componentId?: string | null }
+export interface SourceItem { value: string; source: SuggestSource; uses?: number; last?: string | null; unit?: string; componentId?: string | null; brand?: string }
 
 export interface PastCalc { calcId: string; doc: unknown; updatedAt: string | null }
 
@@ -55,7 +58,7 @@ const arr = (v: unknown): Obj[] => (Array.isArray(v) ? v.map(obj).filter((x): x 
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 /** One wording seen in one calculation. */
-interface Seen { field: SuggestField; value: string; unit?: string; componentId?: string | null }
+interface Seen { field: SuggestField; value: string; unit?: string; componentId?: string | null; brand?: string }
 
 /** Every free-text value one calculation holds. Tolerates old and partial documents. */
 export function valuesOf(doc: unknown): Seen[] {
@@ -87,7 +90,7 @@ export function valuesOf(doc: unknown): Seen[] {
   for (const i of arr(works?.items)) add('worksItem', i.label);
   for (const c of arr(works?.crew)) add('crewRole', c.label);
   for (const r of arr(d.rows)) {
-    add('bomDescription', r.description, { unit: str(r.unit) || undefined, componentId: str(r.componentId) || null });
+    add('bomDescription', r.description, { unit: str(r.unit) || undefined, componentId: str(r.componentId) || null, brand: str(r.brand) || undefined });
     add('bomUnit', r.unit);
     add('bomRemark', r.remarks);
   }
@@ -117,7 +120,7 @@ export function harvestCalcs(calcs: PastCalc[], live?: { doc: unknown; at: strin
       const hit = index.get(key);
       if (!hit) {
         const sug: Suggestion = { value: s.value, uses: 1, last: c.at, source: 'bom' };
-        if (s.field === 'bomDescription') { sug.unit = s.unit; sug.componentId = s.componentId ?? null; }
+        if (s.field === 'bomDescription') { sug.unit = s.unit; sug.componentId = s.componentId ?? null; if (s.brand) sug.brand = s.brand; }
         index.set(key, sug);
         (book[s.field] ??= []).push(sug);
         inThis.add(key);
@@ -149,6 +152,7 @@ export function addSource(book: SuggestionBook, field: SuggestField, items: Sour
       const s: Suggestion = { value, uses, last, source: it.source };
       if (it.unit) s.unit = it.unit;
       if (it.componentId) s.componentId = it.componentId;
+      if (it.brand) s.brand = it.brand;
       list.push(s); byKey.set(key, s);
       continue;
     }
@@ -156,6 +160,8 @@ export function addSource(book: SuggestionBook, field: SuggestField, items: Sour
     if (last > hit.last) hit.last = last;
     if (SOURCE_ORDER[it.source] < SOURCE_ORDER[hit.source]) { hit.value = value; hit.source = it.source; }
     if (!hit.unit && it.unit) hit.unit = it.unit;
+    if (!hit.brand && it.brand) hit.brand = it.brand;
+    if (!hit.componentId && it.componentId) hit.componentId = it.componentId;
   }
   return { ...book, [field]: list };
 }
