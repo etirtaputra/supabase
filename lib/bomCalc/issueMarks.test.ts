@@ -12,28 +12,32 @@ class El implements MarkEl {
   attrs = new Map<string, string>();
   name: string;
   parent: El | null;
-  constructor(name: string, parent: El | null = null, box = false) {
-    this.name = name; this.parent = parent;
-    if (box) this.attrs.set('data-issue-box', '');
+  row: boolean;
+  constructor(name: string, parent: El | null = null, kind: 'box' | 'row' | null = null) {
+    this.name = name; this.parent = parent; this.row = kind === 'row';
+    if (kind === 'box') this.attrs.set('data-issue-box', '');
   }
   getAttribute(n: string) { return this.attrs.get(n) ?? null; }
   setAttribute(n: string, v: string) { this.attrs.set(n, v); }
   removeAttribute(n: string) { this.attrs.delete(n); }
   closest(sel: string): El | null {
-    assert.equal(sel, '[data-issue-box]');
-    if (this.attrs.has('data-issue-box')) return this;
+    assert.equal(sel, 'tr, [data-issue-box]');
+    if (this.row || this.attrs.has('data-issue-box')) return this;
     return this.parent ? this.parent.closest(sel) : null;
   }
 }
 
 function page() {
-  const card = new El('card', null, true);
-  const group = new El('inverter group', card, true);
+  // A card is never a box: only rows and small boxes take the tint.
+  const card = new El('card');
+  const group = new El('inverter group', card, 'box');
   const a = new El('field a', group);
   const b = new El('field b', group);
   const c = new El('field c', card);
+  const row = new El('roof row', card, 'row');
+  const d = new El('field d', row);
   const loose = new El('field outside any box');
-  return { card, group, a, b, c, loose };
+  return { card, group, a, b, c, row, d, loose };
 }
 
 /** Run the page's marks over several renders, keeping state as the page does. */
@@ -50,13 +54,29 @@ test('a field with a problem marks itself and tints the nearest box only', () =>
   assert.equal(p.card.getAttribute(BOX_ATTR), null);
 });
 
+test('a field in a table row tints that row only, not the card', () => {
+  const p = page(); const run = renders();
+  run([[p.d, 'error']]);
+  assert.equal(p.d.getAttribute(FIELD_ATTR), 'error');
+  assert.equal(p.row.getAttribute(BOX_ATTR), 'error');
+  assert.equal(p.card.getAttribute(BOX_ATTR), null);
+  assert.equal(p.group.getAttribute(BOX_ATTR), null);
+});
+
+test('a field straight in a card keeps its ring and tints nothing', () => {
+  const p = page(); const run = renders();
+  run([[p.c, 'warn']]);
+  assert.equal(p.c.getAttribute(FIELD_ATTR), 'warn');
+  assert.equal(p.card.getAttribute(BOX_ATTR), null);
+});
+
 test('the tint goes away once the problem is fixed', () => {
   const p = page(); const run = renders();
-  run([[p.a, 'error'], [p.c, 'warn']]);
-  run([[p.c, 'warn']]);
+  run([[p.a, 'error'], [p.d, 'warn']]);
+  run([[p.d, 'warn']]);
   assert.equal(p.a.getAttribute(FIELD_ATTR), null);
   assert.equal(p.group.getAttribute(BOX_ATTR), null);
-  assert.equal(p.card.getAttribute(BOX_ATTR), 'warn');
+  assert.equal(p.row.getAttribute(BOX_ATTR), 'warn');
   run([]);
   for (const e of Object.values(p)) { assert.equal(e.getAttribute(FIELD_ATTR), null, e.name); assert.equal(e.getAttribute(BOX_ATTR), null, e.name); }
 });

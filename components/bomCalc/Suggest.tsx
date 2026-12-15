@@ -75,7 +75,7 @@ export function SuggestInput({ value, onChange, onPick, list, placeholder, title
       {open && box && shown.length > 0 && (
         <div id={listId} role="listbox" style={{ position: 'fixed', left: box.left, top: box.top, width: box.width, zIndex: 60 }}
           className="max-h-64 overflow-y-auto bg-slate-900 border border-slate-700 rounded-lg shadow-2xl">
-          <p className="px-2.5 pt-1.5 pb-1 text-[9px] uppercase tracking-wider text-slate-500">{t('Used before')}</p>
+          <p className="px-2.5 pt-1.5 pb-1 text-[10px] font-semibold text-slate-500">{t('Used before')}</p>
           {shown.map((s, i) => (
             <button key={`${s.value}|${i}`} type="button" role="option" aria-selected={i === active}
               onMouseDown={(e) => { e.preventDefault(); pick(s); }} onMouseEnter={() => setActive(i)}

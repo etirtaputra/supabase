@@ -11,7 +11,7 @@ import { civilOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/lib
 import type { CivilArea, CivilDoc, CivilSettings, OmItem, OmSettings } from '@/lib/bomCalc/civil';
 import { linkedRow } from '@/lib/bomCalc/template';
 import type { Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn, COL_NUM, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn, COL_NUM, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW, FORM_ROW } from './Fields';
 import { dupAfter, dupLinkedRows } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines } from './LinkBits';
 
@@ -86,7 +86,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
           <button className={SMALL_BTN} onClick={() => setCv((c) => ({ ...c, areas: [...c.areas, { id: newId('a'), label: '', walkwayM: 0, lifelineM: 0, pipeM: 0 }] }))}>{t('+ Area')}</button>
         </div>}>
         <p className="text-[11px] text-slate-500">{t('Metres per area off the layout; the calculator adds the waste factor. Walkway panels = ROUNDUP(metres ÷ panel length). Lifeline anchors: end = ROUNDUP(length ÷ end spacing), intermediate = ROUNDUP(length ÷ intermediate spacing) − end. Where the layout has its own anchor count, type it (end, middle-end, intermediate); a blank one is counted from the length. The parts turn into one cost per metre that the BOM row reads, over the same metres it buys.')}</p>
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+        <div className={FORM_ROW}>
           <Labeled label={t('Waste factor')}><NumField value={st.wasteFactor} onChange={(v) => setSt({ wasteFactor: v ?? 1 })} /></Labeled>
           <Labeled label={t('Panel length (m)')}><NumField value={st.walkwayPanelM} onChange={(v) => setSt({ walkwayPanelM: v ?? 2.4 })} /></Labeled>
           <Labeled label={t('Supports per panel')}><NumField value={st.supportsPerPanel} onChange={(v) => setSt({ supportsPerPanel: v ?? 0 })} /></Labeled>
@@ -134,7 +134,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
             </table>
           </div>
         )}
-        <div className="grid grid-cols-2 md:grid-cols-6 gap-3">
+        <div className={FORM_ROW}>
           <Labeled label={t('Walkway panel cost')}><NumField value={st.walkwayPanelCost} onChange={(v) => setSt({ walkwayPanelCost: v })} /></Labeled>
           <Labeled label={t('Walkway support cost')}><NumField value={st.walkwaySupportCost} onChange={(v) => setSt({ walkwaySupportCost: v })} /></Labeled>
           <Labeled label={t('Lifeline wire cost per m')}><NumField value={st.lifelineWireCostPerM} onChange={(v) => setSt({ lifelineWireCostPerM: v })} /></Labeled>
@@ -149,7 +149,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
       {/* ── Grounding pits and inverter stations ── */}
       <Card id="card-grounding" title={t('Grounding pits and inverter stations')}>
         <p className="text-[11px] text-slate-500">{tf('Counted from the {n} inverters. The factors are starting figures — set them to your own practice.', { n: fmtN(cr.inputs.inverters) })}</p>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-3xl">
+        <div className={FORM_ROW}>
           <Labeled label={t('Pits per inverter')}><NumField value={st.pitsPerInverter} onChange={(v) => setSt({ pitsPerInverter: v ?? 0 })} /></Labeled>
           <Labeled label={t('Extra pits')} hint={t('Panels, lightning protection, the transformer')}><NumField value={st.pitsExtra} onChange={(v) => setSt({ pitsExtra: v ?? 0 })} /></Labeled>
           <Labeled label={t('Inverters per station')}><NumField value={st.invertersPerStation} onChange={(v) => setSt({ invertersPerStation: v ?? 1 })} /></Labeled>
@@ -160,7 +160,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
       {/* ── O&M ── */}
       <Card id="card-om" title={t('Operation & maintenance')} action={<button className={SMALL_BTN} onClick={addItem}>{t('+ O&M item')}</button>}>
         <p className="text-[11px] text-slate-500">{t('Each item costs a year — per visit (Rp/Wp × plant Wp × visits a year) or a lump per year — and rises by the escalation every year. The years included in this price go into the Bill of Material; a separate long-term O&M contract starts the year after them, so no year is sold twice. One visits figure drives both what is sold and what is costed.')}</p>
-        <div className="grid grid-cols-2 md:grid-cols-3 gap-3 max-w-2xl">
+        <div className={FORM_ROW}>
           <Labeled label={t('Years in this price')}><NumField value={os.includedYears} onChange={(v) => setOs({ includedYears: v ?? 0 })} /></Labeled>
           <Labeled label={t('Escalation % a year')}><NumField value={os.escalationPct} onChange={(v) => setOs({ escalationPct: v ?? 0 })} /></Labeled>
           <Labeled label={t('Separate contract (years)')} hint={t('Optional. Priced here for reference only — it is not in this Bill of Material.')}><NumField value={os.contractYears} onChange={(v) => setOs({ contractYears: v ?? 0 })} /></Labeled>

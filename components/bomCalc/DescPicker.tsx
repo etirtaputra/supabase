@@ -14,6 +14,11 @@
  * clip it. It opens on typing, and on focus when the field already holds text.
  * ↑ ↓ move, Enter picks, Tab picks and moves on, Esc closes. Nothing here
  * reads a supplier table, so no supplier name can show.
+ *
+ * Every price says what it is, as in EPC Proposal (owner, 2026-12-15: "doesn't
+ * have the tag is it raw cost or STD cost"): Std Cost, TUC, latest quote or last
+ * used, and "aged" past AGED_PRICE_DAYS. A past wording says where it was used:
+ * the EPC proposals and calculations, newest first.
  */
 import React, { useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { useT } from '@/hooks/useT';
@@ -24,6 +29,29 @@ import { rankSuggestions, type Suggestion } from '@/lib/bomCalc/suggest';
 import { CATEGORY_LABELS } from '@/constants/categoryUnits';
 import type { Component } from '@/types/database';
 import { CELL } from './Fields';
+import { AGED_PRICE_DAYS, priceAgeDays } from '@/lib/computeTUC';
+
+/** A cost and where it came from (lib/computeTUC pickCost). */
+export interface TaggedCost { cost: number; source?: string; asOf?: string; buffered?: boolean }
+
+/** The same names and colours as EPC Proposal's item list. */
+const SOURCE_LABEL: Record<string, string> = { tuc: 'TUC', quote: 'latest quote', used: 'last used' };
+const SOURCE_TEXT: Record<string, string> = { tuc: 'text-violet-300', quote: 'text-sky-300', used: 'text-amber-300' };
+
+function CostCell({ cc }: { cc: TaggedCost }) {
+  const { t, tf } = useT();
+  const src = SOURCE_LABEL[cc.source ?? ''];
+  const label = cc.buffered ? 'Std Cost' : src ? t(src) : '';
+  const aged = !!cc.asOf && priceAgeDays(cc.asOf) > AGED_PRICE_DAYS;
+  return (
+    <span className="shrink-0 text-right tabular-nums">
+      <span className={`block font-semibold ${cc.buffered ? SOURCE_TEXT.tuc : SOURCE_TEXT[cc.source ?? ''] ?? 'text-emerald-300'}`}>{fmtRp(cc.cost)}</span>
+      {label && (aged
+        ? <span className="block text-[10px] font-semibold text-amber-400" title={tf('Price is from {d}. Check it again with the supplier.', { d: cc.asOf ?? '' })}>⚠ {tf('aged · {src}', { src: label })}</span>
+        : <span className="block text-[10px] text-slate-500" title={cc.buffered ? t('Standard cost: recent landed cost plus a safety buffer set by management') : undefined}>{label}</span>)}
+    </span>
+  );
+}
 
 /** The tag before a wording, by where it came from. Codes, as in EPC Proposal. */
 const TAG: Record<Suggestion['source'], { text: string; cls: string }> = {
@@ -40,7 +68,7 @@ export function DescPicker({ value, linked, offerable, costFor, past, onType, on
   /** The row is linked to a catalogue item. */
   linked: boolean;
   offerable: Component[];
-  costFor: (componentId: string) => { cost: number } | null;
+  costFor: (componentId: string) => TaggedCost | null;
   past: Suggestion[] | undefined;
   onType: (v: string) => void;
   onPickComponent: (c: Component) => void;
@@ -112,7 +140,7 @@ export function DescPicker({ value, linked, offerable, costFor, past, onType, on
       {open && box && count > 0 && (
         <div id={listId} role="listbox" className="fixed z-50 w-[460px] max-w-[calc(100vw-32px)] max-h-80 overflow-y-auto bg-slate-900 border border-slate-700 rounded-xl shadow-2xl text-xs"
           style={{ left: box.left, top: box.top }} onMouseDown={(e) => e.preventDefault()}>
-          {comps.length > 0 && <p className="px-3 pt-2 pb-1 text-[9px] uppercase tracking-wider text-slate-600">{t('Catalogue')}</p>}
+          {comps.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] font-semibold text-slate-600">{t('Catalogue')}</p>}
           {comps.map((c, i) => {
             const cc = costFor(String(c.component_id));
             return (
@@ -124,9 +152,7 @@ export function DescPicker({ value, linked, offerable, costFor, past, onType, on
                     {[c.brand, c.category ? (CATEGORY_LABELS[c.category] ?? c.category) : null, c.internal_description ? c.supplier_model : null].filter(Boolean).join(' · ')}
                   </span>
                 </span>
-                <span className="shrink-0 text-right tabular-nums">
-                  {cc ? <span className="font-semibold text-emerald-300">{fmtRp(cc.cost)}</span> : <span className="text-[10px] text-slate-600">{t('no price data')}</span>}
-                </span>
+                {cc ? <CostCell cc={cc} /> : <span className="shrink-0 text-[10px] text-slate-600">{t('no price data')}</span>}
               </button>
             );
           })}
@@ -135,7 +161,7 @@ export function DescPicker({ value, linked, offerable, costFor, past, onType, on
               {tf('+{n} more catalogue items match — keep typing to narrow', { n: more })}
             </p>
           )}
-          {prev.length > 0 && <p className="px-3 pt-2 pb-1 text-[9px] uppercase tracking-wider text-slate-600 border-t border-slate-800">{t('Description Library & previous proposals')}</p>}
+          {prev.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] font-semibold text-slate-600 border-t border-slate-800">{t('Description Library & previous proposals')}</p>}
           {prev.map((s, j) => {
             const i = comps.length + j;
             const c = s.componentId ? byId.get(s.componentId) : undefined;
@@ -151,8 +177,11 @@ export function DescPicker({ value, linked, offerable, costFor, past, onType, on
                   <span className="block text-[10px] text-slate-500 truncate">
                     {[s.brand, s.unit, s.uses > 1 ? tf('Used {n}×', { n: s.uses }) : null].filter(Boolean).join(' · ')}
                   </span>
+                  {s.usedIn?.length ? (
+                    <span className="block text-[10px] text-slate-500 truncate" title={s.usedIn.join(', ')}>{tf('In {where}', { where: s.usedIn.join(', ') })}</span>
+                  ) : null}
                 </span>
-                {cc && <span className="shrink-0 font-semibold tabular-nums text-emerald-300">{fmtRp(cc.cost)}</span>}
+                {cc && <span className="shrink-0" title={t("Today's catalogue cost of the linked item")}><CostCell cc={cc} /></span>}
               </button>
             );
           })}

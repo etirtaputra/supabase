@@ -11,7 +11,7 @@ import { racewayOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/l
 import { sizeKey, sizeLabel, type RacewayDoc, type RacewaySettings, type TrayCable, type TrayCableSource, type TrayRun } from '@/lib/bomCalc/raceway';
 import type { Explanation } from '@/lib/bomCalc/links';
 import { fixTarget, type Fix } from '@/lib/bomCalc/fixes';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW, FORM_ROW } from './Fields';
 import { dupAfter, copyTray } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines, UsedBy } from './LinkBits';
 import { FixChips, FixPreview } from './FixChip';
@@ -75,7 +75,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
       <Card title={t('Cable trays')} action={
         <button className={SMALL_BTN} onClick={() => setRw((r) => ({ ...r, trays: [...r.trays, { id: newId('t'), label: '', lengthM: 0, size: 'auto', cables: [] }] }))}>{t('+ Tray run')}</button>}>
         <p className="text-[11px] text-slate-500">{t('One run per tray route, with the cables it carries. Fill = Σ cables × π × (OD ÷ 2)² ÷ (width × height). Size "auto" picks the smallest tray in the size table within the fill limit. A cable can take its count from a roof (2 per string) or an AC segment, so the fill follows the design. Outer diameters come from the maker catalogue.')}</p>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3 max-w-3xl">
+        <div className={FORM_ROW}>
           <Labeled label={t('Fill limit %')}><NumField value={st.fillLimitPct} onChange={(v) => setSt({ fillLimitPct: v ?? 40 })} /></Labeled>
           <Labeled label={t('Stick length (m)')}><NumField value={st.stickM} onChange={(v) => setSt({ stickM: v ?? 3 })} /></Labeled>
           <Labeled label={t('Clamps per cover')}><NumField value={st.clampsPerCover} onChange={(v) => setSt({ clampsPerCover: v ?? 0 })} /></Labeled>
@@ -194,7 +194,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
             </tbody>
           </table>
         </div>
-        <div className="grid grid-cols-3 gap-3 max-w-lg">
+        <div className={FORM_ROW}>
           <Labeled label={t('Clamp cost')}><NumField value={st.clampCost} onChange={(v) => setSt({ clampCost: v })} /></Labeled>
           <Labeled label={t('Joint cost')}><NumField value={st.jointCost} onChange={(v) => setSt({ jointCost: v })} /></Labeled>
           <Labeled label={t('Bolt cost')}><NumField value={st.boltCost} onChange={(v) => setSt({ boltCost: v })} /></Labeled>
@@ -223,7 +223,7 @@ export function RacewayTab({ doc, res, edit, explain, usage, onGo, fixes = [], o
       {/* ── Counts ── */}
       <Card id="card-raceway-parts" title={t('Conduit, glands, labels, ties and clips')}>
         <p className="text-[11px] text-slate-500">{tf('Counted from {s} strings, {i} inverters, {m} modules and {c} AC circuits. The factors are starting figures — set them to your own practice.', { s: fmtN(rr.counts.strings), i: fmtN(rr.counts.inverters), m: fmtN(rr.counts.modules), c: fmtN(rr.acCircuits) })}</p>
-        <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+        <div className={FORM_ROW}>
           <Labeled label={t('Conduit m per string')}><NumField value={st.conduitPerStringM} onChange={(v) => setSt({ conduitPerStringM: v ?? 0 })} /></Labeled>
           <Labeled label={t('Conduit m per inverter')}><NumField value={st.conduitPerInverterM} onChange={(v) => setSt({ conduitPerInverterM: v ?? 0 })} /></Labeled>
           <Labeled label={t('Glands per string')}><NumField value={st.glandsPerString} onChange={(v) => setSt({ glandsPerString: v ?? 0 })} /></Labeled>

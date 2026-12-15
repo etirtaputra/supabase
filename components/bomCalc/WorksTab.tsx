@@ -12,7 +12,7 @@ import { worksOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/lib
 import type { CrewRole, WorksBasis, WorksDoc, WorksItem, WorksSettings } from '@/lib/bomCalc/works';
 import { STANDARD_CATEGORIES, typedRow } from '@/lib/bomCalc/template';
 import type { Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW, FORM_ROW } from './Fields';
 import { dupAfter, dupLinkedRows } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines } from './LinkBits';
 
@@ -73,7 +73,7 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
       {/* ── Project works ── */}
       <Card title={t('Project works')} action={<button className={SMALL_BTN} onClick={addItem}>{t('+ Item')}</button>}>
         <p className="text-[11px] text-slate-500">{t('Each item is a lump sum, a rate a month × the project months, a rate per Wp × the plant, or a percentage of every other row (insurance) — never of itself. The matching Bill of Material row reads the cost; a new item brings its own row.')}</p>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-2xl">
+        <div className={FORM_ROW}>
           <Labeled label={t('Project duration (months)')}><NumField value={st.durationMonths} onChange={(v) => setSt({ durationMonths: v ?? 0 })} /></Labeled>
           <Labeled label={t('Working days a month')}><NumField value={st.workingDaysPerMonth} onChange={(v) => setSt({ workingDaysPerMonth: v ?? 0 })} /></Labeled>
           <AtField className="text-[11px] text-slate-400">{tf('{d} working days on site', { d: fmtN(wr.projectDays) })}</AtField>
@@ -155,10 +155,10 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
       {cc && cc.labourCost > 0 && (
         <Card title={t('Installation sold against the crew cost')}>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-            <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Installation sold')}</div><div className="tabular-nums text-white">{fmtRp(cc.installSold)}</div></div>
-            <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Crew cost')}</div><div className="tabular-nums text-white">{fmtRp(cc.labourCost)}</div></div>
+            <div><div className="text-[11px] font-semibold text-slate-500">{t('Installation sold')}</div><div className="tabular-nums text-white">{fmtRp(cc.installSold)}</div></div>
+            <div><div className="text-[11px] font-semibold text-slate-500">{t('Crew cost')}</div><div className="tabular-nums text-white">{fmtRp(cc.labourCost)}</div></div>
             <div>
-              <div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Difference')}</div>
+              <div className="text-[11px] font-semibold text-slate-500">{t('Difference')}</div>
               <div className={`tabular-nums font-semibold ${cc.installSold < cc.labourCost ? 'text-red-300' : 'text-emerald-300'}`}>
                 {fmtRp(cc.installSold - cc.labourCost)}{cc.marginPct != null && ` · ${cc.marginPct} %`}
               </div>

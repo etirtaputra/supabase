@@ -7,7 +7,7 @@
 import React, { useState } from 'react';
 import { useT } from '@/hooks/useT';
 import type { MountingSet } from '@/lib/bomCalc/mounting';
-import { NumField, TextField, Labeled, CELL, DEL_BTN, AtField, DupBtn } from './Fields';
+import { NumField, TextField, Labeled, CELL, DEL_BTN, AtField, DupBtn, FORM_ROW } from './Fields';
 
 /** Rail lengths typed as "4.85, 2.4, 1.2" — kept as text while typing, read on leaving the field. */
 function LengthsField({ value, onChange }: { value: number[]; onChange: (v: number[]) => void }) {
@@ -35,7 +35,7 @@ export function MountingSetEditor({ set, onChange, onRemove, onDuplicate, inUse 
         {inUse > 0 && <AtField className="text-[11px] text-slate-500">{tf('{n} arrays', { n: inUse })}</AtField>}
         {(onRemove || onDuplicate) && <AtField>{onDuplicate && <DupBtn onClick={onDuplicate} />}{onRemove && <button className={DEL_BTN} title={t('Remove')} onClick={onRemove}>×</button>}</AtField>}
       </div>
-      <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-2">
+      <div className={FORM_ROW}>
         <Labeled label={t('Rails per module row')} hint={t('2, or 3 on a long purlin span')}><NumField value={set.railsPerRow} onChange={(v) => onChange({ railsPerRow: Math.max(1, Math.round(v ?? 2)) })} /></Labeled>
         <Labeled label={t('Module orientation')}>
           <select value={set.orientation} className={CELL} onChange={(e) => onChange({ orientation: e.target.value === 'landscape' ? 'landscape' : 'portrait' })}>
@@ -46,12 +46,12 @@ export function MountingSetEditor({ set, onChange, onRemove, onDuplicate, inUse 
         <Labeled label={t('Purlin spacing (m)')} hint={t('Where the supports land along the rail — from the roof drawing')}>
           <NumField value={set.supportSpacingM || null} placeholder={t('required')} onChange={(v) => onChange({ supportSpacingM: v ?? 0 })} />
         </Labeled>
-        <Labeled label={t('Rail lengths (m)')} hint={t('Every length on the shelf, separated by commas')} className="col-span-2"><LengthsField value={set.stockLengthsM} onChange={(v) => onChange({ stockLengthsM: v })} /></Labeled>
+        <Labeled label={t('Rail lengths (m)')} hint={t('Every length on the shelf, separated by commas')} className="w-48"><LengthsField value={set.stockLengthsM} onChange={(v) => onChange({ stockLengthsM: v })} /></Labeled>
         <Labeled label={t('Clamp frame (mm)')} hint={t('The frame height the clamps are made for; blank if adjustable')}><NumField value={set.clampFrameMm} placeholder={t('adjustable')} onChange={(v) => onChange({ clampFrameMm: v && v > 0 ? v : null })} /></Labeled>
         <Labeled label={t('Mid gap (mm)')}><NumField value={set.midGapMm} onChange={(v) => onChange({ midGapMm: v ?? 0 })} /></Labeled>
         <Labeled label={t('End clamp (mm)')}><NumField value={set.endClampMm} onChange={(v) => onChange({ endClampMm: v ?? 0 })} /></Labeled>
-        <Labeled label={t('Rail beyond the end clamps (mm)')} hint={t('Both ends together')} className="col-span-2"><NumField value={set.endAllowanceMm} onChange={(v) => onChange({ endAllowanceMm: v ?? 0 })} /></Labeled>
-        <Labeled label={t('Extra cable clips per row')} className="col-span-2"><NumField value={set.cableClipsExtraPerRow} onChange={(v) => onChange({ cableClipsExtraPerRow: v ?? 0 })} /></Labeled>
+        <Labeled label={t('Rail beyond the end clamps (mm)')} hint={t('Both ends together')}><NumField value={set.endAllowanceMm} onChange={(v) => onChange({ endAllowanceMm: v ?? 0 })} /></Labeled>
+        <Labeled label={t('Extra cable clips per row')}><NumField value={set.cableClipsExtraPerRow} onChange={(v) => onChange({ cableClipsExtraPerRow: v ?? 0 })} /></Labeled>
       </div>
     </div>
   );

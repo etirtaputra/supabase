@@ -134,7 +134,7 @@ export function ProposalButton({ doc, res, errors, userEmail, onLinked }: {
                     {nChanges === 0 && <p className="text-emerald-300">{tf('{number} already matches this calculation. Nothing to update.', { number: preview.live.header.quote_number })}</p>}
                     {diff.header.length > 0 && (
                       <div>
-                        <div className="text-[10px] uppercase tracking-wider text-slate-500 mb-1">{t('Project')}</div>
+                        <div className="text-[11px] font-semibold text-slate-500 mb-1">{t('Project')}</div>
                         {diff.header.map((h) => <div key={h.field}>{HEADER_LABEL[h.field]}: <span className="text-slate-500">{h.from == null ? '—' : fmtN(h.from, 2)}</span> → <span className="text-white">{fmtN(h.to, 2)}</span></div>)}
                       </div>
                     )}
@@ -144,7 +144,7 @@ export function ProposalButton({ doc, res, errors, userEmail, onLinked }: {
                       const head = k === 'add' ? tf('Added ({n})', { n: cs.length }) : k === 'change' ? tf('Changed ({n})', { n: cs.length }) : tf('Removed ({n})', { n: cs.length });
                       return (
                         <div key={k}>
-                          <div className={`text-[10px] uppercase tracking-wider mb-1 ${k === 'remove' ? 'text-red-300' : k === 'add' ? 'text-emerald-300' : 'text-amber-300'}`}>{head}</div>
+                          <div className={`text-[11px] font-semibold mb-1 ${k === 'remove' ? 'text-red-300' : k === 'add' ? 'text-emerald-300' : 'text-amber-300'}`}>{head}</div>
                           <ul className="space-y-1 max-h-64 overflow-y-auto pr-1">
                             {cs.map((c) => c.kind === 'add' ? (
                               <li key={c.line.key}><span className="text-white">{c.line.description}</span> · {fmtQty(c.line.quantity)} {c.line.unit} · {money(c.line.sell)}

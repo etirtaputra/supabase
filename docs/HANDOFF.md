@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-15** · last change: *BOM Calculator — BOM row description is a searchable picker like EPC Proposal (components/bomCalc/DescPicker.tsx); past EPC proposal lines (10.2) added to bomDescription suggestions with brand + catalogue link.*
+**Last updated: 2026-12-15** · last change: *BOM Calculator — problem tint on the row only (tr or small data-issue-box, never the Card); inverter picker first; form fields left-aligned and sized to content (Fields.tsx FormCtx, FORM_ROW, fitWidth); sentence-case labels/headers (LABEL_TEXT); ↔ link box restyled; DescPicker shows cost source tags like EPC and where past lines were used (Suggestion.usedIn).*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,17 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-15 — BOM Calculator: row tint, picker first, left text, sentence case, sized fields, cost tags
+
+Owner: *"for the tint color is it possible to just focus on the specific row? and placement of the Inverter Picker, can we put in front? to be consistent throughout. And the field text should be aligned left similar to the title? And if you see "PV module" is not caps while the iothers are caps? ... some field could be smaller to save space? Can the box be size to scale to fit automatically?"* Then: the ↔ box "is overlapping", and the picker has no tag for raw vs Std Cost or where a line was used.
+
+- `lib/bomCalc/issueMarks.ts`: BOX_SELECTOR is `tr, [data-issue-box]`. Card and SingleLine no longer carry `data-issue-box`; inverter group, AC segment, tray run, mounting set and the PV cable box still do. Row cells tint with an inset shadow (ISSUE_EDGES), so the sticky first cell keeps its background. Tests cover row-only and card-free tint.
+- Inverter group row: Inverter type (picker + model) first, then Group name.
+- `components/bomCalc/Fields.tsx`: Labeled provides a form context. NumField (and StringsPerMpptField) inside Labeled is left-aligned and as wide as its text (`fitWidth`, 5–16 ch); in tables it stays right-aligned and full width. Labeled without a width class caps at 10rem so long labels wrap. Form grids became `FORM_ROW` (flex-wrap).
+- Casing: all labels, table headers and captions are sentence case (LABEL_TEXT, GRID_HEAD); LABEL_H 28px, AtField pt-32px. Only the small row badges stay caps.
+- BomTable ↔ LinkSelect: `appearance-none`, centred (LINK_BOX).
+- DescPicker: CostCell shows Std Cost / TUC / latest quote / last used and "aged" (AGED_PRICE_DAYS), same colours as EPC. Suggestion.usedIn names up to 3 places (EPC quote number + customer from 10.0/10.2 quote_id, or BoM title); hook reads `title`, `quote_id`, `quote_number`. No supplier column is read.
 
 ### 2026-12-15 — BOM Calculator: searchable item picker on BOM descriptions
 

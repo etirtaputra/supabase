@@ -23,7 +23,7 @@ import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, LINKED
 import { dupAfter, copyBomRow } from '@/lib/bomCalc/duplicate';
 import { TAB_LABEL, fmtN, LinkSelect } from './LinkBits';
 import { SuggestInput, useSuggestions } from './Suggest';
-import { DescPicker } from './DescPicker';
+import { DescPicker, type TaggedCost } from './DescPicker';
 import type { Suggestion } from '@/lib/bomCalc/suggest';
 
 let uid = 0;
@@ -67,10 +67,15 @@ function CalcField({ value, onChange, placeholder, className = '' }: {
 }
 
 // ── The priced BOM ───────────────────────────────────────────────────────────
+/** The ↔ box that links a quantity or a cost to a calculated figure. A plain box with the
+ *  sign centred: the browser's own dropdown arrow no longer squeezes in beside it
+ *  (owner, 2026-12-15: "the design is overlapping?"). */
+const LINK_BOX = '!w-8 shrink-0 !px-0 appearance-none text-center [text-align-last:center] cursor-pointer text-slate-400 hover:text-sky-300 hover:!border-sky-500/50';
+
 export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, explain, onGoTab, focusRow, rowProblems, userEmail }: {
   doc: BomCalcDoc; res: BomCalcResult; links: ReturnType<typeof linkOptions>;
   setRow: (id: string, p: Partial<BomRow>) => void; edit: (fn: (d: BomCalcDoc) => BomCalcDoc) => void;
-  offerable: Component[]; costFor: (componentId: string) => { cost: number } | null;
+  offerable: Component[]; costFor: (componentId: string) => TaggedCost | null;
   explain: (key: string) => Explanation | null; onGoTab: (tab: SourceTab) => void; focusRow: string | null;
   /** The open problem on each row, by row id (lib/bomCalc/steps placeChecks). */
   rowProblems: Map<string, string>;
@@ -184,7 +189,7 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                           <td className="px-1.5">
                             {r.qty.mode === 'typed' ? (
                               <div className="flex gap-1">
-                                <LinkSelect links={links} value="" placeholder="↔" title={t('Link the quantity to the calculation')} className="!w-8 shrink-0 !px-0.5 text-slate-500"
+                                <LinkSelect links={links} value="" placeholder="↔" title={t('Link the quantity to the calculation')} className={LINK_BOX}
                                   onChange={(k) => k && setRow(r.id, { qty: { mode: 'link', key: k, factor: 1, add: 0, roundUp: false } })} />
                                 <CalcField value={r.qty.value} className={toConfirm(r) ? '!border-amber-500/50 !bg-amber-500/5' : ''} onChange={(v) => setRow(r.id, { qty: { mode: 'typed', value: v } })} />
                               </div>
@@ -228,7 +233,7 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
                             })() : (
                               <div className="flex gap-1">
                                 {links.some((l) => l.cost) && (
-                                  <LinkSelect links={links} costs value="" placeholder="↔" title={t('Link the cost to the calculation')} className="!w-8 shrink-0 !px-0.5 text-slate-500"
+                                  <LinkSelect links={links} costs value="" placeholder="↔" title={t('Link the cost to the calculation')} className={LINK_BOX}
                                     onChange={(k) => k && setRow(r.id, { costKey: k })} />
                                 )}
                                 <CalcField value={r.cost} onChange={(v) => setRow(r.id, { cost: v })} />
@@ -327,14 +332,14 @@ export function BomTable({ doc, res, links, setRow, edit, offerable, costFor, ex
       })}
       <Card>
         <div className="grid grid-cols-2 md:grid-cols-4 gap-3 text-sm">
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Material total')}</div><div className="tabular-nums text-white">{fmtRp(res.totals.material)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Installation')}</div><div className="tabular-nums text-white">{fmtRp(res.totals.install)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Total (excl. PPN)')}</div><div className="tabular-nums text-white font-bold">{fmtRp(res.totals.total)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{tf('Incl. PPN {p}%', { p: doc.project.ppnPct })}</div><div className="tabular-nums text-white">{fmtRp(res.totals.totalInclPpn)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Material cost')}</div><div className="tabular-nums text-slate-300">{fmtRp(res.totals.cost)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Margin share of total')}</div><div className="tabular-nums text-slate-300">{res.totals.grossMarginPct == null ? '—' : `${res.totals.grossMarginPct} %`}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">Rp/Wp</div><div className="tabular-nums text-white">{res.totals.perWp == null ? '—' : fmtN(res.totals.perWp)}</div></div>
-          <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Rp/Wp incl. PPN')}</div><div className="tabular-nums text-slate-300">{res.totals.perWpInclPpn == null ? '—' : fmtN(res.totals.perWpInclPpn)}</div></div>
+          <div><div className="text-[11px] font-semibold text-slate-500">{t('Material total')}</div><div className="tabular-nums text-white">{fmtRp(res.totals.material)}</div></div>
+          <div><div className="text-[11px] font-semibold text-slate-500">{t('Installation')}</div><div className="tabular-nums text-white">{fmtRp(res.totals.install)}</div></div>
+          <div><div className="text-[11px] font-semibold text-slate-500">{t('Total (excl. PPN)')}</div><div className="tabular-nums text-white font-bold">{fmtRp(res.totals.total)}</div></div>
+          <div><div className="text-[11px] font-semibold text-slate-500">{tf('Incl. PPN {p}%', { p: doc.project.ppnPct })}</div><div className="tabular-nums text-white">{fmtRp(res.totals.totalInclPpn)}</div></div>
+          <div><div className="text-[11px] font-semibold text-slate-500">{t('Material cost')}</div><div className="tabular-nums text-slate-300">{fmtRp(res.totals.cost)}</div></div>
+          <div><div className="text-[11px] font-semibold text-slate-500">{t('Margin share of total')}</div><div className="tabular-nums text-slate-300">{res.totals.grossMarginPct == null ? '—' : `${res.totals.grossMarginPct} %`}</div></div>
+          <div><div className="text-[11px] font-semibold text-slate-500">Rp/Wp</div><div className="tabular-nums text-white">{res.totals.perWp == null ? '—' : fmtN(res.totals.perWp)}</div></div>
+          <div><div className="text-[11px] font-semibold text-slate-500">{t('Rp/Wp incl. PPN')}</div><div className="tabular-nums text-slate-300">{res.totals.perWpInclPpn == null ? '—' : fmtN(res.totals.perWpInclPpn)}</div></div>
         </div>
       </Card>
     </div>

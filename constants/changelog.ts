@@ -20,6 +20,19 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-15T23:41:47Z",
+    title: "Kalkulator BOM: Tata letak lebih rapi dan harga diberi label",
+    details: [
+      "Warna merah/kuning hanya di baris yang bermasalah, bukan seluruh kartu.",
+      "Pemilih inverter sekarang di depan, seperti pemilih modul PV.",
+      "Angka di formulir rata kiri seperti labelnya. Tabel tetap rata kanan.",
+      "Label dan judul kolom memakai huruf biasa, jadi satuan terbaca benar (kW, Voc, mm²).",
+      "Kotak angka selebar isinya, jadi formulir lebih hemat tempat.",
+      "Tombol ↔ (tautkan ke hasil hitungan) tidak lagi bertumpuk.",
+      "Pencari barang menunjukkan jenis harga (Std Cost, TUC, penawaran terbaru, terakhir dipakai, lama) dan di proposal EPC atau kalkulasi mana deskripsi lama dipakai.",
+    ],
+  },
+  {
     at: "2026-12-15T00:31:06Z",
     title: "Kalkulator BOM: Cari barang seperti di EPC Proposal",
     details: [

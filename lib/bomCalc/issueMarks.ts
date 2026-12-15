@@ -1,6 +1,11 @@
 /**
  * The red or amber marks a field with an open problem carries on the BoM page,
- * and the light tint on the card or box that holds it (owner, 2026-12-15).
+ * and the light tint on the row that holds it (owner, 2026-12-15).
+ *
+ * The tint goes on the nearest table row, or else the nearest small box marked
+ * `data-issue-box` (an inverter group, an AC segment, a tray run, a mounting set),
+ * never the whole card (owner, 2026-12-15: "is it possible to just focus on the
+ * specific row?"). A field in neither keeps only its own ring.
  *
  * The page runs `applyIssueMarks` after every render with the problems as they
  * are now, so the marks follow the figures: a fixed problem loses its mark and
@@ -21,7 +26,7 @@ export interface MarkEl {
 
 export const FIELD_ATTR = 'data-issue-level';
 export const BOX_ATTR = 'data-issue-box-level';
-export const BOX_SELECTOR = '[data-issue-box]';
+export const BOX_SELECTOR = 'tr, [data-issue-box]';
 
 /** The worst level of a list of problems. */
 export function worstLevel(levels: Iterable<IssueMarkLevel>): IssueMarkLevel {

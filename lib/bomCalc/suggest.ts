@@ -41,14 +41,38 @@ export interface Suggestion {
   componentId?: string | null;
   /** For a BOM description: the brand the row or library entry carried. */
   brand?: string;
+  /** For a BOM description: where it was used, newest first, at most USED_IN_MAX names
+   *  (an EPC proposal's number and customer, a calculation's title). Never a supplier. */
+  usedIn?: string[];
+}
+
+/** How many places a wording names. */
+export const USED_IN_MAX = 3;
+/** Add a place to a wording's list: once, newest first, at most USED_IN_MAX. */
+function noteUse(s: { usedIn?: string[] }, names: (string | null | undefined)[] | undefined) {
+  for (const n of names ?? []) {
+    const name = (n ?? '').trim();
+    if (!name) continue;
+    const list = s.usedIn ?? [];
+    if (list.includes(name) || list.length >= USED_IN_MAX) continue;
+    s.usedIn = [...list, name];
+  }
 }
 
 export type SuggestionBook = Partial<Record<SuggestField, Suggestion[]>>;
 
 /** A wording from a source other than the calculations. */
-export interface SourceItem { value: string; source: SuggestSource; uses?: number; last?: string | null; unit?: string; componentId?: string | null; brand?: string }
+export interface SourceItem { value: string; source: SuggestSource; uses?: number; last?: string | null; unit?: string; componentId?: string | null; brand?: string; usedIn?: string[] }
 
-export interface PastCalc { calcId: string; doc: unknown; updatedAt: string | null }
+export interface PastCalc { calcId: string; doc: unknown; updatedAt: string | null; title?: string | null }
+
+/** How a calculation is named where a wording says where it was used. */
+export function calcName(c: { title?: string | null; doc?: unknown }): string {
+  const title = str(c.title);
+  if (title) return `BoM ${title}`;
+  const customer = str(obj(obj(c.doc)?.project)?.customer);
+  return customer ? `BoM ${customer}` : '';
+}
 
 const SOURCE_ORDER: Record<SuggestSource, number> = { crm: 0, library: 1, bom: 2, proposal: 3 };
 
@@ -106,8 +130,8 @@ export function valuesOf(doc: unknown): Seen[] {
  */
 export function harvestCalcs(calcs: PastCalc[], live?: { doc: unknown; at: string } | null, skipCalcId?: string | null): SuggestionBook {
   const list = calcs.filter((c) => c.calcId !== skipCalcId)
-    .map((c) => ({ doc: c.doc, at: c.updatedAt ?? '' }));
-  if (live) list.push({ doc: live.doc, at: live.at });
+    .map((c) => ({ doc: c.doc, at: c.updatedAt ?? '', name: calcName(c) }));
+  if (live) list.push({ doc: live.doc, at: live.at, name: '' });
   // Newest first, so the first spelling met is the newest one.
   list.sort((a, b) => (b.at > a.at ? 1 : b.at < a.at ? -1 : 0));
   const book: SuggestionBook = {};
@@ -120,13 +144,14 @@ export function harvestCalcs(calcs: PastCalc[], live?: { doc: unknown; at: strin
       const hit = index.get(key);
       if (!hit) {
         const sug: Suggestion = { value: s.value, uses: 1, last: c.at, source: 'bom' };
-        if (s.field === 'bomDescription') { sug.unit = s.unit; sug.componentId = s.componentId ?? null; if (s.brand) sug.brand = s.brand; }
+        if (s.field === 'bomDescription') { sug.unit = s.unit; sug.componentId = s.componentId ?? null; if (s.brand) sug.brand = s.brand; noteUse(sug, [c.name]); }
         index.set(key, sug);
         (book[s.field] ??= []).push(sug);
         inThis.add(key);
       } else if (!inThis.has(key)) {
         hit.uses += 1;
         inThis.add(key);
+        if (s.field === 'bomDescription') noteUse(hit, [c.name]);
       }
     }
   }
@@ -153,6 +178,7 @@ export function addSource(book: SuggestionBook, field: SuggestField, items: Sour
       if (it.unit) s.unit = it.unit;
       if (it.componentId) s.componentId = it.componentId;
       if (it.brand) s.brand = it.brand;
+      noteUse(s, it.usedIn);
       list.push(s); byKey.set(key, s);
       continue;
     }
@@ -162,6 +188,7 @@ export function addSource(book: SuggestionBook, field: SuggestField, items: Sour
     if (!hit.unit && it.unit) hit.unit = it.unit;
     if (!hit.brand && it.brand) hit.brand = it.brand;
     if (!hit.componentId && it.componentId) hit.componentId = it.componentId;
+    noteUse(hit, it.usedIn);
   }
   return { ...book, [field]: list };
 }

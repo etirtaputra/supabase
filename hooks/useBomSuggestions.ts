@@ -29,20 +29,20 @@ export function useBomSuggestions(ready: boolean, role: UserRole | null | undefi
     let alive = true;
     const supabase = createSupabaseClient();
     // The newest 300 calculations: enough history, a few MB at most.
-    supabase.from('10.6_bom_calcs').select('calc_id, doc, updated_at').order('updated_at', { ascending: false }).limit(300)
+    supabase.from('10.6_bom_calcs').select('calc_id, title, doc, updated_at').order('updated_at', { ascending: false }).limit(300)
       .then(({ data }) => {
         if (!alive) return;
-        setCalcs(((data ?? []) as { calc_id: string; doc: unknown; updated_at: string | null }[])
-          .map((r) => ({ calcId: String(r.calc_id), doc: r.doc, updatedAt: r.updated_at })));
+        setCalcs(((data ?? []) as { calc_id: string; title: string | null; doc: unknown; updated_at: string | null }[])
+          .map((r) => ({ calcId: String(r.calc_id), doc: r.doc, updatedAt: r.updated_at, title: r.title })));
       });
     Promise.all([
       supabase.from('20.0_customers').select('display_name, legal_name, is_active'),
-      supabase.from('10.0_project_quotes').select('customer_name, location, updated_at').order('updated_at', { ascending: false }).limit(1000),
+      supabase.from('10.0_project_quotes').select('quote_id, quote_number, customer_name, location, updated_at').order('updated_at', { ascending: false }).limit(1000),
       supabase.from('10.4_description_library').select('entry_id, description, brand, unit').is('archived_at', null).is('merged_into', null),
       supabase.from('v_epc_library_usage').select('entry_id, uses, last_used'),
       // Past EPC proposal lines, as EPC Proposal's own item list offers them
       // (owner, 2026-12-15): the newest 1,000 lines. No supplier column is read.
-      supabase.from('10.2_quote_items').select('description, brand, unit, component_id, created_at').order('created_at', { ascending: false }).limit(1000),
+      supabase.from('10.2_quote_items').select('quote_id, description, brand, unit, component_id, created_at').order('created_at', { ascending: false }).limit(1000),
     ]).then(([crm, quotes, lib, usage, items]) => {
       if (!alive) return;
       const customers: SourceItem[] = [];
@@ -51,7 +51,11 @@ export function useBomSuggestions(ready: boolean, role: UserRole | null | undefi
         if (name && c.is_active !== false) customers.push({ value: name, source: 'crm', uses: 0 });
       }
       const locations: SourceItem[] = [];
-      for (const q of (quotes.data ?? []) as { customer_name: string | null; location: string | null; updated_at: string | null }[]) {
+      // Each proposal by its number and customer, to say where a past line was used.
+      const quoteName = new Map<string, string>();
+      for (const q of (quotes.data ?? []) as { quote_id: string; quote_number: string | null; customer_name: string | null; location: string | null; updated_at: string | null }[]) {
+        const name = ['EPC', q.quote_number?.trim(), q.customer_name?.trim()].filter(Boolean).join(' ');
+        if (name !== 'EPC') quoteName.set(String(q.quote_id), name);
         if (q.customer_name?.trim()) customers.push({ value: q.customer_name, source: 'proposal', last: q.updated_at });
         if (q.location?.trim()) locations.push({ value: q.location, source: 'proposal', last: q.updated_at });
       }
@@ -67,14 +71,19 @@ export function useBomSuggestions(ready: boolean, role: UserRole | null | undefi
       }
       // One entry per wording, newest line first, counted once per line.
       const lines = new Map<string, SourceItem>();
-      for (const l of (items.data ?? []) as { description: string | null; brand: string | null; unit: string | null; component_id: string | null; created_at: string | null }[]) {
+      for (const l of (items.data ?? []) as { quote_id: string | null; description: string | null; brand: string | null; unit: string | null; component_id: string | null; created_at: string | null }[]) {
         const desc = (l.description ?? '').trim();
         const key = libNorm(desc);
         if (desc.length < 3 || !key) continue;
+        const where = l.quote_id ? quoteName.get(String(l.quote_id)) : undefined;
         const hit = lines.get(key);
-        if (hit) { hit.uses = (hit.uses ?? 0) + 1; continue; }
+        if (hit) {
+          hit.uses = (hit.uses ?? 0) + 1;
+          if (where && !hit.usedIn?.includes(where)) hit.usedIn = [...(hit.usedIn ?? []), where];
+          continue;
+        }
         lines.set(key, { value: desc, source: 'proposal', uses: 1, last: l.created_at, unit: l.unit?.trim() || undefined,
-          brand: l.brand?.trim() || undefined, componentId: l.component_id ? String(l.component_id) : null });
+          brand: l.brand?.trim() || undefined, componentId: l.component_id ? String(l.component_id) : null, usedIn: where ? [where] : undefined });
       }
       setExtra({ customers, locations, library, lines: [...lines.values()], units });
     }, () => { /* fewer suggestions, nothing else */ });

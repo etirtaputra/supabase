@@ -109,3 +109,19 @@ test('BOM descriptions carry brand and catalogue link from past proposal lines (
   const ties = rankSuggestions(book.bomDescription, 'ties 300', 5);
   assert.deepEqual(ties.map((s) => [s.value, s.source, s.brand]), [['Cable ties UV 300 mm', 'proposal', 'Hellerman']]);
 });
+
+test('a BOM description says where it was used: calculations and EPC proposals, newest first, three at most (owner, 2026-12-15)', () => {
+  const row = (d: string) => ({ rows: [{ description: d, unit: 'pcs' }] });
+  let book = harvestCalcs([
+    { calcId: 'a', doc: row('PV module 620 Wp'), updatedAt: '2026-12-01', title: 'Hon Chuan R2' },
+    { calcId: 'b', doc: { project: { customer: 'PT Oil Grinder' }, ...row('PV module 620 Wp') }, updatedAt: '2026-12-10', title: '' },
+  ]);
+  let pv = book.bomDescription![0];
+  assert.deepEqual(pv.usedIn, ['BoM PT Oil Grinder', 'BoM Hon Chuan R2']);
+  book = addSource(book, 'bomDescription', [
+    { value: 'PV Module 620 Wp', source: 'proposal', uses: 2, usedIn: ['EPC Q-031 PT Maju', 'EPC Q-029 PT Jaya'] },
+  ]);
+  pv = book.bomDescription![0];
+  assert.deepEqual(pv.usedIn, ['BoM PT Oil Grinder', 'BoM Hon Chuan R2', 'EPC Q-031 PT Maju']);
+  assert.equal(pv.uses, 4);
+});

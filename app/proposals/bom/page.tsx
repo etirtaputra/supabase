@@ -113,7 +113,7 @@ export default function BomCalcListPage() {
         <div className="rounded-2xl border border-slate-800 overflow-hidden">
           <table className="w-full text-xs">
             <thead>
-              <tr className="bg-slate-800/50 text-[10px] uppercase tracking-wider text-slate-500">
+              <tr className="bg-slate-800/50 text-[11px] font-semibold text-slate-500">
                 <th className="px-3 py-2 text-left">{t('Calculation')}</th>
                 <th className="px-3 py-2 text-right">kWp</th>
                 <th className="px-3 py-2 text-right">{t('Total (excl. PPN)')}</th>

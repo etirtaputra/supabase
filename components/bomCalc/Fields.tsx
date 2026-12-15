@@ -4,12 +4,30 @@
  * ("1.", "-0.2") as text and hands the number up only when it is one, so a
  * half-typed decimal never snaps back under the cursor.
  */
-import React, { useState } from 'react';
+import React, { useContext, useState } from 'react';
 import { SuggestInput, useSuggestions } from './Suggest';
 import { useT } from '@/hooks/useT';
 import type { SuggestField, Suggestion } from '@/lib/bomCalc/suggest';
 
 export const CELL = 'w-full px-2 py-1.5 rounded-lg bg-slate-950 border border-slate-700 focus:border-emerald-500/60 focus:outline-none text-xs text-white placeholder:text-slate-600 transition-colors';
+
+/*
+ * Inside a Labeled form field (not a table cell), a number reads left like its
+ * label, and its box is as wide as its figure (owner, 2026-12-15: "the field text
+ * should be aligned left similar to the title", "some field could be smaller to
+ * save space? Can the box be size to scale to fit automatically?"). Table cells
+ * keep the right-aligned grid under their right-aligned headers.
+ */
+const FormCtx = React.createContext(false);
+/** True inside a Labeled field. */
+export const useInForm = () => useContext(FormCtx);
+/** The width of a form box that fits `chars` characters: at least 5, at most 16. */
+export function fitWidth(chars: number): string {
+  const n = Math.min(16, Math.max(5, chars)) + 1;
+  return `calc(${n}ch + 1rem + 2px)`;
+}
+/** Form fields wrap along a row, each as wide as it needs. */
+export const FORM_ROW = 'flex flex-wrap items-start gap-x-3 gap-y-2';
 
 const parse = (s: string): number | null => {
   const t = s.replace(/,/g, '').trim();
@@ -18,10 +36,12 @@ const parse = (s: string): number | null => {
   return Number.isFinite(n) ? n : null;
 };
 
-export function NumField({ value, onChange, placeholder, className = '', align = 'right', title, disabled }: {
+export function NumField({ value, onChange, placeholder, className = '', align, title, disabled }: {
   value: number | null; onChange: (v: number | null) => void; placeholder?: string; className?: string;
   align?: 'left' | 'right'; title?: string; disabled?: boolean;
 }) {
+  const inForm = useInForm();
+  const right = (align ?? (inForm ? 'left' : 'right')) === 'right';
   const [text, setText] = useState(value == null ? '' : String(value));
   // Follow the value when it changes from outside (a catalogue pick, a reset) —
   // adjusted during render, React's pattern for state derived from a prop.
@@ -33,7 +53,8 @@ export function NumField({ value, onChange, placeholder, className = '', align =
   return (
     <input inputMode="decimal" value={text} placeholder={placeholder} title={title} disabled={disabled}
       onChange={(e) => { setText(e.target.value); const n = parse(e.target.value); if (n !== null || e.target.value.trim() === '') onChange(n); }}
-      className={`${CELL} tabular-nums ${align === 'right' ? 'text-right' : ''} disabled:opacity-50 ${className}`} />
+      style={inForm ? { width: fitWidth(Math.max(text.length, placeholder?.length ?? 0)) } : undefined}
+      className={`${CELL} tabular-nums ${right ? 'text-right' : ''} disabled:opacity-50 ${className}`} />
   );
 }
 
@@ -62,19 +83,27 @@ export function TextField({ value, onChange, placeholder, className = '', title,
  * level with the inputs. Tables use GRID_TABLE: headers on one baseline, every
  * cell from the top, text level with the text inside the inputs.
  */
-export const LABEL_H = 'min-h-[25px]';
+export const LABEL_H = 'min-h-[28px]';
+/*
+ * One casing for every label, header and caption: sentence case, like the card
+ * titles (owner, 2026-12-15: "PV module" is not caps while the others are caps").
+ * Sentence case also keeps units right: kW, Voc, mm² (caps showed KW, VOC, MM²).
+ */
+export const LABEL_TEXT = 'text-[11px] leading-tight font-semibold text-slate-500';
 export function Labeled({ label, hint, children, className = '', field }: { label: string; hint?: string; children: React.ReactNode; className?: string; field?: string }) {
+  // Without a width of its own, a field is as wide as its box, and a long label wraps.
+  const sized = /(^|\s)(!?w-|flex-1|min-w-|max-w-)/.test(className);
   return (
-    <label className={`block space-y-1 ${className}`} title={hint} data-field={field}>
-      <span className={`flex items-end ${LABEL_H} text-[10px] leading-tight font-bold uppercase tracking-wider text-slate-500`}>{label}</span>
-      {children}
+    <label className={`block space-y-1 ${sized ? '' : 'max-w-[10rem]'} ${className}`} title={hint} data-field={field}>
+      <span className={`flex items-end ${LABEL_H} ${LABEL_TEXT}`}>{label}</span>
+      <FormCtx.Provider value={true}>{children}</FormCtx.Provider>
     </label>
   );
 }
 
 /** A button, chip or short note in a row of Labeled fields, level with their inputs. */
 export function AtField({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <div className={`pt-[29px] ${className}`}><div className="min-h-[30px] flex items-center gap-1.5">{children}</div></div>;
+  return <div className={`pt-[32px] ${className}`}><div className="min-h-[30px] flex items-center gap-1.5">{children}</div></div>;
 }
 
 /** A table of inputs: headers bottom-aligned on one baseline, cells top-aligned,
@@ -114,7 +143,7 @@ export const COL_TEXT = 'px-1.5 text-left';
 /** Duplicate and remove, at the right edge. */
 export const COL_ACT = 'w-[52px] px-1 text-right whitespace-nowrap';
 /** Header row and body rows: the scenarios card's thin rules. */
-export const GRID_HEAD = 'text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-800';
+export const GRID_HEAD = 'text-[11px] font-semibold text-slate-500 border-b border-slate-800';
 export const GRID_ROW = 'border-b border-slate-800/50';
 
 /**
@@ -124,14 +153,14 @@ export const GRID_ROW = 'border-b border-slate-800/50';
  */
 export const LINKED_BOX = 'h-[30px] flex items-center justify-end gap-1 px-2 rounded-lg border border-dashed border-sky-500/30 bg-sky-500/5';
 
-/** `data-issue-box` marks a card or box that takes a light red or amber tint while a field in it
- *  has a problem (owner, 2026-12-15; styled by ISSUE_EDGES on the page).
+/** A card takes no problem tint: the tint goes on the row or small box that holds the field
+ *  (owner, 2026-12-15: "just focus on the specific row"; lib/bomCalc/issueMarks.ts).
  *  `id` lets the step menu jump to the card (lib/bomCalc/steps STEP_LINKS).
  *  `pick` (a catalogue picker) sits right after the title, at the left where the eye
  *  starts (owner, 2026-12-12); `action` (add/remove buttons) stays at the right. */
 export function Card({ id, title, pick, action, children, className = '' }: { id?: string; title?: string; pick?: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
   return (
-    <section id={id} data-issue-box="" className={`bg-slate-900/40 rounded-2xl border border-slate-800/80 p-4 space-y-3 ${id ? 'scroll-mt-[calc(var(--sum-h,0px)+16px)]' : ''} ${className}`}>
+    <section id={id} className={`bg-slate-900/40 rounded-2xl border border-slate-800/80 p-4 space-y-3 ${id ? 'scroll-mt-[calc(var(--sum-h,0px)+16px)]' : ''} ${className}`}>
       {(title || pick || action) && (
         <div className="flex flex-wrap items-center gap-2">
           {title && <h3 className={`text-sm font-bold text-white ${pick ? 'mr-1' : 'flex-1'}`}>{title}</h3>}

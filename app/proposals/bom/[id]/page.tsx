@@ -40,7 +40,7 @@ import { bomExportHtml } from '@/lib/bomCalc/exportHtml';
 import { explainKey, usageByKey } from '@/lib/bomCalc/links';
 import { STEPS, SECTION_STEP, placeChecks, stepStates, issueKey, issueSpot, type Issue, type Section, type StepId, type StepLink } from '@/lib/bomCalc/steps';
 import { suggestFixes, fixTarget, type Fix, type FixTarget } from '@/lib/bomCalc/fixes';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_PICK, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from '@/components/bomCalc/Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_PICK, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW, FORM_ROW } from '@/components/bomCalc/Fields';
 import { dupAfter } from '@/lib/bomCalc/duplicate';
 import { TAB_LABEL, fmtN, UsedBy, LinkLines } from '@/components/bomCalc/LinkBits';
 import { RacewayTab } from '@/components/bomCalc/RacewayTab';
@@ -79,10 +79,14 @@ const newId = (p: string) => `${p}${Date.now().toString(36)}${(uid++).toString(3
 const ISSUE_EDGES = [
   '[&_[data-issue-level=error]:not(tr)]:ring-1 [&_[data-issue-level=error]:not(tr)]:ring-red-500/70',
   '[&_[data-issue-level=warn]:not(tr)]:ring-1 [&_[data-issue-level=warn]:not(tr)]:ring-amber-400/60',
-  '[&_tr[data-issue-level=error]>td]:bg-red-500/[0.06] [&_tr[data-issue-level=warn]>td]:bg-amber-500/[0.05]',
-  // The card or box that holds it gets a light tint of the same colour (owner, 2026-12-15).
-  '[&_[data-issue-box-level=error]]:bg-red-500/[0.05] [&_[data-issue-box-level=error]]:border-red-500/30',
-  '[&_[data-issue-box-level=warn]]:bg-amber-500/[0.05] [&_[data-issue-box-level=warn]]:border-amber-400/30',
+  '[&_tr[data-issue-level=error]>td]:shadow-[inset_0_0_0_999px_rgba(239,68,68,0.07)] [&_tr[data-issue-level=warn]>td]:shadow-[inset_0_0_0_999px_rgba(245,158,11,0.06)]',
+  // The row or small box that holds it gets a light tint of the same colour, never the
+  // whole card (owner, 2026-12-15: "just focus on the specific row"; lib/bomCalc/issueMarks.ts).
+  // A row's cells take the tint as an inset shade, so a sticky first cell keeps its own background.
+  '[&_tr[data-issue-box-level=error]>td]:shadow-[inset_0_0_0_999px_rgba(239,68,68,0.07)]',
+  '[&_tr[data-issue-box-level=warn]>td]:shadow-[inset_0_0_0_999px_rgba(245,158,11,0.06)]',
+  '[&_[data-issue-box-level=error]:not(tr)]:bg-red-500/[0.05] [&_[data-issue-box-level=error]:not(tr)]:border-red-500/30',
+  '[&_[data-issue-box-level=warn]:not(tr)]:bg-amber-500/[0.05] [&_[data-issue-box-level=warn]:not(tr)]:border-amber-400/30',
 ].join(' ');
 
 const RING = ['ring-2', 'ring-sky-400', 'ring-offset-2', 'ring-offset-slate-950', 'rounded-md'];
@@ -560,7 +564,7 @@ export default function BomCalcEditorPage() {
           ['Rp/Wp', res.totals.perWp == null ? '—' : fmtN(res.totals.perWp), true],
         ] as [string, string, boolean][]).map(([k, v, main]) => (
           <span key={k} className="shrink-0 flex items-baseline gap-1.5">
-            <span className="text-[10px] uppercase tracking-wider text-slate-500">{k}</span>
+            <span className="text-[11px] font-semibold text-slate-500">{k}</span>
             <span className={`tabular-nums ${main ? 'font-semibold text-white' : 'text-slate-300'}`}>{v}</span>
           </span>
         ))}
@@ -593,10 +597,10 @@ export default function BomCalcEditorPage() {
       {show('project') && (
         <div id="sec-project" className="scroll-mt-[calc(var(--sum-h,0px)+16px)]">
           <Card title={t('Project')}>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
-              <Labeled label={t('Customer')}><TextField suggest="customer" value={doc.project.customer} onChange={(v) => setProject({ customer: v })} /></Labeled>
-              <Labeled label={t('Location')}><TextField suggest="location" value={doc.project.location} onChange={(v) => setProject({ location: v })} /></Labeled>
-              <Labeled label={t('Default margin %')} hint={t('Used on every row without its own margin. Selling price = cost ÷ (1 − margin).')}>
+            <div className={FORM_ROW}>
+              <Labeled label={t('Customer')} className="w-64"><TextField suggest="customer" value={doc.project.customer} onChange={(v) => setProject({ customer: v })} /></Labeled>
+              <Labeled label={t('Location')} className="w-56"><TextField suggest="location" value={doc.project.location} onChange={(v) => setProject({ location: v })} /></Labeled>
+              <Labeled label={t('Default margin %')} className="max-w-[18rem]" hint={t('Used on every row without its own margin. Selling price = cost ÷ (1 − margin).')}>
                 <NumField value={Math.round(doc.project.defaultMargin * 10000) / 100} onChange={(v) => setProject({ defaultMargin: (v ?? 0) / 100 })} />
                 {Object.keys(doc.project.categoryMargins ?? {}).length > 0 && (
                   <div className="mt-1 text-[10px] leading-tight text-amber-300/90">
@@ -632,8 +636,8 @@ export default function BomCalcEditorPage() {
                 noSnapshot={!doc.module.catalogue} onTrack={() => setModule({ catalogue: moduleFresh })}
                 onTake={() => { if (!doc.module.catalogue) return; const r = refreshFromCatalogue(doc.module, doc.module.catalogue, moduleFresh, MODULE_FIELDS); setModule({ ...r.values, catalogue: r.snapshot }); }} />
             )}
-            <div className="grid grid-cols-2 md:grid-cols-4 lg:grid-cols-8 gap-3">
-              <Labeled label={t('Module type')} className="col-span-2"><TextField suggest="moduleModel" value={doc.module.model} onChange={(v) => setModule({ model: v })} /></Labeled>
+            <div className={FORM_ROW}>
+              <Labeled label={t('Module type')} className="w-72"><TextField suggest="moduleModel" value={doc.module.model} onChange={(v) => setModule({ model: v })} /></Labeled>
               <Labeled label="Wp"><CatNum value={doc.module.wp || null} cat={modCat('wp')} onChange={(v) => setModule({ wp: v ?? 0 })} /></Labeled>
               <Labeled label="Voc (V)"><CatNum value={doc.module.vocV || null} cat={modCat('vocV')} onChange={(v) => setModule({ vocV: v ?? 0 })} /></Labeled>
               <Labeled label="Vmp (V)"><CatNum value={doc.module.vmpV || null} cat={modCat('vmpV')} onChange={(v) => setModule({ vmpV: v ?? 0 })} /></Labeled>
@@ -641,9 +645,9 @@ export default function BomCalcEditorPage() {
               <Labeled label="Imp (A)"><CatNum value={doc.module.impA || null} cat={modCat('impA')} onChange={(v) => setModule({ impA: v ?? 0 })} /></Labeled>
               <Labeled label="Voc %/°C" field="module.tempCoeffVocPct"><CatNum value={doc.module.tempCoeffVocPct} cat={modCat('tempCoeffVocPct')} onChange={(v) => setModule({ tempCoeffVocPct: v })} /></Labeled>
             </div>
-            <div className="grid grid-cols-2 md:grid-cols-5 gap-3">
+            <div className={FORM_ROW}>
               <Labeled label={t('Module max system V')}><CatNum value={doc.module.maxSystemV} cat={modCat('maxSystemV')} onChange={(v) => setModule({ maxSystemV: v })} /></Labeled>
-              <Labeled label={t('Size L × W × frame (mm)')} hint={t('Sizes the mounting rails and clamps')}>
+              <Labeled label={t('Size L × W × frame (mm)')} className="max-w-none" hint={t('Sizes the mounting rails and clamps')}>
                 <div className="flex gap-1">
                   <CatNum value={doc.module.lengthMm ?? null} cat={modCat('lengthMm')} placeholder="L" onChange={(v) => setModule({ lengthMm: v })} />
                   <CatNum value={doc.module.widthMm ?? null} cat={modCat('widthMm')} placeholder="W" onChange={(v) => setModule({ widthMm: v })} />
@@ -666,19 +670,20 @@ export default function BomCalcEditorPage() {
             {doc.inverterGroups.map((g) => (
               <div key={g.id} id={`grp-${g.id}`} data-issue-box="" className={`scroll-mt-[calc(var(--sum-h,0px)+24px)] rounded-xl border p-3 space-y-2 ${flash === `grp-${g.id}` ? 'border-sky-500/50' : 'border-slate-800'}`}>
                 <div className="flex flex-wrap items-start gap-2">
-                  <Labeled label={t('Group name')} className="w-40"><TextField suggest="groupLabel" value={g.label} placeholder="INV 1–9" onChange={(v) => setGroup(g.id, { label: v })} /></Labeled>
-                  <Labeled label={t('Inverter type')} className="flex-1 min-w-[200px]">
+                  {/* The catalogue picker first, as on the PV module card (owner, 2026-12-15: "put in front? to be consistent throughout"). */}
+                  <Labeled label={t('Inverter type')} className="flex-1 min-w-[280px] max-w-[560px]">
                     <div className="flex gap-1.5">
                       <CatalogueSelect items={inverters} value={g.componentId} onPick={(it) => pickInverter(g.id, it)} placeholder={t('Fill from the catalogue…')} className="!w-56 shrink-0" />
                       <TextField suggest="inverterModel" value={g.inverter.model} onChange={(v) => setInv(g.id, { model: v })} />
                     </div>
                   </Labeled>
+                  <Labeled label={t('Group name')} className="w-40"><TextField suggest="groupLabel" value={g.label} placeholder="INV 1–9" onChange={(v) => setGroup(g.id, { label: v })} /></Labeled>
                   <Labeled label={t('Count')} className="w-20"><NumField value={g.count} onChange={(v) => setGroup(g.id, { count: v ?? 0 })} /></Labeled>
                   <Labeled label={t('Strings each')} className="w-24" field="stringsEach"><NumField value={g.stringsEach} onChange={(v) => setGroup(g.id, { stringsEach: v ?? 0 })} /></Labeled>
                   <Labeled label={t('Modules per string')} className="w-28" field="modulesPerString"><NumField value={g.modulesPerString} onChange={(v) => setGroup(g.id, { modulesPerString: v ?? 0 })} /></Labeled>
                   <AtField><DupBtn onClick={() => edit((d) => ({ ...d, inverterGroups: dupAfter(d.inverterGroups, g.id, (x) => ({ ...structuredClone(x), id: newId('g') })) }))} /><button className={DEL_BTN} title={t('Remove')} onClick={() => edit((d) => ({ ...d, inverterGroups: d.inverterGroups.filter((x) => x.id !== g.id) }))}>×</button></AtField>
                 </div>
-                <div className="grid grid-cols-3 md:grid-cols-9 gap-2">
+                <div className={FORM_ROW}>
                   <Labeled label="kW AC"><CatNum value={g.inverter.acKw || null} cat={invCat(g, 'acKw')} onChange={(v) => setInv(g.id, { acKw: v ?? 0 })} /></Labeled>
                   <Labeled label="V AC"><CatNum value={g.inverter.acVoltageV} cat={invCat(g, 'acVoltageV')} onChange={(v) => setInv(g.id, { acVoltageV: v })} /></Labeled>
                   <Labeled label="I AC max (A)"><CatNum value={g.inverter.acCurrentA} cat={invCat(g, 'acCurrentA')} onChange={(v) => setInv(g.id, { acCurrentA: v })} /></Labeled>
@@ -722,7 +727,7 @@ export default function BomCalcEditorPage() {
           <SingleLine doc={doc} res={res} issues={issues} mode="array" hot={hotRoof} onHover={setHotRoof}
             onRoof={(rid) => goSection('dc', `roof-${rid}`)} onGroup={(gid) => goSection('strings', `grp-${gid}`)} onSegment={(sid) => goSection('ac', `seg-${sid}`)} />
           <p className="text-[11px] text-slate-500">{t('Cable to buy per roof = (distance to the first string + average string run) × 2 × strings — the workbook rule. The voltage drop is taken over the electrical path, 2 × distance + run. Size "auto" picks the smallest cable within the limit.')}</p>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-3 max-w-2xl">
+          <div className={FORM_ROW}>
             <Labeled label={t('Max voltage drop %')}><NumField value={doc.dc.maxVdPct} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, maxVdPct: v ?? 4 } }))} /></Labeled>
             <Labeled label={t('Extra cable %')}><NumField value={doc.dc.slackPct} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, slackPct: v ?? 0 } }))} /></Labeled>
             <Labeled label={t('Jumpers per string')} hint={t('Connector pairs per string besides its own end pair.')}><NumField value={doc.dc.jumpersPerString} onChange={(v) => edit((d) => ({ ...d, dc: { ...d.dc, jumpersPerString: v ?? 0 } }))} /></Labeled>

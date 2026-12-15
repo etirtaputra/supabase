@@ -15,7 +15,7 @@
 import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import Link from 'next/link';
 import { useT } from '@/hooks/useT';
-import { CELL, NumField, SMALL_BTN } from '@/components/bomCalc/Fields';
+import { CELL, NumField, SMALL_BTN, fitWidth, useInForm } from '@/components/bomCalc/Fields';
 import { calcReadiness, specCounts, specNum, type CalcReadiness } from '@/lib/bomCalc/specs';
 import { showValue, type Override } from '@/lib/bomCalc/catalogue';
 import type { ValueSource } from '@/lib/bomCalc/dc';
@@ -64,10 +64,12 @@ export function StringsPerMpptField({ single, list, onChange, cat }: {
   const [seen, setSeen] = useState(shown);
   if (shown !== seen) { setSeen(shown); setText(shown); }
   const { t } = useT();
+  const inForm = useInForm();
   const over = !!cat?.over;
   return (
     <div>
       <input value={text} inputMode="text" placeholder="5 or 4/5/5"
+        style={inForm ? { width: fitWidth(Math.max(text.length, 10)) } : undefined}
         title={t('One number when every MPPT takes the same, or one count per MPPT: 4/5/5/4/5/5.')}
         onChange={(e) => {
           setText(e.target.value);
@@ -76,7 +78,7 @@ export function StringsPerMpptField({ single, list, onChange, cat }: {
           else if (e.target.value.trim() === '') onChange({ stringsPerMppt: null, stringsPerMpptList: null });
           else if (/^\s*\d+\s*$/.test(e.target.value)) onChange({ stringsPerMppt: specNum(e.target.value), stringsPerMpptList: null });
         }}
-        className={`${CELL} tabular-nums text-right ${over ? OVER : ''}`} />
+        className={`${CELL} tabular-nums ${inForm ? '' : 'text-right'} ${over ? OVER : ''}`} />
       {over && cat && <CatNote cat={cat} />}
     </div>
   );
@@ -158,7 +160,7 @@ export function CatalogueSelect({ items, value, onPick, placeholder, className =
     );
   };
   const head = (text: string, n: number) => (
-    <p className="sticky top-0 z-10 px-2.5 pt-1.5 pb-1 text-[9px] uppercase tracking-wider text-slate-500 bg-slate-900">{text} · {n}</p>
+    <p className="sticky top-0 z-10 px-2.5 pt-1.5 pb-1 text-[10px] font-semibold text-slate-500 bg-slate-900">{text} · {n}</p>
   );
 
   const pickedLine = picked ? label(picked) : null;
