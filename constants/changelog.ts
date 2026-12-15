@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-15T00:21:35Z",
+    title: "Kalkulator BOM: Warna kartu ikut angka terbaru",
+    details: [
+      "Masalah selesai: warna kartu hilang.",
+      "Angka berubah: warna ikut berubah (merah/kuning).",
+      "Merah dan kuning dalam satu kartu: merah.",
+    ],
+  },
+  {
     at: "2026-12-15T00:11:31Z",
     title: "Kalkulator BOM: Kartu bermasalah diberi warna",
     details: [

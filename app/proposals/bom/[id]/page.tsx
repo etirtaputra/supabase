@@ -63,6 +63,7 @@ import { ParamsTab } from '@/components/bomCalc/ParamsTab';
 import { PvsystTab } from '@/components/bomCalc/PvsystTab';
 import { ROLE_PERMISSIONS } from '@/constants/roles';
 import { catLabel } from '@/lib/bomCalc/scenarios';
+import { applyIssueMarks, worstLevel, type IssueMarkLevel } from '@/lib/bomCalc/issueMarks';
 import { PvsystImport } from '@/components/ui/PvsystImport';
 import type { Component } from '@/types/database';
 
@@ -401,19 +402,13 @@ export default function BomCalcEditorPage() {
       const el = markElement(sp.anchor, sp.field);
       if (el) next.set(el, [...(next.get(el) ?? []), i]);
     }
-    for (const el of marks.current.keys()) if (!next.has(el)) el.removeAttribute('data-issue-level');
-    // The nearest card or box around each marked field takes the worst level inside it.
-    const boxes = new Map<HTMLElement, 'error' | 'warn'>();
-    for (const [el, list] of next) {
-      const lvl = list.some((i) => i.level === 'error') ? 'error' : 'warn';
-      if (el.getAttribute('data-issue-level') !== lvl) el.setAttribute('data-issue-level', lvl);
-      const box = el.closest<HTMLElement>('[data-issue-box]');
-      if (box && boxes.get(box) !== 'error') boxes.set(box, lvl);
-    }
-    for (const box of boxMarks.current) if (!boxes.has(box)) box.removeAttribute('data-issue-box-level');
-    for (const [box, lvl] of boxes) if (box.getAttribute('data-issue-box-level') !== lvl) box.setAttribute('data-issue-box-level', lvl);
+    // Marks follow the figures: a fixed problem loses its edge and its card tint, a
+    // changed level changes colour, and red wins in a box (lib/bomCalc/issueMarks).
+    const levels = new Map<HTMLElement, IssueMarkLevel>();
+    for (const [el, list] of next) levels.set(el, worstLevel(list.map((i) => i.level === 'error' ? 'error' : 'warn')));
+    const done = applyIssueMarks<HTMLElement>(levels, { fields: marks.current.keys(), boxes: boxMarks.current });
     marks.current = next;
-    boxMarks.current = new Set(boxes.keys());
+    boxMarks.current = done.boxes;
   });
   // From a field back to its problem (owner, 2026-12-12: "just highlight the
   // list"): clicking into a field with a problem opens the To fix list and

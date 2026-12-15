@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-15** · last change: *BOM Calculator — the nearest card/box (`data-issue-box`) around a field with an open problem gets a light red/amber tint (`data-issue-box-level`, set by the marks effect on the page, styled in ISSUE_EDGES).*
+**Last updated: 2026-12-15** · last change: *BOM Calculator issue marks moved to lib/bomCalc/issueMarks.ts (applyIssueMarks, worstLevel) with tests: tint clears when fixed, follows level changes, red wins in a box.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,15 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-15 — BOM Calculator: card tint follows the live problems (tests)
+
+Owner: *"just make sure the tint goes away once fixed, or goes back to the correct
+tint color if the figure changes again."* The page's marks effect now calls
+`applyIssueMarks` (lib/bomCalc/issueMarks.ts) after every render. Tests in
+issueMarks.test.ts cover: fixed → edge and tint cleared; warn ↔ error switches;
+a problem that comes back is marked again; red wins in a box in either order;
+fixing the red one leaves amber. Behaviour is the same as f7f8c66.
 
 ### 2026-12-15 — BOM Calculator: tint the card of a field with a problem
 
