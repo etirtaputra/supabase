@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-16** · last change: *Tech Specs — Market Intel: competitor models (7.1_market_products), market prices, Find similar (lib/specSimilarity), Fill with MIRA (lib/marketExtract + /api/specs/market-extract), UPS field set.*
+**Last updated: 2026-12-16** · last change: *Find similar for solar items: more scored specs for PV modules, on-grid and hybrid/off-grid inverters, charge controllers; phase read from datasheet text (lib/specSimilarity phaseClass).*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -144,6 +144,7 @@ page, and it is how the team learns anything changed.)
   - lib/specSimilarity.ts: weighted per-category dims; number score linear to 0 at `tol`, text = word overlap; blanks skipped; `coverage` and "based on X of Y specs"; below MIN_COVERAGE (0.4) ranks last. Price is not in the score.
   - lib/marketExtract.ts + app/api/specs/market-extract: server opens https links on marketplace hosts only (manual redirects re-checked); pasted text preferred. MIRA answers JSON; specs keep declared keys only. MIRA writes nothing.
   - /specs: All/Ours/Competitors switch, "+ Competitor model", Fill with MIRA box, prices seen + Add price (duplicate check), Archive (lifecycle `market_product`), Find similar tab (dim chips switch specs off; Compare button), Latest price row in Compare. `?tab=` and `?category=` deep links. Market Intel form links in.
+- **Find similar — solar (Dec 16):** Eric asked whether Find similar works for our solar equipment. It already scored PV modules, on-grid, inverter_charger and charge controllers; now each scores on 9–11 specs. `phaseClass` reads 1/3 phase from datasheet text ("400 3L+N", "230 L-N", "1-phase in / 1-phase out"); on-grid takes phase from `nominal_ac_voltage_vac` (few items carry `phase`). SimDim `norm` makes a text spec all-or-nothing when both sides reduce; "differs on" shows the class. Data gaps, not code: 26 charge controllers (mostly EPEVER) and HUAWEI SUN2000-150KTL-M2 have empty specs; solar_pump_inverter, pv_cable, ac_cable, mounting are not on /specs (no declared field set / no dims).
 - **BOM Calculator caps (Dec 16):** Eric picked caps for all labels and headers. Captions went back to `uppercase tracking-wider`; Card h3 is uppercase too. `Caps` (components/bomCalc/Fields.tsx) splits a string and wraps units (UNIT regex) in `normal-case`, so kW, Voc, mm², m stay readable. Labeled and Card use it automatically; table `<th>` with units wrap their text in `<Caps>` by hand. Caps takes string children only.
 ### 2026-12-15 — BOM Calculator: row tint, picker first, left text, sentence case, sized fields, cost tags
 

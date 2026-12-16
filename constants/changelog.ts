@@ -20,6 +20,15 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-16T07:32:48Z",
+    title: "Cari yang mirip: lebih tepat untuk barang solar",
+    details: [
+      "Panel surya, inverter on-grid, inverter hybrid/off-grid, dan solar charge controller dibandingkan dengan lebih banyak spesifikasi.",
+      "Fasa (1 atau 3) dibaca dari teks datasheet, misalnya \"400 3L+N\" atau \"230 L-N\". Fasa beda = tidak mirip.",
+      "Panel: ditambah ukuran, Voc, Isc, tegangan sistem, koefisien suhu. Inverter on-grid: arus per MPPT, rentang MPPT, IP.",
+    ],
+  },
+  {
     at: "2026-12-16T05:52:14Z",
     title: "Tech Specs: Model kompetitor, harga pasar, dan Cari yang mirip",
     details: [

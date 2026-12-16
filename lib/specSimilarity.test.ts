@@ -5,7 +5,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { CATEGORY_SPEC_FIELDS } from './specSchema.ts';
 import {
-  SIMILARITY_DIMS, similarity, rankSimilar, dimScore, simNumber, biggestGaps, MIN_COVERAGE,
+  SIMILARITY_DIMS, similarity, rankSimilar, dimScore, simNumber, biggestGaps, MIN_COVERAGE, phaseClass,
 } from './specSimilarity.ts';
 
 test('every scored spec is a declared field of its category, or a known fallback', () => {
@@ -82,4 +82,37 @@ test('biggest gaps name what pulls the score down', () => {
   const a = { ups_topology: 'Online', rated_output_power_va: 3000, phase: '1/1' };
   const b = { ups_topology: 'Offline', rated_output_power_va: 2900, phase: '1/1' };
   assert.equal(biggestGaps(similarity('ups', a, b))[0].label, 'Topology');
+});
+
+test('phase: read from how datasheets write it', () => {
+  for (const v of ['1-phase in / 1-phase out', '1-phase', '230 L-N', '230 L/N/PE (datasheet: 220/230/240, L/N/PE)', 'single phase'])
+    assert.equal(phaseClass(v), '1-phase', v);
+  for (const v of ['3-phase', '400 3L+N', '400 3L/N/PE (datasheet: 220/380, 230/400)', '400 3W+(N)+PE', '800 3L+PE', 'Three phase'])
+    assert.equal(phaseClass(v), '3-phase', v);
+  assert.equal(phaseClass('1/1'), null);
+});
+
+test('phase scores all or nothing, and "differs on" shows the class', () => {
+  const a = { system_type: 'Hybrid', rated_output_power_w: 6000, phase: '1-phase in / 1-phase out' };
+  const same = similarity('inverter_charger', a, { ...a, phase: '1-phase' });
+  assert.equal(Math.round(same.score), 100);
+  const other = similarity('inverter_charger', a, { ...a, phase: '3-phase' });
+  const p = other.parts.find((x) => x.key === 'phase');
+  assert.equal(p?.score, 0);
+  assert.equal(p?.a, '1-phase');
+});
+
+test('on-grid: phase from the AC voltage line, power from kVA when kW is blank', () => {
+  const a = { rated_output_power_kw: 50, nominal_ac_voltage_vac: '400 3L+N', no_of_mppts: 4 };
+  const b = { max_ac_apparent_power_kva: 50, nominal_ac_voltage_vac: '400 3L/N/PE (datasheet: 220/380)', no_of_mppts: 4 };
+  const r = similarity('on_grid_inverter', a, b);
+  assert.equal(r.used, 3);
+  assert.equal(Math.round(r.score), 100);
+  const single = similarity('on_grid_inverter', a, { ...a, nominal_ac_voltage_vac: '230 L-N' });
+  assert.ok(single.score < 85);
+});
+
+test('solar categories score on enough specs to rank a full datasheet', () => {
+  for (const cat of ['pv_module', 'on_grid_inverter', 'inverter_charger', 'solar_charge_controller'])
+    assert.ok(SIMILARITY_DIMS[cat].length >= 8, cat);
 });
