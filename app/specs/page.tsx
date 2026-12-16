@@ -52,8 +52,11 @@ import {
 import { buildSpecPrompt } from '@/lib/specPrompt';
 import { copyOnly } from '@/lib/whatsappQuote';
 import {
-  similarityDims, rankSimilar, biggestGaps, MIN_COVERAGE,
+  similarityDims, rankSimilar, similarity, dimValue, MIN_COVERAGE,
 } from '@/lib/specSimilarity';
+import {
+  rowState, rowBars, deltaVsRef, cellVsRef, fmtDelta, matchTone, partTone, type RowState,
+} from '@/lib/specCompare';
 import { MARKET_SOURCES, sourceOfUrl } from '@/lib/marketExtract';
 
 /**
@@ -119,6 +122,17 @@ function KindTag() {
     </span>
   );
 }
+
+/** One colour language for "how close", in Compare and Find similar alike. */
+const TONE_TEXT = { high: 'text-emerald-300', mid: 'text-amber-200', low: 'text-slate-400' } as const;
+const TONE_BADGE = {
+  high: 'bg-emerald-500/15 text-emerald-300', mid: 'bg-amber-500/15 text-amber-200', low: 'bg-slate-700/60 text-slate-300',
+} as const;
+const TONE_CHIP = {
+  high: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200',
+  mid: 'border-amber-500/30 bg-amber-500/10 text-amber-200',
+  low: 'border-red-500/30 bg-red-500/10 text-red-200',
+} as const;
 
 const NEW_ID = 'new';
 const today = () => new Date().toISOString().slice(0, 10);
@@ -501,12 +515,8 @@ export default function TechSpecsPage() {
     [picked, comps]);
 
   const [onlyDifferences, setOnlyDifferences] = useState(false);
-
-  /** A row differs when its answered values are not all the same. */
-  const rowDiffers = useCallback((key: string) => {
-    const vals = pickedComps.map((c) => displaySpecValue(viewOf(c)[key]));
-    return new Set(vals).size > 1;
-  }, [pickedComps, viewOf]);
+  /** Most datasheets answer a third of the fields: rows nobody answered are noise. */
+  const [hideEmpty, setHideEmpty] = useState(true);
 
   /** Put two (or more) items side by side, from Find similar or the form. */
   const compareWith = (ids: string[]) => {
@@ -520,7 +530,10 @@ export default function TechSpecsPage() {
   const [simScope, setSimScope] = useState<Scope>('all');
   /** Specs the person switched off ("don't count weight"). */
   const [off, setOff] = useState<Set<string>>(new Set());
+  /** Up to three results ticked to open in Compare beside the model. */
+  const [simPicked, setSimPicked] = useState<string[]>([]);
   useEffect(() => { setBaseId(null); setOff(new Set()); }, [category]);
+  useEffect(() => { setSimPicked([]); }, [baseId, category]);
   const base = useMemo(() => comps.find((c) => c.component_id === baseId) ?? null, [comps, baseId]);
   const dims = useMemo(() => similarityDims(category), [category]);
 
@@ -840,6 +853,7 @@ export default function TechSpecsPage() {
             {/* The four slots ARE the table's columns, shown before there is a
                 table to show them in — so choosing reads as filling a
                 comparison, not as picking from a list of everything. */}
+            {(pickedComps.length < 2 || pickerOpen) && (
             <div className="grid grid-cols-2 lg:grid-cols-4 gap-2">
               {[0, 1, 2, 3].map((i) => {
                 const c = pickedComps[i];
@@ -869,6 +883,7 @@ export default function TechSpecsPage() {
                 );
               })}
             </div>
+            )}
 
             {/* Candidates: one scrollable panel, not the whole category laid
                 out as buttons. The category select and search above drive it. */}
@@ -924,97 +939,193 @@ export default function TechSpecsPage() {
                   )}
                 </div>
               </div>
-            ) : (
+            ) : pickedComps.length < 2 ? (
               <button onClick={() => setPickerOpen(true)}
                 className="text-[12px] text-slate-400 hover:text-white px-2.5 py-1 border border-slate-700 rounded-lg hover:bg-slate-800 transition-colors">
                 {t('Change items')}
               </button>
-            )}
+            ) : null}
 
             {pickedComps.length < 2 ? (
               <p className="rounded-xl border border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-500">
                 Pick at least two items above to see them side by side.
               </p>
-            ) : (
-              <>
-                <label className="inline-flex items-center gap-2 text-[12px] text-slate-400">
-                  <input type="checkbox" checked={onlyDifferences} onChange={(e) => setOnlyDifferences(e.target.checked)}
-                    className="accent-emerald-500" />
-                  Show only rows that differ
-                </label>
-                <div className="overflow-x-auto rounded-xl border border-slate-800">
-                  <table className="w-full text-xs border-collapse">
-                    <thead className="sticky top-0">
-                      <tr className="bg-slate-900">
-                        <th className="text-left px-3 py-2 font-semibold text-slate-400 uppercase tracking-widest text-[10px] w-56">Field</th>
-                        {pickedComps.map((c) => (
-                          <th key={c.component_id} className="text-left px-3 py-2 font-semibold text-white align-bottom min-w-[12rem]">
-                            {c.kind === 'market' && <KindTag />}{descOf(c)}
+            ) : (() => {
+              const ref = pickedComps[0];
+              const refView = viewOf(ref);
+              const refPrice = latestPrice(ref);
+              const groups = groupsFor(fields).map((group) => {
+                const rows = fieldsInGroup(fields, group).map((key) => {
+                  const vals = pickedComps.map((c) => viewOf(c)[key]);
+                  return { key, vals, state: rowState(vals), bars: rowBars(vals) };
+                });
+                return { group, rows };
+              });
+              const all = groups.flatMap((g) => g.rows);
+              const nDiff = all.filter((r) => r.state === 'differs').length;
+              const nSame = all.filter((r) => r.state === 'same').length;
+              const nEmpty = all.filter((r) => r.state === 'empty').length;
+              const show = (s: RowState) => (s !== 'empty' || !hideEmpty) && (s === 'differs' || !onlyDifferences);
+              const cols = pickedComps.length;
+              return (
+                <>
+                  {/* One line of totals, then the view switches. */}
+                  <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
+                    <p className="text-[12px] text-slate-400 tabular-nums">
+                      <span className="text-amber-200 font-semibold">{nDiff}</span> differ
+                      <span className="text-slate-600"> · </span>
+                      <span className="text-slate-300 font-semibold">{nSame}</span> the same
+                      <span className="text-slate-600"> · </span>
+                      <span className="text-slate-500">{nEmpty} empty for all</span>
+                    </p>
+                    <div className="flex rounded-lg border border-slate-700 overflow-hidden">
+                      {([[false, 'All specs'], [true, 'Only differences']] as [boolean, string][]).map(([k, label]) => (
+                        <button key={label} onClick={() => setOnlyDifferences(k)}
+                          className={`h-8 px-2.5 text-[12px] font-medium transition-colors ${onlyDifferences === k ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}>
+                          {t(label)}
+                        </button>
+                      ))}
+                    </div>
+                    <label className="inline-flex items-center gap-2 text-[12px] text-slate-400">
+                      <input type="checkbox" checked={hideEmpty} onChange={(e) => setHideEmpty(e.target.checked)}
+                        className="accent-emerald-500" />
+                      {t('Hide empty rows')}
+                    </label>
+                    <button onClick={() => setPickerOpen(true)}
+                      className="ml-auto text-[12px] text-slate-400 hover:text-white px-2.5 py-1 border border-slate-700 rounded-lg hover:bg-slate-800 transition-colors">
+                      {t('Change items')}
+                    </button>
+                  </div>
+
+                  <div className="overflow-x-auto rounded-xl border border-slate-800">
+                    <table className="w-full text-xs border-collapse table-fixed" style={{ minWidth: `${11 + cols * 13}rem` }}>
+                      <colgroup>
+                        <col style={{ width: '11rem' }} />
+                        {pickedComps.map((c) => <col key={c.component_id} />)}
+                      </colgroup>
+                      <thead>
+                        {/* Each column is a card: what it is, what it costs, how close it is to the first. */}
+                        <tr className="bg-slate-900 align-top">
+                          <th className="sticky left-0 z-10 bg-slate-900 text-left px-3 py-3 font-normal">
+                            <p className="text-[10px] font-semibold uppercase tracking-widest text-slate-500">{humanize(category)}</p>
+                            <p className="mt-1 text-[10.5px] leading-snug text-slate-500">First column is the reference. The others show the change against it.</p>
                           </th>
-                        ))}
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {groupsFor(fields).map((group) => {
-                        const rows = fieldsInGroup(fields, group)
-                          .filter((k) => !onlyDifferences || rowDiffers(k));
-                        if (rows.length === 0) return null;
-                        return (
-                          <Fragment key={group}>
-                            <tr className="bg-slate-900/60">
-                              <td colSpan={pickedComps.length + 1}
-                                className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
-                                {group}
-                              </td>
-                            </tr>
-                            {rows.map((key) => {
-                              const meta = fieldMeta(key);
-                              const differs = rowDiffers(key);
-                              return (
-                                <tr key={key} className={`border-t border-slate-800/60 ${differs ? 'bg-amber-500/[0.04]' : ''}`}>
-                                  <td className="px-3 py-1.5 text-slate-400 align-top">
-                                    {meta.label}
-                                    {meta.unit && <span className="text-slate-600"> ({meta.unit})</span>}
-                                  </td>
-                                  {pickedComps.map((c) => {
-                                    const v = viewOf(c)[key];
-                                    return (
-                                      <td key={c.component_id}
-                                        className={`px-3 py-1.5 align-top tabular-nums ${
-                                          !isAnswered(v) ? 'text-slate-700'
-                                            : differs ? 'text-amber-200 font-semibold' : 'text-slate-300'}`}>
-                                        {displaySpecValue(v)}
-                                      </td>
-                                    );
-                                  })}
-                                </tr>
-                              );
-                            })}
-                          </Fragment>
-                        );
-                      })}
-                      {/* Price last: the specs say what it is, this says what it costs. */}
-                      <tr className="border-t-2 border-slate-700 bg-slate-900/60">
-                        <td className="px-3 py-2 text-slate-300 font-semibold align-top">Latest price</td>
-                        {pickedComps.map((c) => {
-                          const p = latestPrice(c);
+                          {pickedComps.map((c, i) => {
+                            const p = latestPrice(c);
+                            const gap = i > 0 && p && refPrice && p.cur === refPrice.cur && refPrice.n > 0 ? (p.n - refPrice.n) / refPrice.n : null;
+                            const sim = i > 0 && dims.length ? similarity(category, ref.specifications, c.specifications) : null;
+                            const pct = sim && sim.used ? Math.round(sim.score) : null;
+                            return (
+                              <th key={c.component_id} className={`text-left px-3 py-3 font-normal border-l border-slate-800 ${i === 0 ? 'bg-emerald-500/[0.06]' : ''}`}>
+                                <div className="flex items-start gap-1">
+                                  <span className={`text-[9.5px] font-semibold uppercase tracking-wide ${i === 0 ? 'text-emerald-300' : 'text-slate-500'}`}>
+                                    {i === 0 ? t('Reference') : c.kind === 'market' ? t('Competitor') : t('Ours')}
+                                    {i === 0 && c.kind === 'market' && ` · ${t('Competitor')}`}
+                                  </span>
+                                  <button onClick={() => togglePick(c.component_id)} title={t('Remove from comparison')}
+                                    className="ml-auto -mt-1 w-5 h-5 rounded-md text-slate-500 hover:text-white hover:bg-slate-700/70 leading-none text-[13px]">×</button>
+                                </div>
+                                <button onClick={() => openItem(c)} title={descOf(c)}
+                                  className="mt-0.5 block text-left text-[12.5px] font-semibold text-white leading-snug line-clamp-2 hover:underline">
+                                  {descOf(c)}
+                                </button>
+                                <p className="mt-1.5 text-[14px] font-bold text-white tabular-nums">
+                                  {p ? fmtPrice(p.n, p.cur) : <span className="text-[11px] font-normal text-slate-600">{t('no price')}</span>}
+                                </p>
+                                {p?.where && <p className="text-[10px] text-slate-500 truncate">{p.where}</p>}
+                                <div className="mt-1.5 flex flex-wrap items-center gap-1.5 min-h-[1.25rem]">
+                                  {pct !== null && (
+                                    <span className={`px-1.5 py-px rounded-md text-[11px] font-bold tabular-nums ${TONE_BADGE[matchTone(pct)]}`}
+                                      title={tf('Based on {count} specs', { count: `${sim!.used}/${sim!.of}` })}>
+                                      {pct}% {t('match')}
+                                    </span>
+                                  )}
+                                  {gap !== null && (
+                                    <span className={`text-[10.5px] tabular-nums ${gap > 0 ? 'text-red-300' : 'text-emerald-300'}`}>
+                                      {fmtDelta(gap)} {t('price')}
+                                    </span>
+                                  )}
+                                </div>
+                                <div className="mt-2 flex gap-1.5">
+                                  {i > 0 && (
+                                    <button onClick={() => setPicked((ids) => [c.component_id, ...ids.filter((x) => x !== c.component_id)])}
+                                      className="px-2 py-0.5 rounded-md border border-slate-700 text-[10.5px] text-slate-400 hover:text-white hover:bg-slate-800">
+                                      {t('Make reference')}
+                                    </button>
+                                  )}
+                                  <button onClick={() => findSimilar(c)}
+                                    className="px-2 py-0.5 rounded-md border border-slate-700 text-[10.5px] text-slate-400 hover:text-white hover:bg-slate-800">
+                                    {t('Find similar')}
+                                  </button>
+                                </div>
+                              </th>
+                            );
+                          })}
+                        </tr>
+                      </thead>
+                      <tbody>
+                        {groups.map(({ group, rows }) => {
+                          const shown = rows.filter((r) => show(r.state));
+                          if (shown.length === 0) return null;
+                          const differ = rows.filter((r) => r.state === 'differs').length;
                           return (
-                            <td key={c.component_id} className="px-3 py-2 align-top tabular-nums">
-                              {p ? (
-                                <>
-                                  <span className="text-white font-semibold">{fmtPrice(p.n, p.cur)}</span>
-                                  {p.where && <span className="block text-[10px] text-slate-500">{p.where}</span>}
-                                </>
-                              ) : <span className="text-slate-700">—</span>}
-                            </td>
+                            <Fragment key={group}>
+                              <tr className="bg-slate-900/70 border-t border-slate-800">
+                                <td className="sticky left-0 z-10 bg-slate-900 px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-400">
+                                  {group}
+                                </td>
+                                <td colSpan={cols} className="px-3 py-1.5 text-[10px] text-slate-500 tabular-nums">
+                                  {differ > 0 ? tf('{count} differ', { count: differ }) : t('all the same')}
+                                </td>
+                              </tr>
+                              {shown.map(({ key, vals, state, bars }) => {
+                                const meta = fieldMeta(key);
+                                return (
+                                  <tr key={key} className="border-t border-slate-800/50 hover:bg-white/[0.02]">
+                                    <td className="sticky left-0 z-10 bg-chrome px-3 py-1.5 text-slate-400 align-top">
+                                      {meta.label}
+                                      {meta.unit && <span className="text-slate-600"> ({meta.unit})</span>}
+                                    </td>
+                                    {vals.map((v, i) => {
+                                      const how = cellVsRef(i === 0, refView[key], v);
+                                      const d = how === 'other' ? deltaVsRef(refView[key], v) : null;
+                                      return (
+                                        <td key={pickedComps[i].component_id}
+                                          className={`px-3 py-1.5 align-top tabular-nums border-l border-slate-800/60 ${i === 0 ? 'bg-emerald-500/[0.04]' : ''}`}>
+                                          <span className={
+                                            how === 'blank' || !isAnswered(v) ? 'text-slate-700'
+                                              : how === 'same' ? 'text-slate-500'
+                                              : how === 'ref' ? (state === 'differs' ? 'text-white font-semibold' : 'text-slate-300')
+                                              : 'text-amber-200 font-semibold'}>
+                                            {displaySpecValue(v)}
+                                          </span>
+                                          {d !== null && Math.abs(d) >= 0.005 && (
+                                            <span className="ml-1.5 text-[10px] text-sky-300 font-semibold">{fmtDelta(d)}</span>
+                                          )}
+                                          {bars[i] !== null && (
+                                            <span className="mt-1 block h-1 rounded-full bg-slate-800 overflow-hidden">
+                                              <span className={`block h-full rounded-full ${i === 0 ? 'bg-emerald-500/70' : 'bg-slate-500/70'}`}
+                                                style={{ width: `${Math.max(4, bars[i]! * 100)}%` }} />
+                                            </span>
+                                          )}
+                                        </td>
+                                      );
+                                    })}
+                                  </tr>
+                                );
+                              })}
+                            </Fragment>
                           );
                         })}
-                      </tr>
-                    </tbody>
-                  </table>
-                </div>
-              </>
-            )}
+                      </tbody>
+                    </table>
+                  </div>
+                  <p className="text-[10.5px] text-slate-600">
+                    Amber: not the same as the reference. Blue %: more or less than the reference. Grey: the same. Bars compare plain numbers in one row.
+                  </p>
+                </>
+              );
+            })()}
           </div>
         ) : (
           <div className="space-y-3">
@@ -1064,68 +1175,143 @@ export default function TechSpecsPage() {
               <p className="rounded-xl border border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-500">
                 Pick a model to see which items are closest to it, ours and competitors&apos;.
               </p>
-            ) : ranked.length === 0 ? (
-              <p className="rounded-xl border border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-500">Nothing else in this category to compare with.</p>
             ) : (
-              <div className="rounded-xl border border-slate-800 bg-slate-900/40 divide-y divide-slate-800/60">
-                {ranked.map(({ item: c, sim }, i) => {
-                  const thin = sim.coverage < MIN_COVERAGE;
-                  const firstThin = thin && (i === 0 || ranked[i - 1].sim.coverage >= MIN_COVERAGE);
-                  const pct = Math.round(sim.score);
-                  const p = latestPrice(c);
+              <>
+                {/* The model everything is measured against, with the specs that count. */}
+                {(() => {
                   const bp = latestPrice(base);
-                  const gap = p && bp && p.cur === bp.cur && bp.n > 0 ? (p.n - bp.n) / bp.n : null;
+                  const bv = viewOf(base);
                   return (
-                    <Fragment key={c.component_id}>
-                      {firstThin && (
-                        <p className="px-3 py-1.5 text-[10px] font-semibold uppercase tracking-widest text-slate-500 bg-slate-900/60">
-                          Too few specs entered to judge
-                        </p>
-                      )}
-                      <div className={`flex flex-wrap sm:flex-nowrap items-center gap-3 px-3 py-2 ${thin ? 'opacity-60' : ''}`}>
-                        <div className="w-14 shrink-0 text-right">
-                          <p className={`text-[17px] font-extrabold tabular-nums ${pct >= 85 ? 'text-emerald-300' : pct >= 65 ? 'text-amber-200' : 'text-slate-400'}`}>
-                            {sim.used ? `${pct}%` : '—'}
-                          </p>
-                          <div className="h-1 rounded-full bg-slate-800 overflow-hidden">
-                            <div className="h-full bg-emerald-500/70" style={{ width: `${sim.used ? pct : 0}%` }} />
-                          </div>
-                        </div>
+                    <div className="rounded-xl border border-emerald-500/30 bg-emerald-500/[0.05] p-3 sm:p-4">
+                      <div className="flex flex-wrap items-start gap-x-4 gap-y-1">
                         <div className="min-w-0 flex-1">
-                          <button onClick={() => openItem(c)} className="text-left text-[12.5px] text-white hover:underline truncate max-w-full">
-                            {c.kind === 'market' && <KindTag />}{descOf(c)}
-                          </button>
-                          <p className="text-[10.5px] text-slate-500">
-                            Based on {sim.used} of {sim.of} specs
-                            {biggestGaps(sim).length > 0 && ' · differs on '}
-                            {biggestGaps(sim).map((g, j) => (
-                              <span key={g.key} className="text-amber-200/80">
-                                {j > 0 && ', '}{g.label} ({displaySpecValue(g.a)} → {displaySpecValue(g.b)})
-                              </span>
-                            ))}
+                          <p className="text-[10px] font-semibold uppercase tracking-widest text-emerald-300">
+                            {t('Measured against')}{base.kind === 'market' && ` · ${t('Competitor')}`}
                           </p>
+                          <button onClick={() => openItem(base)} className="text-left text-[15px] font-bold text-white hover:underline">
+                            {descOf(base)}
+                          </button>
                         </div>
-                        <div className="text-right shrink-0 w-32">
-                          {p ? (
-                            <>
-                              <p className="text-[12px] text-slate-200 tabular-nums">{fmtPrice(p.n, p.cur)}</p>
-                              {gap !== null && (
-                                <p className={`text-[10.5px] tabular-nums ${gap > 0 ? 'text-red-300' : 'text-emerald-300'}`}>
-                                  {gap > 0 ? '+' : ''}{Math.round(gap * 100)}% vs this model
-                                </p>
-                              )}
-                            </>
-                          ) : <p className="text-[11px] text-slate-600">no price</p>}
-                        </div>
-                        <button onClick={() => compareWith([base.component_id, c.component_id])}
-                          className="shrink-0 px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white text-[11.5px] font-medium">
-                          {t('Compare')}
+                        <p className="text-[15px] font-bold text-white tabular-nums">
+                          {bp ? fmtPrice(bp.n, bp.cur) : <span className="text-[12px] font-normal text-slate-500">{t('no price')}</span>}
+                        </p>
+                      </div>
+                      <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-4 gap-y-2">
+                        {dims.filter((d) => !off.has(d.key)).map((d) => {
+                          const raw = dimValue(bv, d);
+                          const v = (d.norm && d.norm(raw)) || raw;
+                          return (
+                            <div key={d.key} className="min-w-0">
+                              <p className="text-[10px] text-slate-500 truncate">{d.label}</p>
+                              <p className={`text-[12px] truncate tabular-nums ${isAnswered(v) ? 'text-slate-200' : 'text-slate-700'}`} title={displaySpecValue(v)}>
+                                {displaySpecValue(v)}
+                              </p>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  );
+                })()}
+
+                {ranked.length === 0 ? (
+                  <p className="rounded-xl border border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-500">Nothing else in this category to compare with.</p>
+                ) : (
+                  <div className="space-y-2">
+                    {simPicked.length > 0 && (
+                      <div className="sticky top-[4.5rem] z-20 flex items-center gap-2 rounded-xl border border-emerald-500/40 bg-slate-900/95 backdrop-blur px-3 py-2">
+                        <p className="text-[12px] text-slate-300 tabular-nums">{tf('{count} picked', { count: simPicked.length })}</p>
+                        <button onClick={() => setSimPicked([])} className="text-[11px] text-slate-500 hover:text-white">{t('Clear')}</button>
+                        <button onClick={() => { compareWith([base.component_id, ...simPicked]); setSimPicked([]); }}
+                          className="ml-auto px-3 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-500 text-white text-[12px] font-bold">
+                          {t('Compare with this model')}
                         </button>
                       </div>
-                    </Fragment>
-                  );
-                })}
-              </div>
+                    )}
+                    {ranked.map(({ item: c, sim }, i) => {
+                      const thin = sim.coverage < MIN_COVERAGE;
+                      const firstThin = thin && (i === 0 || ranked[i - 1].sim.coverage >= MIN_COVERAGE);
+                      const pct = Math.round(sim.score);
+                      const p = latestPrice(c);
+                      const bp = latestPrice(base);
+                      const gap = p && bp && p.cur === bp.cur && bp.n > 0 ? (p.n - bp.n) / bp.n : null;
+                      const scored = new Map(sim.parts.map((x) => [x.key, x]));
+                      const on = simPicked.includes(c.component_id);
+                      return (
+                        <Fragment key={c.component_id}>
+                          {firstThin && (
+                            <p className="pt-2 text-[10px] font-semibold uppercase tracking-widest text-slate-500">
+                              Too few specs entered to judge
+                            </p>
+                          )}
+                          <div className={`rounded-xl border bg-slate-900/40 p-3 flex gap-3 ${on ? 'border-emerald-500/50' : 'border-slate-800'} ${thin ? 'opacity-60' : ''}`}>
+                            {/* The score is the headline, so it gets the left edge to itself. */}
+                            <div className="w-16 shrink-0 text-center">
+                              <p className={`text-[22px] leading-none font-extrabold tabular-nums ${TONE_TEXT[matchTone(pct)]}`}>
+                                {sim.used ? `${pct}%` : '—'}
+                              </p>
+                              <p className="mt-1 text-[9.5px] text-slate-500 uppercase tracking-wide">{t('match')}</p>
+                              <p className="mt-0.5 text-[9.5px] text-slate-600 tabular-nums">{sim.used}/{sim.of} {t('specs')}</p>
+                            </div>
+                            <div className="min-w-0 flex-1">
+                              <div className="flex flex-wrap items-start gap-x-3 gap-y-1">
+                                <button onClick={() => openItem(c)} className="min-w-0 flex-1 text-left text-[13px] font-semibold text-white hover:underline">
+                                  {c.kind === 'market' && <KindTag />}{descOf(c)}
+                                </button>
+                                <div className="text-right shrink-0">
+                                  {p ? (
+                                    <p className="text-[13px] font-semibold text-slate-100 tabular-nums">
+                                      {fmtPrice(p.n, p.cur)}
+                                      {gap !== null && (
+                                        <span className={`ml-1.5 text-[11px] ${gap > 0 ? 'text-red-300' : 'text-emerald-300'}`}>{fmtDelta(gap)}</span>
+                                      )}
+                                    </p>
+                                  ) : <p className="text-[11px] text-slate-600">{t('no price')}</p>}
+                                </div>
+                              </div>
+                              {/* Every spec that counts, coloured by how close it is to the model above. */}
+                              <div className="mt-2 flex flex-wrap gap-1">
+                                {dims.filter((d) => !off.has(d.key)).map((d) => {
+                                  const part = scored.get(d.key);
+                                  if (!part) {
+                                    return (
+                                      <span key={d.key} className="px-1.5 py-0.5 rounded-md border border-slate-800 text-[10.5px] text-slate-600">
+                                        {d.label} —
+                                      </span>
+                                    );
+                                  }
+                                  return (
+                                    <span key={d.key}
+                                      title={`${d.label}: ${displaySpecValue(part.b)} (this model: ${displaySpecValue(part.a)}) · ${Math.round(part.score * 100)}%`}
+                                      className={`px-1.5 py-0.5 rounded-md border text-[10.5px] tabular-nums ${TONE_CHIP[partTone(part.score)]}`}>
+                                      <span className="opacity-70">{d.label}</span> {displaySpecValue(part.b)}
+                                    </span>
+                                  );
+                                })}
+                              </div>
+                            </div>
+                            <div className="shrink-0 flex flex-col items-end gap-1.5">
+                              <button onClick={() => compareWith([base.component_id, c.component_id])}
+                                className="px-2.5 py-1 rounded-lg border border-slate-700 bg-slate-800 text-slate-300 hover:text-white text-[11.5px] font-medium">
+                                {t('Compare')}
+                              </button>
+                              <label className="inline-flex items-center gap-1.5 text-[10.5px] text-slate-500 cursor-pointer">
+                                <input type="checkbox" checked={on} disabled={!on && simPicked.length >= 3}
+                                  onChange={() => setSimPicked((s) => on ? s.filter((x) => x !== c.component_id) : [...s, c.component_id])}
+                                  className="accent-emerald-500" />
+                                {t('Pick')}
+                              </label>
+                            </div>
+                          </div>
+                        </Fragment>
+                      );
+                    })}
+                    <p className="text-[10.5px] text-slate-600">
+                      Green: same or very close. Amber: close. Red: far apart. Grey: not entered on one side.
+                    </p>
+                  </div>
+                )}
+              </>
             )}
           </div>
         )}

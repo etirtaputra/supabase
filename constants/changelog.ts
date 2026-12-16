@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-16T08:20:02Z",
+    title: "Tech Specs: tampilan Bandingkan dan Cari yang mirip lebih jelas",
+    details: [
+      "Bandingkan: kolom pertama jadi acuan. Tiap kolom punya kartu: nama, harga, % mirip, selisih harga.",
+      "Nilai yang beda dari acuan berwarna kuning, selisih angka dalam % (biru), batang untuk angka. Baris kosong disembunyikan.",
+      "Cari yang mirip: kartu model acuan dengan spek yang dihitung. Tiap hasil: % besar dan chip per spek (hijau sama, kuning dekat, merah jauh).",
+      "Centang sampai 3 hasil lalu bandingkan sekaligus dengan model acuan.",
+    ],
+  },
+  {
     at: "2026-12-16T07:32:48Z",
     title: "Cari yang mirip: lebih tepat untuk barang solar",
     details: [
