@@ -155,10 +155,10 @@ export function WorksTab({ doc, res, edit, explain, usage, onGo }: {
       {cc && cc.labourCost > 0 && (
         <Card title={t('Installation sold against the crew cost')}>
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-sm">
-            <div><div className="text-[11px] font-semibold text-slate-500">{t('Installation sold')}</div><div className="tabular-nums text-white">{fmtRp(cc.installSold)}</div></div>
-            <div><div className="text-[11px] font-semibold text-slate-500">{t('Crew cost')}</div><div className="tabular-nums text-white">{fmtRp(cc.labourCost)}</div></div>
+            <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Installation sold')}</div><div className="tabular-nums text-white">{fmtRp(cc.installSold)}</div></div>
+            <div><div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Crew cost')}</div><div className="tabular-nums text-white">{fmtRp(cc.labourCost)}</div></div>
             <div>
-              <div className="text-[11px] font-semibold text-slate-500">{t('Difference')}</div>
+              <div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Difference')}</div>
               <div className={`tabular-nums font-semibold ${cc.installSold < cc.labourCost ? 'text-red-300' : 'text-emerald-300'}`}>
                 {fmtRp(cc.installSold - cc.labourCost)}{cc.marginPct != null && ` · ${cc.marginPct} %`}
               </div>

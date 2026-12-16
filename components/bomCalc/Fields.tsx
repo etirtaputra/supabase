@@ -83,19 +83,35 @@ export function TextField({ value, onChange, placeholder, className = '', title,
  * level with the inputs. Tables use GRID_TABLE: headers on one baseline, every
  * cell from the top, text level with the text inside the inputs.
  */
-export const LABEL_H = 'min-h-[28px]';
+export const LABEL_H = 'min-h-[25px]';
 /*
- * One casing for every label, header and caption: sentence case, like the card
- * titles (owner, 2026-12-15: "PV module" is not caps while the others are caps").
- * Sentence case also keeps units right: kW, Voc, mm² (caps showed KW, VOC, MM²).
+ * One casing for every label, header and card title: caps (owner, 2026-12-15:
+ * "PV module" is not caps while the others are caps", then "Switch to caps").
+ * Units keep their own case inside the caps (Caps below): kW, Voc, mm², m, Ω/km.
  */
-export const LABEL_TEXT = 'text-[11px] leading-tight font-semibold text-slate-500';
+export const LABEL_TEXT = 'text-[10px] leading-tight font-bold uppercase tracking-wider text-slate-500';
+
+/** Units and symbols whose case carries meaning: m is metre, M is mega; kW is not KW. */
+const UNIT = /(?<![A-Za-z0-9])(Rp\/Wp|kWp|kWh|kVA|kW|MWp|Wp|Voc|Vmp|Isc|Imp|mm²|m²|mm|km|Ω\/km|cos φ|k[1-3]|°C|Hz|m)(?![A-Za-z0-9²])/g;
+/** Text for a caps label or header, with its units left in their own case. */
+export function Caps({ children }: { children: string }) {
+  const parts: React.ReactNode[] = [];
+  let at = 0;
+  for (const m of children.matchAll(UNIT)) {
+    if (m.index! > at) parts.push(children.slice(at, m.index));
+    parts.push(<span key={m.index} className="normal-case">{m[0]}</span>);
+    at = m.index! + m[0].length;
+  }
+  if (!parts.length) return <>{children}</>;
+  if (at < children.length) parts.push(children.slice(at));
+  return <>{parts}</>;
+}
 export function Labeled({ label, hint, children, className = '', field }: { label: string; hint?: string; children: React.ReactNode; className?: string; field?: string }) {
   // Without a width of its own, a field is as wide as its box, and a long label wraps.
   const sized = /(^|\s)(!?w-|flex-1|min-w-|max-w-)/.test(className);
   return (
     <label className={`block space-y-1 ${sized ? '' : 'max-w-[10rem]'} ${className}`} title={hint} data-field={field}>
-      <span className={`flex items-end ${LABEL_H} ${LABEL_TEXT}`}>{label}</span>
+      <span className={`flex items-end ${LABEL_H} ${LABEL_TEXT}`}><span><Caps>{label}</Caps></span></span>
       <FormCtx.Provider value={true}>{children}</FormCtx.Provider>
     </label>
   );
@@ -103,7 +119,7 @@ export function Labeled({ label, hint, children, className = '', field }: { labe
 
 /** A button, chip or short note in a row of Labeled fields, level with their inputs. */
 export function AtField({ children, className = '' }: { children: React.ReactNode; className?: string }) {
-  return <div className={`pt-[32px] ${className}`}><div className="min-h-[30px] flex items-center gap-1.5">{children}</div></div>;
+  return <div className={`pt-[29px] ${className}`}><div className="min-h-[30px] flex items-center gap-1.5">{children}</div></div>;
 }
 
 /** A table of inputs: headers bottom-aligned on one baseline, cells top-aligned,
@@ -143,7 +159,7 @@ export const COL_TEXT = 'px-1.5 text-left';
 /** Duplicate and remove, at the right edge. */
 export const COL_ACT = 'w-[52px] px-1 text-right whitespace-nowrap';
 /** Header row and body rows: the scenarios card's thin rules. */
-export const GRID_HEAD = 'text-[11px] font-semibold text-slate-500 border-b border-slate-800';
+export const GRID_HEAD = 'text-[10px] uppercase tracking-wider text-slate-500 border-b border-slate-800';
 export const GRID_ROW = 'border-b border-slate-800/50';
 
 /**
@@ -163,7 +179,7 @@ export function Card({ id, title, pick, action, children, className = '' }: { id
     <section id={id} className={`bg-slate-900/40 rounded-2xl border border-slate-800/80 p-4 space-y-3 ${id ? 'scroll-mt-[calc(var(--sum-h,0px)+16px)]' : ''} ${className}`}>
       {(title || pick || action) && (
         <div className="flex flex-wrap items-center gap-2">
-          {title && <h3 className={`text-sm font-bold text-white ${pick ? 'mr-1' : 'flex-1'}`}>{title}</h3>}
+          {title && <h3 className={`text-sm font-bold uppercase tracking-wider text-white ${pick ? 'mr-1' : 'flex-1'}`}><Caps>{title}</Caps></h3>}
           {pick && <div className="flex-1 min-w-[240px] flex flex-wrap items-center gap-2">{pick}</div>}
           {action}
         </div>

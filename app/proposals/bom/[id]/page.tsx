@@ -40,7 +40,7 @@ import { bomExportHtml } from '@/lib/bomCalc/exportHtml';
 import { explainKey, usageByKey } from '@/lib/bomCalc/links';
 import { STEPS, SECTION_STEP, placeChecks, stepStates, issueKey, issueSpot, type Issue, type Section, type StepId, type StepLink } from '@/lib/bomCalc/steps';
 import { suggestFixes, fixTarget, type Fix, type FixTarget } from '@/lib/bomCalc/fixes';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_PICK, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW, FORM_ROW } from '@/components/bomCalc/Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, AtField, DupBtn, COL_NUM, COL_SHORT, COL_PICK, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW, FORM_ROW, Caps } from '@/components/bomCalc/Fields';
 import { dupAfter } from '@/lib/bomCalc/duplicate';
 import { TAB_LABEL, fmtN, UsedBy, LinkLines } from '@/components/bomCalc/LinkBits';
 import { RacewayTab } from '@/components/bomCalc/RacewayTab';
@@ -564,7 +564,7 @@ export default function BomCalcEditorPage() {
           ['Rp/Wp', res.totals.perWp == null ? '—' : fmtN(res.totals.perWp), true],
         ] as [string, string, boolean][]).map(([k, v, main]) => (
           <span key={k} className="shrink-0 flex items-baseline gap-1.5">
-            <span className="text-[11px] font-semibold text-slate-500">{k}</span>
+            <span className="text-[10px] uppercase tracking-wider text-slate-500">{k}</span>
             <span className={`tabular-nums ${main ? 'font-semibold text-white' : 'text-slate-300'}`}>{v}</span>
           </span>
         ))}
@@ -736,8 +736,8 @@ export default function BomCalcEditorPage() {
             <table className={`w-full table-fixed text-xs min-w-[740px] ${GRID_TABLE}`}>
               <thead><tr className={GRID_HEAD}>
                 <th className={`${COL_TEXT} py-1 sticky left-0 z-10 bg-[rgb(var(--c-app-bg))] bg-gradient-to-r from-slate-900/40 to-slate-900/40`}>{t('Roof')}</th><th className={COL_SHORT}>{t('Strings')}</th><th className={COL_SHORT}>{t('Modules / string')}</th>
-                <th className={COL_SHORT}>{t('Distance (m)')}</th><th className={COL_SHORT}>{t('String run (m)')}</th><th className={COL_PICK}>{t('Size')}</th>
-                <th className={COL_NUM}>{t('Cable (m)')}</th><th className={COL_SHORT}>{t('Voltage drop %')}</th><th className={COL_ACT} />
+                <th className={COL_SHORT}><Caps>{t('Distance (m)')}</Caps></th><th className={COL_SHORT}><Caps>{t('String run (m)')}</Caps></th><th className={COL_PICK}>{t('Size')}</th>
+                <th className={COL_NUM}><Caps>{t('Cable (m)')}</Caps></th><th className={COL_SHORT}>{t('Voltage drop %')}</th><th className={COL_ACT} />
               </tr></thead>
               <tbody>
                 {doc.roofs.map((r) => {
@@ -792,8 +792,8 @@ export default function BomCalcEditorPage() {
             <div className="overflow-x-auto">
               <table className={`w-full table-fixed text-xs min-w-[560px] ${GRID_TABLE}`}>
                 <thead><tr className={GRID_HEAD}>
-                  <th className={`${COL_SHORT} py-1`}>mm²</th><th className={COL_TEXT}>{t('Catalogue cable')}</th>
-                  <th className={COL_NUM}>R20 Ω/km</th><th className={COL_NUM}>{t('Rating (A)')}</th><th className={COL_SHORT}>OD mm</th>
+                  <th className={`${COL_SHORT} py-1`}><Caps>mm²</Caps></th><th className={COL_TEXT}>{t('Catalogue cable')}</th>
+                  <th className={COL_NUM}><Caps>R20 Ω/km</Caps></th><th className={COL_NUM}>{t('Rating (A)')}</th><th className={COL_SHORT}><Caps>OD mm</Caps></th>
                 </tr></thead>
                 <tbody>
                   {([4, 6, 10, 16] as PvSize[]).filter((z) => res.dc.cableBySize[z] || doc.dc.pvCables?.[z] || doc.roofs.some((r) => r.size === z)).map((z) => {

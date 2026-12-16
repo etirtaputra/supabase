@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-15** · last change: *BOM Calculator — problem tint on the row only (tr or small data-issue-box, never the Card); inverter picker first; form fields left-aligned and sized to content (Fields.tsx FormCtx, FORM_ROW, fitWidth); sentence-case labels/headers (LABEL_TEXT); ↔ link box restyled; DescPicker shows cost source tags like EPC and where past lines were used (Suggestion.usedIn).*
+**Last updated: 2026-12-16** · last change: *BOM Calculator — labels, table headers and Card titles back to caps (LABEL_TEXT uppercase); units keep their own case via `Caps` in Fields.tsx (UNIT regex wraps kW, Voc, mm², m, Ω/km, Rp/Wp… in a normal-case span).*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -138,6 +138,7 @@ page, and it is how the team learns anything changed.)
 
 ## 4. What the previous threads did (for context, all shipped to main)
 
+- **BOM Calculator caps (Dec 16):** Eric picked caps for all labels and headers. Captions went back to `uppercase tracking-wider`; Card h3 is uppercase too. `Caps` (components/bomCalc/Fields.tsx) splits a string and wraps units (UNIT regex) in `normal-case`, so kW, Voc, mm², m stay readable. Labeled and Card use it automatically; table `<th>` with units wrap their text in `<Caps>` by hand. Caps takes string children only.
 ### 2026-12-15 — BOM Calculator: row tint, picker first, left text, sentence case, sized fields, cost tags
 
 Owner: *"for the tint color is it possible to just focus on the specific row? and placement of the Inverter Picker, can we put in front? to be consistent throughout. And the field text should be aligned left similar to the title? And if you see "PV module" is not caps while the iothers are caps? ... some field could be smaller to save space? Can the box be size to scale to fit automatically?"* Then: the ↔ box "is overlapping", and the picker has no tag for raw vs Std Cost or where a line was used.

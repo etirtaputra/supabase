@@ -160,7 +160,7 @@ export function CatalogueSelect({ items, value, onPick, placeholder, className =
     );
   };
   const head = (text: string, n: number) => (
-    <p className="sticky top-0 z-10 px-2.5 pt-1.5 pb-1 text-[10px] font-semibold text-slate-500 bg-slate-900">{text} · {n}</p>
+    <p className="sticky top-0 z-10 px-2.5 pt-1.5 pb-1 text-[9px] uppercase tracking-wider text-slate-500 bg-slate-900">{text} · {n}</p>
   );
 
   const pickedLine = picked ? label(picked) : null;

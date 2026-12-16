@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-16T00:14:00Z",
+    title: "Kalkulator BOM: Label kembali huruf kapital",
+    details: [
+      "Semua label, judul kolom, dan judul kartu memakai huruf kapital, termasuk judul kartu seperti MODUL PV.",
+      "Satuan tetap ditulis seperti biasanya agar terbaca benar: kW, kWp, Voc, mm², m, Ω/km, Rp/Wp.",
+    ],
+  },
+  {
     at: "2026-12-15T23:41:47Z",
     title: "Kalkulator BOM: Tata letak lebih rapi dan harga diberi label",
     details: [

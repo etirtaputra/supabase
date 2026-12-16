@@ -140,7 +140,7 @@ export function DescPicker({ value, linked, offerable, costFor, past, onType, on
       {open && box && count > 0 && (
         <div id={listId} role="listbox" className="fixed z-50 w-[460px] max-w-[calc(100vw-32px)] max-h-80 overflow-y-auto bg-slate-900 border border-slate-700 rounded-xl shadow-2xl text-xs"
           style={{ left: box.left, top: box.top }} onMouseDown={(e) => e.preventDefault()}>
-          {comps.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] font-semibold text-slate-600">{t('Catalogue')}</p>}
+          {comps.length > 0 && <p className="px-3 pt-2 pb-1 text-[9px] uppercase tracking-wider text-slate-600">{t('Catalogue')}</p>}
           {comps.map((c, i) => {
             const cc = costFor(String(c.component_id));
             return (
@@ -161,7 +161,7 @@ export function DescPicker({ value, linked, offerable, costFor, past, onType, on
               {tf('+{n} more catalogue items match — keep typing to narrow', { n: more })}
             </p>
           )}
-          {prev.length > 0 && <p className="px-3 pt-2 pb-1 text-[10px] font-semibold text-slate-600 border-t border-slate-800">{t('Description Library & previous proposals')}</p>}
+          {prev.length > 0 && <p className="px-3 pt-2 pb-1 text-[9px] uppercase tracking-wider text-slate-600 border-t border-slate-800">{t('Description Library & previous proposals')}</p>}
           {prev.map((s, j) => {
             const i = comps.length + j;
             const c = s.componentId ? byId.get(s.componentId) : undefined;

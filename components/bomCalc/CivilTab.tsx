@@ -11,7 +11,7 @@ import { civilOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/lib
 import type { CivilArea, CivilDoc, CivilSettings, OmItem, OmSettings } from '@/lib/bomCalc/civil';
 import { linkedRow } from '@/lib/bomCalc/template';
 import type { Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn, COL_NUM, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW, FORM_ROW } from './Fields';
+import { NumField, TextField, Labeled, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn, COL_NUM, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW, FORM_ROW, Caps } from './Fields';
 import { dupAfter, dupLinkedRows } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines } from './LinkBits';
 
@@ -99,7 +99,7 @@ export function CivilTab({ doc, res, edit, explain, usage, onGo }: {
             <table className={`w-full table-fixed text-xs min-w-[740px] ${GRID_TABLE}`}>
               <thead><tr className={GRID_HEAD}>
                 <th className={`${COL_NAME} py-1`}>{t('Area')}</th>
-                <th className={COL_SHORT}>{t('Walkway (m)')}</th><th className={COL_SHORT}>{t('Lifeline (m)')}</th><th className={COL_SHORT}>{t('Water pipe (m)')}</th>
+                <th className={COL_SHORT}><Caps>{t('Walkway (m)')}</Caps></th><th className={COL_SHORT}><Caps>{t('Lifeline (m)')}</Caps></th><th className={COL_SHORT}><Caps>{t('Water pipe (m)')}</Caps></th>
                 <th className={COL_SHORT} title={t('Anchor counts off the layout. Blank = counted from the length.')}>{t('End anchors')}</th>
                 <th className={COL_SHORT} title={t('Anchor counts off the layout. Blank = counted from the length.')}>{t('Middle-end')}</th>
                 <th className={COL_SHORT} title={t('Anchor counts off the layout. Blank = counted from the length.')}>{t('Intermediate')}</th>

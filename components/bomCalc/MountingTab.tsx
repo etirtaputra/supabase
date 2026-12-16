@@ -11,7 +11,7 @@ import { mountingOf, type BomCalcDoc, type BomCalcResult, type BomRow } from '@/
 import { MOUNTING_PART_KEYS, fmtM, newMountingSet, type MountingArray, type MountingDoc, type MountingSet } from '@/lib/bomCalc/mounting';
 import { linkedRow } from '@/lib/bomCalc/template';
 import { describeKey, type Explanation } from '@/lib/bomCalc/links';
-import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW } from './Fields';
+import { NumField, TextField, Card, CELL, SMALL_BTN, DEL_BTN, GRID_TABLE, DupBtn, COL_SHORT, COL_NAME, COL_TEXT, COL_ACT, GRID_HEAD, GRID_ROW, Caps } from './Fields';
 import { dupAfter } from '@/lib/bomCalc/duplicate';
 import { fmtN, LinkLines } from './LinkBits';
 import { MountingSetEditor } from './MountingSetEditor';
@@ -118,7 +118,7 @@ export function MountingTab({ doc, res, edit, explain, usage, onGo, companySets 
               <thead><tr className={GRID_HEAD}>
                 <th className={`${COL_NAME} py-1`}>{t('Array')}</th><th className={COL_NAME}>{t('DC roof')}</th><th className={COL_NAME}>{t('Set')}</th>
                 <th className={COL_SHORT}>{t('Rows')}</th><th className={COL_SHORT}>{t('Modules per row')}</th>
-                <th className={COL_NAME}>{t('Rail per line (m)')}</th><th className={COL_TEXT}>{t('Result')}</th><th className={COL_ACT} />
+                <th className={COL_NAME}><Caps>{t('Rail per line (m)')}</Caps></th><th className={COL_TEXT}>{t('Result')}</th><th className={COL_ACT} />
               </tr></thead>
               <tbody>
                 {md.arrays.map((a) => {

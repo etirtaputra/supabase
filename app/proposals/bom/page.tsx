@@ -23,6 +23,7 @@ import { honChuanR2Example } from '@/lib/bomCalc/examples';
 import { applyBomDefaults } from '@/lib/bomCalc/params';
 import { useSettings } from '@/hooks/useSettings';
 import { DeleteCalc } from '@/components/bomCalc/DeleteCalc';
+import { Caps } from '@/components/bomCalc/Fields';
 
 interface CalcRow { calc_id: string; title: string; doc: BomCalcDoc; updated_at: string; updated_by_email: string | null }
 
@@ -113,11 +114,11 @@ export default function BomCalcListPage() {
         <div className="rounded-2xl border border-slate-800 overflow-hidden">
           <table className="w-full text-xs">
             <thead>
-              <tr className="bg-slate-800/50 text-[11px] font-semibold text-slate-500">
+              <tr className="bg-slate-800/50 text-[10px] uppercase tracking-wider text-slate-500">
                 <th className="px-3 py-2 text-left">{t('Calculation')}</th>
-                <th className="px-3 py-2 text-right">kWp</th>
+                <th className="px-3 py-2 text-right"><Caps>kWp</Caps></th>
                 <th className="px-3 py-2 text-right">{t('Total (excl. PPN)')}</th>
-                <th className="px-3 py-2 text-right">Rp/Wp</th>
+                <th className="px-3 py-2 text-right"><Caps>Rp/Wp</Caps></th>
                 <th className="px-3 py-2 text-left">{t('Updated')}</th>
                 <th className="px-3 py-2" />
               </tr>

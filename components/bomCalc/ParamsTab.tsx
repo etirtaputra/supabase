@@ -56,7 +56,7 @@ export function ParamsTab({ doc, res, defaults, edit, onGoTab, canEditDefaults }
             return (
               <tbody key={g.key} className="divide-y divide-slate-800/60">
                 <tr><td colSpan={4} className="pt-3 pb-1 px-1.5">
-                  <button onClick={() => onGoTab(g.tab)} className="text-xs font-bold text-sky-300 hover:text-sky-200">{lang === 'id' ? g.labelId : g.label} →</button>
+                  <button onClick={() => onGoTab(g.tab)} className="text-[11px] font-bold uppercase tracking-wider text-sky-300 hover:text-sky-200">{lang === 'id' ? g.labelId : g.label} →</button>
                 </td></tr>
                 {ps.map((p) => {
                   const scale = p.percentOfOne ? 100 : 1;

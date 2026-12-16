@@ -72,7 +72,7 @@ export function SingleLine({ doc, res, issues, mode, hot, onHover, onRoof, onGro
 
   return (
     <div className="rounded-xl border border-slate-800 bg-slate-950/40 px-2.5 py-2 space-y-2">
-      <div className="text-[11px] font-semibold text-slate-500">{t('Single line')}</div>
+      <div className="text-[10px] uppercase tracking-wider text-slate-500">{t('Single line')}</div>
       <div className={GRID}>
         <Cell>
           <Node tone={worst(roofTones)} onClick={() => firstBad && onRoof(firstBad.id)}
