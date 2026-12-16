@@ -2177,6 +2177,12 @@ export const ID: Record<string, string> = {
   '— reason —': '— alasan —',
   // Tech Specs — the datasheet prompt (app/specs)
   'Copy AI prompt': 'Salin prompt AI',
+  // Tech Specs — Market Intel and Find similar (app/specs)
+  '+ Competitor model': '+ Model kompetitor',
+  'Find similar': 'Cari yang mirip',
+  'Fill with MIRA': 'Isi dengan MIRA',
+  'Open it and add the price there': 'Buka dan tambahkan harganya di sana',
+  'Add price': 'Tambah harga',
   'Copies a prompt for ChatGPT or Claude with the fields of this category, their units and the current values. Paste it with the datasheet PDF.': 'Menyalin prompt untuk ChatGPT atau Claude berisi field kategori ini, satuannya, dan nilai yang sudah ada. Tempelkan bersama PDF datasheet.',
   'Prompt copied. Paste it into ChatGPT or Claude with the datasheet, then replace the JSON here with the answer and save.': 'Prompt tersalin. Tempelkan ke ChatGPT atau Claude bersama datasheet, lalu ganti JSON di sini dengan jawabannya dan simpan.',
   'Could not copy. Allow clipboard access and try again.': 'Tidak dapat menyalin. Izinkan akses clipboard lalu coba lagi.',

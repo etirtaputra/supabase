@@ -72,6 +72,16 @@ export const CATEGORY_ALIASES: Partial<Record<ProductCategory, Record<string, Al
     pv_max_open_circuit_voltage_vdc: { to: 'pv_max_voltage_vdc' },
     no_of_mpp_trackers: { to: 'no_of_mppts' },
   },
+  // UPS rows imported on 2026-11-05 carry the ICA label rating as ica_va /
+  // ica_w (vendor_va / vendor_w, the maker's rating, stay as they are).
+  ups: {
+    ica_va: { to: 'rated_output_power_va' },
+    ica_w: { to: 'rated_output_power_w' },
+    indicator: { to: 'display' },
+    communication_ports: { to: 'communication' },
+    battery: { to: 'internal_battery' },
+    topology: { to: 'ups_topology' },
+  },
   solar_charge_controller: {
     battery_temp_compensation: { to: 'temperature_compensation' },
     type: { to: 'controller_type' },
@@ -265,6 +275,7 @@ export const CATEGORY_SPEC_FIELDS: Partial<Record<ProductCategory, readonly stri
    */
   batteries: [
     // Chemistry and rating
+    'series',
     'battery_type',
     'configuration',
     'nominal_voltage_v',
@@ -301,6 +312,65 @@ export const CATEGORY_SPEC_FIELDS: Partial<Record<ProductCategory, readonly stri
     'communication',
     'display',
     'certifications',
+  ],
+  /**
+   * UPS — offline, line-interactive and online share ONE field set, read off
+   * ICA's own datasheets (PN, SM, TP and SE series): capacity, input, battery,
+   * output, efficiency, environment, physical. An offline unit answers null
+   * for bypass and ECO; an online unit answers null for nothing much.
+   * Competitor models (7.1_market_products) use the same set, so Find similar
+   * and Compare read one shape.
+   */
+  ups: [
+    // What it is
+    'series',
+    'ups_topology',
+    'phase',
+    'form_factor',
+    'rated_output_power_va',
+    'rated_output_power_w',
+    // Input
+    'ac_input_voltage_vac',
+    'ac_input_voltage_range_vac',
+    'ac_input_frequency_range_hz',
+    'input_power_factor',
+    'thdi_percent',
+    'bypass_voltage_range_vac',
+    // Battery
+    'battery_types',
+    'battery_nominal_voltage_vdc',
+    'internal_battery',
+    'external_battery',
+    'charger_current_a',
+    'backup_time_min',
+    // Output
+    'nominal_output_voltage_vac',
+    'output_voltage_regulation_vac',
+    'output_frequency_hz',
+    'waveform',
+    'transfer_time_ms',
+    'crest_factor',
+    'thdv_percent',
+    'overload_capability',
+    'output_outlets',
+    // Efficiency
+    'efficiency_ac_mode_percent',
+    'efficiency_eco_mode_percent',
+    // Interface and physical
+    'display',
+    'communication',
+    'parallel_operation',
+    'enclosure',
+    'dimensions_d_w_h_mm',
+    'weight_kg',
+    // Environment and standards
+    'operating_temperature_range_c',
+    'storage_temperature_range_c',
+    'humidity_range_percent',
+    'max_operating_altitude_m',
+    'noise_db',
+    'certifications',
+    'product_warranty_years',
   ],
   /**
    * MPPT and PWM share ONE field set — a PWM unit simply answers null where

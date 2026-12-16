@@ -553,6 +553,23 @@ const CATALOGUE_ITEM: Lifecycle = {
   notes: ['quote_cost_mode = hidden is a SEPARATE switch (kept out of EPC proposals and support letters), not a lifecycle state.'],
 };
 
+const MARKET_PRODUCT: Lifecycle = {
+  id: 'market_product',
+  title: 'Competitor model (Market Intel)',
+  table: '7.1_market_products',
+  column: 'archived_at',
+  storage: 'columns',
+  initial: 'active',
+  states: [
+    S('active', 'Active', 'bg-emerald-500/15 text-emerald-300 tone-done', 'archived_at is null — listed in Tech Specs, Compare and Find similar.'),
+    S('archived', 'Archived', 'bg-slate-700/40 text-slate-400 tone-off', 'archived_at set (with archived_by_email): left out of every list; its prices in 7.0_competitor_prices stay.'),
+  ],
+  moves: [
+    { from: ['active'], to: 'archived', action: 'Archive', by: 'user', where: 'app/specs/page.tsx archiveModel' },
+  ],
+  enforced: ['A timestamp, not a status: readers test archived_at IS NULL. The duplicate guard (market_products_guard) ignores archived rows, so the same model can be entered again.'],
+};
+
 const EPC_PROPOSAL_ARCHIVE: Lifecycle = {
   id: 'epc_proposal_archive',
   title: 'EPC proposal — archived by hand',
@@ -738,7 +755,7 @@ const SHIPMENT: Lifecycle = {
 export const LIFECYCLES: Lifecycle[] = [
   EPC_PROPOSAL, SALES_DOCUMENT, DELIVERY_ORDER, AFTERSALES_CASE, SUPPORT_LETTER, SERIAL_NUMBER,
   PURCHASE_ORDER, PRICE_QUOTE, PROFORMA, LIBRARY_ENTRY, QUOTE_ITEM_FLAG, LANDED_COST, TRUE_UP_QUEUE,
-  SALES_PAYMENT, SALES_DELIVERY, CATALOGUE_ITEM, CUSTOMER, SUPPORT_LETTER_FEE, QUOTE_NOTE, EPC_PROPOSAL_ARCHIVE, INBOX_ITEM, INBOX_FILE, SHIPMENT,
+  SALES_PAYMENT, SALES_DELIVERY, CATALOGUE_ITEM, CUSTOMER, SUPPORT_LETTER_FEE, QUOTE_NOTE, EPC_PROPOSAL_ARCHIVE, INBOX_ITEM, INBOX_FILE, SHIPMENT, MARKET_PRODUCT,
 ];
 
 export type LifecycleId =
@@ -746,7 +763,7 @@ export type LifecycleId =
   | 'purchase_order' | 'price_quote' | 'proforma_invoice' | 'library_entry' | 'quote_item_flag' | 'landed_cost'
   | 'true_up_queue'
   | 'sales_payment' | 'sales_delivery' | 'catalogue_item' | 'customer' | 'support_letter_fee' | 'quote_note'
-  | 'epc_proposal_archive' | 'inbox_item' | 'inbox_file' | 'shipment';
+  | 'epc_proposal_archive' | 'inbox_item' | 'inbox_file' | 'shipment' | 'market_product';
 
 export function lifecycle(id: LifecycleId): Lifecycle {
   const l = LIFECYCLES.find((x) => x.id === id);

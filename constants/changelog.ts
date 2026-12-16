@@ -20,6 +20,18 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-16T05:52:14Z",
+    title: "Tech Specs: Model kompetitor, harga pasar, dan Cari yang mirip",
+    details: [
+      "Model UPS dan baterai kompetitor bisa dimasukkan di Tech Specs dengan field spesifikasi yang sama seperti barang kita, lalu dibandingkan berdampingan.",
+      "Tombol + Model kompetitor: isi merek, model, seri, link, spesifikasi, dan harga yang dilihat (Tokopedia, Shopee, dan lain-lain).",
+      "Isi dengan MIRA: tempel link Tokopedia/Shopee atau teks halamannya, MIRA mengisi formulir. Periksa dulu, lalu simpan.",
+      "Model yang sudah ada ditolak (merek + model sama), jadi harga baru ditambahkan ke model yang sudah ada.",
+      "Tab Cari yang mirip: pilih satu model, semua barang di kategori itu diurutkan berdasarkan kemiripan spesifikasi (%), dengan selisih harga.",
+      "UPS sekarang punya 42 field spesifikasi, mengikuti datasheet ICA.",
+    ],
+  },
+  {
     at: "2026-12-16T00:14:00Z",
     title: "Kalkulator BOM: Label kembali huruf kapital",
     details: [

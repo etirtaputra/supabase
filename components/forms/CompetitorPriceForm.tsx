@@ -8,6 +8,7 @@
  */
 'use client';
 import React, { useState, useMemo, useRef, useEffect } from 'react';
+import Link from 'next/link';
 import type {
   Component,
   PurchaseLineItem,
@@ -572,6 +573,17 @@ export default function CompetitorPriceForm({
           <p className="text-xs text-slate-500 mt-0.5">
             Record observed market prices to compare against your True Unit Cost and guide sell pricing.
           </p>
+        </div>
+
+        {/* Everything connects (owner, 2026-12-16): competitor MODELS, with
+            their specs, prices and a similarity rank, live in Tech Specs. */}
+        <div className="rounded-xl border border-sky-500/25 bg-sky-500/[0.05] px-3 py-2.5 text-[12px] text-slate-300 flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span className="flex-1 min-w-[14rem]">
+            For UPS and batteries, enter the competitor&apos;s model in Tech Specs: specs, the price you saw, and how close it is to ours. MIRA can fill it from a Tokopedia or Shopee listing.
+          </span>
+          <Link href="/specs?tab=entry&category=ups" className="text-sky-300 hover:text-sky-200 font-semibold whitespace-nowrap">UPS →</Link>
+          <Link href="/specs?tab=entry&category=batteries" className="text-sky-300 hover:text-sky-200 font-semibold whitespace-nowrap">Batteries →</Link>
+          <Link href="/specs?tab=similar&category=ups" className="text-sky-300 hover:text-sky-200 font-semibold whitespace-nowrap">Find similar →</Link>
         </div>
 
         {/* ─ Competitor product ─ */}

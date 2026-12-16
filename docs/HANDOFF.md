@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-16** · last change: *BOM Calculator — labels, table headers and Card titles back to caps (LABEL_TEXT uppercase); units keep their own case via `Caps` in Fields.tsx (UNIT regex wraps kW, Voc, mm², m, Ω/km, Rp/Wp… in a normal-case span).*
+**Last updated: 2026-12-16** · last change: *Tech Specs — Market Intel: competitor models (7.1_market_products), market prices, Find similar (lib/specSimilarity), Fill with MIRA (lib/marketExtract + /api/specs/market-extract), UPS field set.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -138,6 +138,12 @@ page, and it is how the team learns anything changed.)
 
 ## 4. What the previous threads did (for context, all shipped to main)
 
+- **Tech Specs — Market Intel (Dec 16):** Eric asked for competitor prices and tech specs for UPS and batteries, an EloShapes-style "find similar" with a % rating, and faster entry via MIRA or Tokopedia/Shopee; build on /specs; fields as ICA's own products show them. Eric said "Add the table".
+  - DB (migrations/market_products.sql, applied): `7.1_market_products` (category, brand, model, series, description, specifications jsonb, links, notes, entered_by, archived_at/by). Trigger `market_products_guard` refuses the same category + `market_model_key(brand, model)` among non-archived rows (PT409 "DUPLICATE: …", DETAIL = existing id). RLS: read `can_read_buy_side() OR can_edit_catalog()`, write `can_edit_catalog() OR can_write_buy_side()`. `7.0_competitor_prices` got `market_product_id` (FK, set null) + `entered_by`, and a catalogue-editor write policy.
+  - Fields: `ups` field set (42 keys) in lib/specSchema.ts from ICA datasheets in Drive (ICA-SE online 3-phase, ICA-PN offline); old keys alias in (ica_va/ica_w → rated_output_power_va/_w, indicator → display, communication_ports → communication, battery → internal_battery, topology → ups_topology). `vendor_va`/`vendor_w` stay undeclared (KSTAR's rating; supplier-side). Batteries got `series`. ica.id blocked the cloud browser (403) and Chrome was not connected, so the website was not read.
+  - lib/specSimilarity.ts: weighted per-category dims; number score linear to 0 at `tol`, text = word overlap; blanks skipped; `coverage` and "based on X of Y specs"; below MIN_COVERAGE (0.4) ranks last. Price is not in the score.
+  - lib/marketExtract.ts + app/api/specs/market-extract: server opens https links on marketplace hosts only (manual redirects re-checked); pasted text preferred. MIRA answers JSON; specs keep declared keys only. MIRA writes nothing.
+  - /specs: All/Ours/Competitors switch, "+ Competitor model", Fill with MIRA box, prices seen + Add price (duplicate check), Archive (lifecycle `market_product`), Find similar tab (dim chips switch specs off; Compare button), Latest price row in Compare. `?tab=` and `?category=` deep links. Market Intel form links in.
 - **BOM Calculator caps (Dec 16):** Eric picked caps for all labels and headers. Captions went back to `uppercase tracking-wider`; Card h3 is uppercase too. `Caps` (components/bomCalc/Fields.tsx) splits a string and wraps units (UNIT regex) in `normal-case`, so kW, Voc, mm², m stay readable. Labeled and Card use it automatically; table `<th>` with units wrap their text in `<Caps>` by hand. Caps takes string children only.
 ### 2026-12-15 — BOM Calculator: row tint, picker first, left text, sentence case, sized fields, cost tags
 
