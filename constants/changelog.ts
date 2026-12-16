@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-16T08:30:33Z",
+    title: "Tech Specs: nilai terbaik ditandai di Bandingkan",
+    details: [
+      "Tiap spek punya arah: makin tinggi makin baik (↑, misalnya efisiensi, kapasitas, garansi) atau makin rendah makin baik (↓, misalnya berat, THD, waktu transfer). Spek lain (tegangan, ukuran, tipe) tidak dinilai.",
+      "Nilai terbaik di tiap baris diberi warna hijau dan ✓. Di bawah kartu kolom ada jumlah baris dengan nilai terbaik.",
+      "Harga termurah di antara kolom ditandai \"termurah\".",
+      "Cari yang mirip: chip spek diberi ▲ jika lebih baik, ▼ jika lebih buruk dari model acuan.",
+    ],
+  },
+  {
     at: "2026-12-16T08:20:02Z",
     title: "Tech Specs: tampilan Bandingkan dan Cari yang mirip lebih jelas",
     details: [

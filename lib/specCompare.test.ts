@@ -1,6 +1,8 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { rowState, barNumber, rowBars, deltaVsRef, cellVsRef, fmtDelta, matchTone, partTone } from './specCompare.ts';
+import {
+  rowState, barNumber, rowBars, deltaVsRef, cellVsRef, fmtDelta, matchTone, partTone, betterOf, rankNumber, bestCells, betterThan,
+} from './specCompare.ts';
 
 test('rowState: empty, same, differs', () => {
   assert.equal(rowState([null, '', undefined]), 'empty');
@@ -49,4 +51,37 @@ test('tones', () => {
   assert.equal(partTone(1), 'high');
   assert.equal(partTone(0.8), 'mid');
   assert.equal(partTone(0.2), 'low');
+});
+
+
+test('betterOf: known directions, none for plain voltages and sizes', () => {
+  assert.equal(betterOf('max_efficiency_percent'), 'higher');
+  assert.equal(betterOf('self_consumption_ma'), 'lower');
+  assert.equal(betterOf('nominal_voltage_v'), null);
+  assert.equal(betterOf('dimensions_mm'), null);
+});
+
+test('rankNumber: IP digits and coefficient size', () => {
+  assert.equal(rankNumber('ip_rating', 'IP65'), 65);
+  assert.equal(rankNumber('ip_rating', 'none'), null);
+  assert.equal(rankNumber('temp_coeff_pmax_percent_per_c', -0.29), 0.29);
+  assert.equal(rankNumber('weight_kg', '1.2'), 1.2);
+});
+
+test('bestCells: picks the better end, skips ties and unranked rows', () => {
+  assert.deepEqual(bestCells('max_efficiency_percent', [98.6, 97.9, null]), [true, false, false]);
+  assert.deepEqual(bestCells('weight_kg', [1.2, 0.74, 0.74]), [false, true, true]);
+  assert.deepEqual(bestCells('ip_rating', ['IP68', 'IP67']), [true, false]);
+  assert.deepEqual(bestCells('temp_coeff_pmax_percent_per_c', [-0.35, -0.29]), [false, true]);
+  assert.deepEqual(bestCells('weight_kg', [1, 1]), [false, false]);
+  assert.deepEqual(bestCells('nominal_voltage_v', [12, 48]), [false, false]);
+  assert.deepEqual(bestCells('weight_kg', [1, null]), [false, false]);
+});
+
+test('betterThan reads the direction of the field', () => {
+  assert.equal(betterThan('efficiency_ac_mode_percent', 90, 94), 'better');
+  assert.equal(betterThan('weight_kg', 20, 25), 'worse');
+  assert.equal(betterThan('nominal_output_voltage_vac', 220, 230), null);
+  assert.equal(betterThan('weight_kg', 20, 20), null);
+  assert.equal(betterThan('ip_rating', 'IP20', 'IP65'), 'better');
 });
