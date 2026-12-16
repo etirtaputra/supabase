@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-16T08:35:12Z",
+    title: "Cari yang mirip: satu kotak cari model",
+    details: [
+      "Di tab Cari yang mirip, kotak cari dan pilihan Semua/Kami/Pesaing di atas halaman disembunyikan. Tinggal satu kotak cari untuk model acuan: ketik, lalu ketuk modelnya.",
+      "Setelah model dipilih, kartu model acuan punya tombol Ganti model. Pilihan Tampilkan (Semua/Kami/Pesaing) dan spek yang dihitung ada di bawah kartu itu.",
+    ],
+  },
+  {
     at: "2026-12-16T08:33:13Z",
     title: "Tech Specs: tanda nilai terbaik lebih hati-hati",
     details: [

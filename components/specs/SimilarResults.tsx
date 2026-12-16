@@ -6,7 +6,7 @@
  * spec is; ▲/▼ says whether the candidate is better or worse on a spec that
  * has a better end.
  */
-import { Fragment } from 'react';
+import { Fragment, type ReactNode } from 'react';
 import { isAnswered, displaySpecValue } from '@/lib/specFields';
 import { dimValue, MIN_COVERAGE, type SimDim, type Similarity } from '@/lib/specSimilarity';
 import { fmtDelta, matchTone, partTone, betterThan, isSizeField } from '@/lib/specCompare';
@@ -25,10 +25,14 @@ export interface SimilarResultsProps {
   onComparePicked: () => void;
   onCompare: (id: string) => void;
   onOpen: (id: string) => void;
+  /** Pick another model to measure against. */
+  onChangeBase: () => void;
+  /** The Show filter and the specs that count, shown under the measured model. */
+  controls?: ReactNode;
 }
 
 export default function SimilarResults({
-  base, dims, ranked, picked, t, tf, onTogglePick, onClearPicked, onComparePicked, onCompare, onOpen,
+  base, dims, ranked, picked, t, tf, onTogglePick, onClearPicked, onComparePicked, onCompare, onOpen, onChangeBase, controls,
 }: SimilarResultsProps) {
   const bp = base.price;
   return (
@@ -47,6 +51,10 @@ export default function SimilarResults({
           <p className="text-[15px] font-bold text-white tabular-nums">
             {bp ? fmtPrice(bp.n, bp.cur) : <span className="text-[12px] font-normal text-slate-500">{t('no price')}</span>}
           </p>
+          <button onClick={onChangeBase}
+            className="h-8 px-2.5 rounded-lg border border-slate-700 bg-slate-800 text-[12px] text-slate-300 hover:text-white">
+            {t('Change model')}
+          </button>
         </div>
         <div className="mt-3 grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-x-4 gap-y-2">
           {dims.map((d) => {
@@ -63,6 +71,8 @@ export default function SimilarResults({
           })}
         </div>
       </div>
+
+      {controls}
 
       {ranked.length === 0 ? (
         <p className="rounded-xl border border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-500">{t('Nothing else in this category to compare with.')}</p>

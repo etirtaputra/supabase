@@ -55,6 +55,7 @@ import {
   similarityDims, rankSimilar,
 } from '@/lib/specSimilarity';
 import { MARKET_SOURCES, sourceOfUrl } from '@/lib/marketExtract';
+import { BAR_INPUT } from '@/constants/controls';
 import CompareTable from '@/components/specs/CompareTable';
 import SimilarResults from '@/components/specs/SimilarResults';
 import { fmtPrice, KindTag, type SpecItem } from '@/components/specs/specUi';
@@ -507,12 +508,20 @@ export default function TechSpecsPage() {
   // ── Find similar ──────────────────────────────────────────────────────────
   const [baseId, setBaseId] = useState<string | null>(null);
   const [simScope, setSimScope] = useState<Scope>('all');
+  /** Find similar's own model search: open until a model is picked, or on Change. */
+  const [simQuery, setSimQuery] = useState('');
+  const [pickingBase, setPickingBase] = useState(false);
   /** Specs the person switched off ("don't count weight"). */
   const [off, setOff] = useState<Set<string>>(new Set());
   /** Up to three results ticked to open in Compare beside the model. */
   const [simPicked, setSimPicked] = useState<string[]>([]);
   useEffect(() => { setBaseId(null); setOff(new Set()); }, [category]);
   useEffect(() => { setSimPicked([]); }, [baseId, category]);
+  // A model from another category is no reference for this one: ask again.
+  useEffect(() => {
+    setBaseId((id) => (id && comps.find((c) => c.component_id === id)?.category === category ? id : null));
+    setSimQuery('');
+  }, [category, comps]);
   const base = useMemo(() => comps.find((c) => c.component_id === baseId) ?? null, [comps, baseId]);
   const dims = useMemo(() => similarityDims(category), [category]);
 
@@ -523,7 +532,17 @@ export default function TechSpecsPage() {
     return rankSimilar(category, base.specifications, pool, (c) => c.specifications, off);
   }, [base, comps, category, simScope, off]);
 
-  const findSimilar = (c: Comp) => { setBaseId(c.component_id); setTab('similar'); };
+  const findSimilar = (c: Comp) => { setBaseId(c.component_id); setPickingBase(false); setTab('similar'); };
+
+  /** Every model in the category that matches Find similar's search, ours and competitors'. */
+  const baseCandidates = useMemo(() => {
+    const q = simQuery.trim().toLowerCase();
+    return comps
+      .filter((c) => (c.category ?? '') === category)
+      .filter((c) => !q || descOf(c).toLowerCase().includes(q) || (c.brand ?? '').toLowerCase().includes(q)
+        || (c.series ?? '').toLowerCase().includes(q))
+      .sort((a, b) => descOf(a).localeCompare(descOf(b)));
+  }, [comps, category, simQuery]);
 
   if (authLoading || !profile) {
     return <div className="min-h-screen bg-chrome flex items-center justify-center"><div className="w-6 h-6 border-2 border-emerald-500/30 border-t-emerald-500 rounded-full animate-spin" /></div>;
@@ -559,6 +578,7 @@ export default function TechSpecsPage() {
             className="h-9 px-2.5 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-emerald-500/40 text-slate-200 text-[12.5px]">
             {DECLARED.map((c) => <option key={c} value={c}>{humanize(c)}</option>)}
           </select>
+          {tab !== 'similar' && (<>
           <input value={search} onChange={(e) => setSearch(e.target.value)}
             placeholder="Search model or brand…"
             className="w-full sm:w-72 h-9 px-3 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-emerald-500/40 text-white text-[13px] placeholder:text-slate-500" />
@@ -574,6 +594,7 @@ export default function TechSpecsPage() {
           <span className="text-xs text-slate-500 tabular-nums whitespace-nowrap">
             {fmtInt(inCategory.length)} items · {fields.length} fields
           </span>
+          </>)}
           {canEdit && (
             <button onClick={() => { newCompetitor(); setTab('entry'); }}
               title="Enter a competitor's model: brand, model, specs and the price you saw. Paste a Tokopedia or Shopee link and MIRA fills it in."
@@ -947,52 +968,37 @@ export default function TechSpecsPage() {
           </div>
         ) : (
           <div className="space-y-3">
-            {/* Pick the model to measure against: the search box above filters this list. */}
-            <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3 space-y-2">
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="text-[12px] text-slate-400">Similar to</span>
-                <select value={baseId ?? ''} onChange={(e) => setBaseId(e.target.value || null)}
-                  className="h-9 px-2.5 bg-slate-800 border border-slate-700 rounded-lg outline-none focus:ring-1 focus:ring-emerald-500/40 text-slate-200 text-[12.5px] max-w-full sm:max-w-md">
-                  <option value="">Pick a model…</option>
-                  {inCategory.map((c) => (
-                    <option key={c.component_id} value={c.component_id}>
-                      {c.kind === 'market' ? 'Competitor · ' : ''}{descOf(c)}
-                    </option>
-                  ))}
-                </select>
-                <span className="text-[12px] text-slate-400 ml-2">Rank</span>
-                <div className="flex rounded-lg border border-slate-700 overflow-hidden">
-                  {([['all', 'All'], ['ours', 'Ours'], ['market', 'Competitors']] as [Scope, string][]).map(([k, label]) => (
-                    <button key={k} onClick={() => setSimScope(k)}
-                      className={`h-9 px-2.5 text-[12px] font-medium transition-colors ${simScope === k ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}>
-                      {label}
+            {!base || pickingBase ? (
+              /* One search for the model to measure against: type, tap, done. */
+              <div className="rounded-xl border border-slate-800 bg-slate-900/40">
+                <div className="flex items-center gap-2 px-3 pt-3">
+                  <p className="text-[12.5px] font-semibold text-white">{t('Which model should the others be measured against?')}</p>
+                  {base && (
+                    <button onClick={() => { setPickingBase(false); setSimQuery(''); }}
+                      className="ml-auto text-[12px] text-slate-400 hover:text-white">{t('Cancel')}</button>
+                  )}
+                </div>
+                <div className="p-3">
+                  <input value={simQuery} onChange={(e) => setSimQuery(e.target.value)} autoFocus
+                    placeholder={t('Search model or brand…')}
+                    className={`w-full ${BAR_INPUT}`} />
+                </div>
+                <div className="max-h-[22rem] overflow-y-auto px-1.5 pb-1.5 grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-3 gap-1">
+                  {baseCandidates.map((c) => (
+                    <button key={c.component_id}
+                      onClick={() => { setBaseId(c.component_id); setPickingBase(false); setSimQuery(''); }}
+                      className={`text-left px-2.5 py-2 rounded-lg border transition-colors ${c.component_id === baseId ? 'bg-emerald-500/10 border-emerald-500/40' : 'border-transparent hover:bg-white/[0.04]'}`}>
+                      <span className="block text-[13px] text-slate-200 leading-snug">{c.kind === 'market' && <KindTag />}{descOf(c)}</span>
+                      <span className="block text-[10.5px] text-slate-600 tabular-nums">
+                        {tf('{count} answered', { count: `${answeredCount(c)}/${fields.length}` })}
+                      </span>
                     </button>
                   ))}
+                  {baseCandidates.length === 0 && (
+                    <p className="col-span-full px-2 py-4 text-xs text-slate-600">{t('No items match this search.')}</p>
+                  )}
                 </div>
               </div>
-              {dims.length > 0 ? (
-                <div className="flex flex-wrap items-center gap-1.5">
-                  <span className="text-[11px] text-slate-500 mr-1">What counts (tap to switch off):</span>
-                  {dims.map((d) => {
-                    const on = !off.has(d.key);
-                    return (
-                      <button key={d.key} onClick={() => setOff((s) => { const n = new Set(s); if (n.has(d.key)) n.delete(d.key); else n.add(d.key); return n; })}
-                        title={`Weight ${d.weight}`}
-                        className={`px-2 py-0.5 rounded-full border text-[11px] transition-colors ${on ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-slate-700 text-slate-600 line-through'}`}>
-                        {d.label}
-                      </button>
-                    );
-                  })}
-                </div>
-              ) : (
-                <p className="text-[12px] text-slate-500">This category has no similarity rules yet.</p>
-              )}
-            </div>
-
-            {!base ? (
-              <p className="rounded-xl border border-slate-800 bg-slate-900/40 p-6 text-sm text-slate-500">
-                Pick a model to see which items are closest to it, ours and competitors&apos;.
-              </p>
             ) : (
               <SimilarResults
                 base={specItem(base)}
@@ -1001,6 +1007,40 @@ export default function TechSpecsPage() {
                 picked={simPicked}
                 t={t}
                 tf={tf}
+                onChangeBase={() => setPickingBase(true)}
+                controls={(
+                  /* What to rank and what counts: one row of choices under the measured model. */
+                  <div className="rounded-xl border border-slate-800 bg-slate-900/40 p-3 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[12px] text-slate-400">{t('Show')}</span>
+                      <div className="flex rounded-lg border border-slate-700 overflow-hidden">
+                        {([['all', 'All'], ['ours', 'Ours'], ['market', 'Competitors']] as [Scope, string][]).map(([k, label]) => (
+                          <button key={k} onClick={() => setSimScope(k)}
+                            className={`h-9 px-2.5 text-[12px] font-medium transition-colors ${simScope === k ? 'bg-emerald-600 text-white' : 'bg-slate-800 text-slate-400 hover:text-white'}`}>
+                            {t(label)}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                    {dims.length > 0 ? (
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        <span className="text-[11px] text-slate-500 mr-1">{t('What counts (tap to switch off):')}</span>
+                        {dims.map((d) => {
+                          const on = !off.has(d.key);
+                          return (
+                            <button key={d.key} onClick={() => setOff((st) => { const n = new Set(st); if (n.has(d.key)) n.delete(d.key); else n.add(d.key); return n; })}
+                              title={`Weight ${d.weight}`}
+                              className={`px-2 py-0.5 rounded-full border text-[11px] transition-colors ${on ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-slate-700 text-slate-600 line-through'}`}>
+                              {d.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                    ) : (
+                      <p className="text-[12px] text-slate-500">{t('This category has no similarity rules yet.')}</p>
+                    )}
+                  </div>
+                )}
                 onTogglePick={(id) => setSimPicked((s) => s.includes(id) ? s.filter((x) => x !== id) : [...s, id])}
                 onClearPicked={() => setSimPicked([])}
                 onComparePicked={() => { compareWith([base.component_id, ...simPicked]); setSimPicked([]); }}
