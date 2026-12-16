@@ -128,9 +128,19 @@ export function rankNumber(key: string, v: unknown): number | null {
 }
 
 /**
+ * Two numbers this close (relative) are a tie for "best": 1.20 kg against
+ * 1.18 kg is not a reason to pick a model. Percentages (98.6 % against
+ * 97.9 % matters), power factor and IP ratings compare exactly.
+ */
+const TIE = 0.02;
+const exact = (key: string) => key === 'ip_rating' || key.endsWith('_percent') || key.endsWith('power_factor');
+const near = (key: string, n: number, top: number) =>
+  exact(key) ? n === top : Math.abs(n - top) <= TIE * Math.max(Math.abs(top), Math.abs(n));
+
+/**
  * Which cells hold the best value in a row: true where best. All false when
  * the field has no better end, fewer than two cells rank, or every ranked
- * cell ties — a "best" that everyone shares tells the reader nothing.
+ * cell ties (within TIE) — a "best" that everyone shares tells the reader nothing.
  */
 export function bestCells(key: string, values: unknown[]): boolean[] {
   const dir = betterOf(key);
@@ -140,9 +150,20 @@ export function bestCells(key: string, values: unknown[]): boolean[] {
   const ranked = nums.filter((n): n is number => n !== null);
   if (ranked.length < 2) return none;
   const top = dir === 'higher' ? Math.max(...ranked) : Math.min(...ranked);
-  if (ranked.every((n) => n === top)) return none;
-  return nums.map((n) => n === top);
+  if (ranked.every((n) => near(key, n, top))) return none;
+  return nums.map((n) => n !== null && near(key, n, top));
 }
+
+/**
+ * Fields that set a product's size. More VA or more Ah is "better" only
+ * between models of one size, so Find similar (which ranks across sizes)
+ * marks no ▲/▼ on them.
+ */
+const SIZE_KEYS = new Set([
+  'rated_output_power_va', 'rated_output_power_w', 'rated_output_power_kw', 'max_ac_apparent_power_kva',
+  'rated_capacity_ah', 'minimal_capacity_ah', 'energy_wh', 'rated_charge_current_a', 'power_stc_w', 'power_noct_w',
+]);
+export const isSizeField = (key: string) => SIZE_KEYS.has(key);
 
 /**
  * Whether `b` beats `a` on a field with a better end: 'better', 'worse', or
@@ -153,6 +174,6 @@ export function betterThan(key: string, a: unknown, b: unknown): 'better' | 'wor
   if (!dir) return null;
   const x = rankNumber(key, a);
   const y = rankNumber(key, b);
-  if (x === null || y === null || x === y) return null;
+  if (x === null || y === null || near(key, y, x)) return null;
   return (dir === 'higher' ? y > x : y < x) ? 'better' : 'worse';
 }

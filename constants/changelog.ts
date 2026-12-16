@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-16T08:33:13Z",
+    title: "Tech Specs: tanda nilai terbaik lebih hati-hati",
+    details: [
+      "Selisih sampai 2% (misalnya berat 1,20 kg dan 1,18 kg) dianggap sama, jadi tidak diberi ✓. Persen, power factor dan IP tetap dibandingkan persis.",
+      "Cari yang mirip: ▲/▼ tidak dipasang pada spek ukuran (VA, W, Ah, Wh, arus nominal), karena model yang lebih besar bukan berarti lebih baik.",
+    ],
+  },
+  {
     at: "2026-12-16T08:30:33Z",
     title: "Tech Specs: nilai terbaik ditandai di Bandingkan",
     details: [

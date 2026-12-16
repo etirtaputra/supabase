@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  rowState, barNumber, rowBars, deltaVsRef, cellVsRef, fmtDelta, matchTone, partTone, betterOf, rankNumber, bestCells, betterThan,
+  rowState, barNumber, rowBars, deltaVsRef, cellVsRef, fmtDelta, matchTone, partTone, betterOf, rankNumber, bestCells, betterThan, isSizeField,
 } from './specCompare.ts';
 
 test('rowState: empty, same, differs', () => {
@@ -84,4 +84,12 @@ test('betterThan reads the direction of the field', () => {
   assert.equal(betterThan('nominal_output_voltage_vac', 220, 230), null);
   assert.equal(betterThan('weight_kg', 20, 20), null);
   assert.equal(betterThan('ip_rating', 'IP20', 'IP65'), 'better');
+});
+
+test('bestCells: values within 2% tie; percentages and IP steps do not', () => {
+  assert.deepEqual(bestCells('weight_kg', [1.2, 1.18, 1.18]), [false, false, false]);
+  assert.deepEqual(bestCells('rated_discharge_current_a', [20, 6.6, 6.6]), [true, false, false]);
+  assert.deepEqual(bestCells('ip_rating', ['IP68', 'IP67', 'IP68']), [true, false, true]);
+  assert.equal(betterThan('weight_kg', 1.2, 1.18), null);
+  assert.equal(isSizeField('rated_output_power_va'), true);
 });

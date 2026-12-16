@@ -9,7 +9,7 @@
 import { Fragment } from 'react';
 import { isAnswered, displaySpecValue } from '@/lib/specFields';
 import { dimValue, MIN_COVERAGE, type SimDim, type Similarity } from '@/lib/specSimilarity';
-import { fmtDelta, matchTone, partTone, betterThan } from '@/lib/specCompare';
+import { fmtDelta, matchTone, partTone, betterThan, isSizeField } from '@/lib/specCompare';
 import { fmtPrice, KindTag, TONE_TEXT, TONE_CHIP, type SpecItem, type T, type TF } from './specUi';
 
 export interface SimilarResultsProps {
@@ -129,7 +129,7 @@ export default function SimilarResults({
                             </span>
                           );
                         }
-                        const vs = betterThan(d.key, part.a, part.b);
+                        const vs = isSizeField(d.key) ? null : betterThan(d.key, part.a, part.b);
                         return (
                           <span key={d.key}
                             title={`${d.label}: ${displaySpecValue(part.b)} (${t('measured model')}: ${displaySpecValue(part.a)}) · ${Math.round(part.score * 100)}%`}

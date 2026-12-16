@@ -162,7 +162,7 @@ export default function CompareTable({
                 const wins = all.filter((r) => r.best[i]).length;
                 return (
                   <td key={c.id} className={`px-3 py-1.5 border-l border-slate-800 text-[11px] tabular-nums ${wins ? 'text-emerald-300 font-semibold' : 'text-slate-600'}`}>
-                    {tf('{count} specs', { count: wins })}
+                    {wins}
                   </td>
                 );
               })}
