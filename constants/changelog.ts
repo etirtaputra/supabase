@@ -20,6 +20,14 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-22T23:47:45Z",
+    title: "MIRA: cek ICABOX sebelum bilang dokumen tidak ada",
+    details: [
+      "Untuk pesanan Purchasing Import ICL, MIRA membuka tautan ICABOX di to-do Basecamp, lalu membandingkannya dengan Drive dan ICAPROC.",
+      "Dokumen yang belum ada di Drive disalin ke folder pesanan. Aturan mencatat pembayaran tidak berubah.",
+    ],
+  },
+  {
     at: "2026-12-16T08:35:12Z",
     title: "Cari yang mirip: satu kotak cari model",
     details: [

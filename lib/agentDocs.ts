@@ -72,14 +72,14 @@ export const AGENT_DOCS: readonly AgentDoc[] = [
   {
     id: 'purchasing-sync',
     title: 'Purchasing sync: Drive, ICAPROC, Dolibarr, Basecamp',
-    file: 'PURCHASING-SYNC-RUNBOOK_v13_2026-12-07.md',
-    audience: 'MIRA: one order the same in all four places; acts where evidence is clear, fills gaps herself first, Drive names (files and folders, renamed to the convention whoever made them) and duplicates, one folder per order checked BEFORE any upload (§11.5, drive_order_folder.py), Indonesian checklist on every card, tags Enrica only for what needs a person; files the Inbox documents that became deals into their Drive order folder (§11.7); records a BL on Drive that ICAPROC does not hold as a shipment, and card step 5 follows ICAPROC\'s ETA',
+    file: 'PURCHASING-SYNC-RUNBOOK_v14_2026-12-23.md',
+    audience: 'MIRA: one order the same in all four places; acts where evidence is clear, fills gaps herself first, Drive names (files and folders, renamed to the convention whoever made them) and duplicates, one folder per order checked BEFORE any upload (§11.5, drive_order_folder.py), Indonesian checklist on every card, tags Enrica only for what needs a person; files the Inbox documents that became deals into their Drive order folder (§11.7); records a BL on Drive that ICAPROC does not hold as a shipment, and card step 5 follows ICAPROC\'s ETA; for Purchasing Import ICL orders reads the ICABOX folder linked in the to-do before it calls a document missing (§12)',
     first: false,
   },
   {
     id: 'mira-authority',
     title: 'MIRA authority table: alone, when asked, yes first, never',
-    file: 'MIRA-AUTHORITY_v8_2026-12-08.md',
+    file: 'MIRA-AUTHORITY_v9_2026-12-23.md',
     audience: 'MIRA and the owner: one page of who decides — a transcription of the purchasing runbook, the sync runbook and her boot prompt, which stay the authority',
     first: false,
   },

@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-16** · last change: *Tech Specs Find similar: one model search (page-level search and All/Ours/Competitors hidden on that tab), Change model on the measured card, Show filter + what counts under it. Earlier today: best value per row in Compare.*
+**Last updated: 2026-12-23** · last change: *Agent packs: ICABOX in MIRA's purchasing sync runbook (v14 §12) and authority table (v9). Before it, Dec 16: Tech Specs Find similar, one model search.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,28 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-23 — ICABOX in MIRA's sync runbook (packs only, no app code)
+
+Owner: *"most of the documents are in ICABOX, and why is MIRA not checking
+them first?"* → *"Update her runbook."* On 22 Dec she recorded nothing for four
+KSTAR orders: Drive had no slips, and the packs never named ICABOX.
+
+- **`PURCHASING-SYNC-RUNBOOK_v14_2026-12-23.md`**: new §12 for Purchasing
+  Import ICL orders — open the to-do (completed ones too), follow the link
+  under `Link Doc. :`, compare with Drive, ICAPROC and the to-do, copy what is
+  missing to Drive through §11.5, then record under §5-A or propose. Ask Eric
+  only when the document is in none of these places. §1, §3, §4 (1, 2, 11, new
+  12), §5, §10 point there. ICABOX is a source, not a fifth place to sync.
+- No money rule changed. PIB and OPS amounts equal no PI term, so they are
+  still §5-B (Eric's yes); so is one payment for several orders.
+- `drive_order_folder.py` refuses the same md5 twice under one supplier and
+  reads a file name with another order's number as a second folder. So a file
+  shared by several orders is on Drive once, named with one order's PI only.
+- **`MIRA-AUTHORITY_v9_2026-12-23.md`**: new section ICABOX (five rows); the
+  @mention row sends ICL orders to Eric. Purchasing runbook v17 and boot prompt
+  v3 checked, unchanged. INDEX and registry updated.
+- The repo is public: no ICABOX address, link or password is in the packs.
 
 - **Tech Specs — Market Intel (Dec 16):** Eric asked for competitor prices and tech specs for UPS and batteries, an EloShapes-style "find similar" with a % rating, and faster entry via MIRA or Tokopedia/Shopee; build on /specs; fields as ICA's own products show them. Eric said "Add the table".
   - DB (migrations/market_products.sql, applied): `7.1_market_products` (category, brand, model, series, description, specifications jsonb, links, notes, entered_by, archived_at/by). Trigger `market_products_guard` refuses the same category + `market_model_key(brand, model)` among non-archived rows (PT409 "DUPLICATE: …", DETAIL = existing id). RLS: read `can_read_buy_side() OR can_edit_catalog()`, write `can_edit_catalog() OR can_write_buy_side()`. `7.0_competitor_prices` got `market_product_id` (FK, set null) + `entered_by`, and a catalogue-editor write policy.
