@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-23** · last change: *Shipment progress card keeps deliveries — a Delivered chip (POs delivered in the last 30 days, by delivered_at or the PO receipt) and a "Delivered in the last 30 days" list under the moving rows; stage `arrived` labelled "At port" (lifecycle label, id unchanged, so card and board agree); the timeline fills the row (§4)*; before that: *Agent packs: ICABOX in MIRA's purchasing sync runbook (v14 §12) and authority table (v9). Before it, Dec 16: Tech Specs Find similar, one model search.*
+**Last updated: 2026-12-23** · last change: *agents track — Opus 5.6 upgrade cards for MIRA, MANDA and MAX (`claude-opus-5-6`; Hermes support only on main since 21 Dec, risks read from source; trial on MIRA first) — §8.6*; before that: *Shipment progress card keeps deliveries — a Delivered chip (POs delivered in the last 30 days, by delivered_at or the PO receipt) and a "Delivered in the last 30 days" list under the moving rows; stage `arrived` labelled "At port" (lifecycle label, id unchanged, so card and board agree); the timeline fills the row (§4)*; before that: *Agent packs: ICABOX in MIRA's purchasing sync runbook (v14 §12) and authority table (v9). Before it, Dec 16: Tech Specs Find similar, one model search.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -8331,7 +8331,44 @@ The step-by-step for the owner, with rollbacks, is in the briefing artifact
    Anthropic key). So a long-lived session keeps the model it was opened
    with; `/new` in that chat moves it to the global model. Rule: after a
    `--global` model change, send `/new` in every chat the agent works in
-   (DMs, the group, other users' chats). **25 Oct — owner chose
+   (DMs, the group, other users' chats). **23 Dec — owner: "change the model for my ai
+   agents from opus 5.5 to opus 5.6".** Facts (claude-api skill, cached
+   2026-12-10): the id is `claude-opus-5-6`, same price as 5.5 ($4 / $20,
+   cache read $0.20), same 1M / 128K, shares 5.5's rate limit; it needs 30-day
+   data retention on the Anthropic account (400 under zero data retention);
+   thinking still cannot be turned off; forced tool_choice still 400s; NEW:
+   the history-editing check on replayed thinking blocks is a 400 by default
+   on EVERY account (on 5.5 it "might or might not" be). Hermes, read from
+   source: support landed on main on **2026-12-21** (`f586bcb245`, "add
+   Claude Opus 5.6 and Claude Sonnet 5.6") and is only in
+   `canary.20261222…-v1.0.8` and `rc.1-v1.1.0` — no stable release yet. What
+   that commit had to change is what an older Hermes lacks: the 5.6 ids in
+   `_MANDATORY_THINKING_CLAUDE_SUBSTRINGS` (`agent/anthropic_adapter.py`) and
+   pricing. So on MIRA's / MAX's v0.21.5 (`abandoned-rc.38-v0.21.5`: list =
+   fable, opus-5-5) a NORMAL turn is fine — an unknown Claude id defaults to
+   the modern contract (adaptive thinking + effort, no sampling params,
+   `tool_choice: auto`) — but any call that turns thinking OFF sends
+   `thinking: disabled`, which 5.6 answers with 400: the title generator
+   (`title_generator.py`, `reasoning_config={"enabled": False}`) and the
+   one-shot "continue without thinking" path after thinking ate the output
+   cap (`chat_completion_helpers._consume_ephemeral_reasoning_off`). MANDA's
+   v0.20.6 list holds only fable, so she has had the same gap on 5.5 since
+   24 Oct without a visible fault — that sizes the risk as small. NOT
+   verified: whether Hermes' recovery for rejected thinking blocks
+   (`error_classifier._THINKING_MUTATION_WORDS` = "signature" / "cannot be
+   modified" / "must remain as they were" → strip and retry;
+   `anthropic_thinking_replay.py`) recognises 5.6's history-edit 400 — the
+   21 Dec commit did not touch it, and its wording was not read. That is the
+   thing to watch after the first compression, MCP reconnect or SOUL.md
+   install mid-session. Cards (briefing "Model upgrade to Opus 5.6 · 23 Dec"):
+   MIRA first — `/new`, `/model claude-opus-5-6 --session`, a read-only test
+   that also runs the still-open goods-receipt dry run on PO-067; then
+   `--global` + `/new` in every chat; rollback `/model claude-opus-5-5
+   --global`; MANDA and MAX a day later, MANDA last. The ICAPROC app's own
+   Claude calls (`lib/inboxRead.ts` and others, `claude-opus-5-5`) are NOT
+   changed: on 5.6 a structured output can end with
+   `stop_reason: "schema_enforcement_failed"`, which that code would have to
+   handle first. Not confirmed: any of the three switched. **25 Oct — owner chose
    improvements 1 and 2.** (2) `WRITING-STYLE_v2_2026-10-25` adds `## How you
    report`: result first; job report = Done (checked) / Needs you / Not done,
    and why (Indonesian labels given); "done" only after a read-back; "I
