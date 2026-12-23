@@ -729,7 +729,7 @@ const SHIPMENT: Lifecycle = {
     S('booked', 'Booked', 'bg-slate-700/40 text-slate-300 tone-off', 'Recorded; the goods have not left yet.'),
     S('loaded', 'Loaded', 'bg-violet-500/15 text-violet-300 tone-step', 'loaded_at set: in the container (sea) or with the forwarder (air), waiting to sail — usually before any BL exists. Sea and air only (2026-12-08).'),
     S('departed', 'In transit', 'bg-sky-500/15 text-sky-300 tone-step', 'atd set (by sea, an on-board BL date counts): on the water or in the air.'),
-    S('arrived', 'Arrived', 'bg-amber-500/15 text-amber-300 tone-wait', 'ata set: at the port of discharge — DO, PIB and customs release next.'),
+    S('arrived', 'At port', 'bg-amber-500/15 text-amber-300 tone-wait', 'ata set: at the port of discharge — DO, PIB and customs release next. Labelled "At port", not "Arrived", since 2026-12-23 (owner read "Arrived 0" as "nothing has come in"); the id stays arrived.'),
     S('cleared', 'Released', 'bg-indigo-500/20 text-indigo-300 tone-wait', 'sppb_at set: customs released it (SPPB); waiting for delivery. Sea and air only.'),
     S('delivered', 'Delivered', 'bg-emerald-500/20 text-emerald-300 tone-done', 'delivered_at set, or the PO is received: at our warehouse or the site.', { terminal: true }),
   ],

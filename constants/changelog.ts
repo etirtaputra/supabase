@@ -20,6 +20,16 @@ export interface ChangelogEntry {
 
 export const CHANGELOG: ChangelogEntry[] = [
   {
+    at: "2026-12-23T00:06:00Z",
+    title: "Dasbor: kartu Perjalanan barang kini menampilkan yang sudah diterima",
+    details: [
+      "Hitungan baru \"Delivered\": PO yang diterima 30 hari terakhir, lewat tanggal kirim atau penerimaan PO.",
+      "Daftar pengiriman yang sudah diterima di bawah yang masih di jalan, terbaru dulu, dengan tanggal dan barangnya.",
+      "Tahap \"Arrived\" kini bernama \"At port\" (Di pelabuhan): barang di pelabuhan, menunggu bea cukai. Juga di On the way.",
+      "Garis waktu kini mengisi seluruh lebar baris di layar lebar.",
+    ],
+  },
+  {
     at: "2026-12-22T23:47:45Z",
     title: "MIRA: cek ICABOX sebelum bilang dokumen tidak ada",
     details: [

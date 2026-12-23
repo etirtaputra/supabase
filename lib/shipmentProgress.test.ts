@@ -72,3 +72,23 @@ test('a row\'s goods merge by name across its POs, biggest first', () => {
 test('mergeGoods never adds two units together', () => {
   assert.deepEqual(mergeGoods([[{ name: 'Cable', qty: 100, unit: 'm' }], [{ name: 'Cable', qty: 2, unit: 'roll' }]]).length, 2);
 });
+
+test('deliveries of the last 30 days stay on the card, by delivered_at or by the PO receipt, newest first', () => {
+  const p = summariseProgress({
+    today: '2026-12-23',
+    goodsOf: (id) => (id === 'po-P16' ? [{ name: 'SE2100', qty: 250, unit: 'unit' }] : id === 'po-P19' ? [{ name: 'SE2100', qty: 50, unit: 'unit' }] : []),
+    items: [
+      item('P20', 'Kstar', { doc_number: 'BL9', atd: '2026-12-22', eta: '2026-12-26' }),
+      item('P16', 'Kstar', { doc_number: 'BL7', atd: '2026-12-01', delivered_at: '2026-12-21' }),
+      item('P19', 'Kstar', { doc_number: 'BL7', atd: '2026-12-01', delivered_at: '2026-12-21' }),
+      item('EB', 'Kstar', { atd: '2026-12-01', delivered_at: '2026-12-19' }),
+      item('P17', 'Deye', { atd: '2026-12-01' }, '2026-12-22'),          // received, no delivered_at
+      item('OLD', 'Deye', { atd: '2026-10-01', delivered_at: '2026-11-01' }), // outside the window
+    ],
+  });
+  assert.equal(p.rows.length, 1);
+  assert.equal(p.deliveredPos, 4);
+  assert.deepEqual(p.delivered.map((d) => [d.c.items.map((i) => i.poNumber).sort().join('+'), d.on]),
+    [['P17', '2026-12-22'], ['P16+P19', '2026-12-21'], ['EB', '2026-12-19']]);
+  assert.deepEqual(p.delivered[1].goods, [{ name: 'SE2100', qty: 300, unit: 'unit' }]);
+});

@@ -1,6 +1,6 @@
 # ICAPROC — thread handoff
 
-**Last updated: 2026-12-23** · last change: *Agent packs: ICABOX in MIRA's purchasing sync runbook (v14 §12) and authority table (v9). Before it, Dec 16: Tech Specs Find similar, one model search.*
+**Last updated: 2026-12-23** · last change: *Shipment progress card keeps deliveries — a Delivered chip (POs delivered in the last 30 days, by delivered_at or the PO receipt) and a "Delivered in the last 30 days" list under the moving rows; stage `arrived` labelled "At port" (lifecycle label, id unchanged, so card and board agree); the timeline fills the row (§4)*; before that: *Agent packs: ICABOX in MIRA's purchasing sync runbook (v14 §12) and authority table (v9). Before it, Dec 16: Tech Specs Find similar, one model search.*
 
 > This file is ALWAYS at `docs/HANDOFF.md` — never date the filename, never
 > start a second copy. Every thread opens by reading it, and every thread that
@@ -137,6 +137,26 @@ page, and it is how the team learns anything changed.)
 ---
 
 ## 4. What the previous threads did (for context, all shipped to main)
+
+### 2026-12-23 — Shipment progress card: Delivered, "At port", full-width timeline
+
+- Owner (screenshot of one row in transit, "Arrived 0"): *"why is the shipment
+  module showing like this, and the arrived are 0??"* then *"Fix the card"*.
+  Delivered shipments left the card, so "Arrived" (ata set, at the port) read
+  as "nothing came in"; on wide screens the row was mostly empty.
+- `lib/shipmentProgress.ts`: `delivered` / `deliveredPos` — stage `delivered`
+  (stageOf, so PO receipt counts too) with the delivery date (`delivered_at`,
+  else `poReceivedOn`) inside `DELIVERED_DAYS` (30), consolidated, newest
+  first. The fetch reads `delivered_at is null or >= today − 30`.
+- Lifecycle `shipment`: state `arrived` is labelled **At port** (id and data
+  unchanged). The board's stage tag and the card's chip read the same label.
+  The tracker's event words ("Arrived today", "Arrived {date}") and Deal
+  Lookup's journey step are unchanged.
+- `ShipmentProgressCard`: Delivered chip ("· 30 days"), a delivered list (one
+  line: POs, supplier, "Delivered {date}", top goods; 5 shown), facts column
+  fixed at 420/480 px and the timeline `flex-1` with no cap.
+- Not touched: `lib/dealJourney.ts` arrived step ignores `delivered_at` (known
+  bug, separate); 12 confirmed import POs with no shipment recorded.
 
 ### 2026-12-23 — ICABOX in MIRA's sync runbook (packs only, no app code)
 

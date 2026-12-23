@@ -40,6 +40,8 @@ const mockShipProgress = summariseProgress({
     mockShip('PIO-2026019', 'Kstar', { doc_number: 'SITGSHJK123', vessel: 'WAN HAI 316', loaded_at: '2026-11-25', atd: '2026-12-05', eta: '2026-12-14' }),
     mockShip('PIO-2026021', 'Jinko', { loaded_at: '2026-12-06', etd: '2026-12-13', eta: '2026-12-21' }),
     mockShip('PIO-2026012', 'Deye', { mode: 'air', atd: '2026-12-02', eta: '2026-12-07', updated_at: '2026-12-02T03:00:00Z' }),
+    mockShip('EB.42538', 'Kstar', { atd: '2026-11-20', eta: '2026-12-01', delivered_at: '2026-12-08' }),
+    mockShip('PIO-2026010', 'Jinko', { atd: '2026-11-15', eta: '2026-11-28', delivered_at: '2026-12-03' }),
   ],
 });
 import WidgetArranger from '@/components/ui/WidgetArranger';

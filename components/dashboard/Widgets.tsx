@@ -10,7 +10,7 @@ import type { ActionItem, ActivityRow } from '@/lib/dashboard';
 import type { PositionData, MotionRow } from '@/lib/position';
 import type { ShortageAlert, ReorderAlert } from '@/lib/reorder';
 import type { NewArrival, ArrivingSummary } from '@/lib/catalogSignals';
-import type { ShipmentProgress } from '@/lib/shipmentProgress';
+import { DELIVERED_DAYS, type ShipmentProgress } from '@/lib/shipmentProgress';
 import { MODE_ICON, type Say } from '@/lib/shipments';
 import { badgeMap } from '@/lib/lifecycles';
 import { BoardTimeline, dealHref } from '@/components/ui/Shipments';
@@ -404,7 +404,7 @@ const STAGE_BADGE = badgeMap('shipment');
 const TONE_MAIN: Record<'ok' | 'warn' | 'bad', string> = { ok: 'text-slate-100', warn: 'text-slate-100', bad: 'text-red-300' };
 const TONE_SUB: Record<'ok' | 'warn' | 'bad', string> = { ok: 'text-slate-500', warn: 'text-amber-300', bad: 'text-slate-500' };
 
-export function ShipmentProgressCard({ data, today, shown = 6 }: { data: ShipmentProgress | null; today: string; shown?: number }) {
+export function ShipmentProgressCard({ data, today, shown = 6, shownDone = 5 }: { data: ShipmentProgress | null; today: string; shown?: number; shownDone?: number }) {
   const { t, tf } = useT();
   const say = (s: Say) => {
     if (!s.vars) return t(s.text);
@@ -417,6 +417,31 @@ export function ShipmentProgressCard({ data, today, shown = 6 }: { data: Shipmen
     const d = Math.round((Date.parse(`${today}T00:00:00Z`) - Date.parse(`${iso.slice(0, 10)}T00:00:00Z`)) / 86_400_000);
     return d <= 0 ? t('updated today') : d === 1 ? t('updated yesterday') : tf('updated {n} days ago', { n: d });
   };
+  const goodsLine = (goods: ShipmentProgress['rows'][number]['goods'], n: number) => {
+    const top = goods.slice(0, n);
+    const more = goods.length - top.length;
+    return top.length === 0 ? null : (
+      <p className="text-[11px] text-slate-400 truncate">
+        {top.map((g) => `${fmtInt(g.qty)}${g.unit ? ` ${g.unit}` : ''} × ${g.name}`).join(' · ')}
+        {more > 0 && <span className="text-slate-600"> · {tf('+{n} more', { n: more })}</span>}
+      </p>
+    );
+  };
+  const poLine = (c: ShipmentProgress['rows'][number]['c']) => (
+    <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[12px] min-w-0">
+      <span aria-hidden>{MODE_ICON[c.mode]}</span>
+      {c.items.map((it, i) => (
+        <span key={it.s.shipment_id} className="inline-flex items-baseline gap-1.5">
+          {i > 0 && <span className="text-slate-600">+</span>}
+          <Link href={dealHref(it.s.po_id, it.poNumber)} target="_blank" rel="noopener"
+            className="font-mono font-semibold text-slate-200 hover:text-sky-300 transition-colors">{it.poNumber}</Link>
+        </span>
+      ))}
+      {c.suppliers.length > 0 && <span className="text-slate-500 truncate">· {c.suppliers.join(' + ')}</span>}
+    </p>
+  );
+  const nothing = !!data && data.rows.length === 0 && data.delivered.length === 0;
+  const doneLabel = tf('Delivered in the last {n} days', { n: DELIVERED_DAYS });
   return (
     <div className="bg-slate-900/60 border border-slate-800/80 ring-1 ring-white/5 rounded-2xl overflow-hidden">
       <CardHead
@@ -437,13 +462,13 @@ export function ShipmentProgressCard({ data, today, shown = 6 }: { data: Shipmen
         <div className="p-4 sm:p-5 space-y-2">
           {[...Array(3)].map((_, i) => <div key={i} className="h-12 bg-slate-800/40 rounded-xl animate-pulse" />)}
         </div>
-      ) : data.rows.length === 0 ? (
+      ) : nothing ? (
         <p className="px-5 py-8 text-center text-xs text-slate-500">
           {t('Nothing is on the way — no shipment is being tracked right now.')}
         </p>
       ) : (
         <>
-          {/* How many POs sit at each stage — the answer to "where is everything" in one line. */}
+          {/* How many POs sit at each stage, then what came in lately — "where is everything" in one line. */}
           <div className="flex flex-wrap gap-1.5 px-4 sm:px-5 py-2.5 border-b border-slate-800/70">
             {data.byStage.map((st) => (
               <span key={st.id}
@@ -452,48 +477,61 @@ export function ShipmentProgressCard({ data, today, shown = 6 }: { data: Shipmen
                 <span className="tabular-nums">{st.pos}</span>
               </span>
             ))}
+            <span title={doneLabel}
+              className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-[11px] font-semibold ${data.deliveredPos > 0 ? STAGE_BADGE.delivered?.cls ?? '' : 'bg-slate-800/40 text-slate-600'}`}>
+              {t(STAGE_BADGE.delivered?.label ?? 'Delivered')}
+              <span className="tabular-nums">{data.deliveredPos}</span>
+              <span className="font-normal opacity-70">· {tf('{n} days', { n: DELIVERED_DAYS })}</span>
+            </span>
           </div>
 
-          <div className="divide-y divide-slate-800/50">
-            {data.rows.slice(0, shown).map((r) => {
-              const goods = r.goods.slice(0, 2);
-              const more = r.goods.length - goods.length;
-              return (
-                <div key={r.c.key} className="flex flex-col lg:flex-row lg:items-center gap-x-6 gap-y-2 px-4 sm:px-5 py-3">
-                  <div className="min-w-0 lg:w-[46%] lg:flex-shrink-0 space-y-0.5">
-                    <p className="flex flex-wrap items-baseline gap-x-1.5 gap-y-0.5 text-[12px]">
-                      <span aria-hidden>{MODE_ICON[r.c.mode]}</span>
-                      {r.c.items.map((it, i) => (
-                        <span key={it.s.shipment_id} className="inline-flex items-baseline gap-1.5">
-                          {i > 0 && <span className="text-slate-600">+</span>}
-                          <Link href={dealHref(it.s.po_id, it.poNumber)} target="_blank" rel="noopener"
-                            className="font-mono font-semibold text-slate-200 hover:text-sky-300 transition-colors">{it.poNumber}</Link>
-                        </span>
-                      ))}
-                      {r.c.suppliers.length > 0 && <span className="text-slate-500 truncate">· {r.c.suppliers.join(' + ')}</span>}
-                    </p>
+          {data.rows.length === 0 ? (
+            <p className="px-5 py-4 text-xs text-slate-500">{t('Nothing is on the way — no shipment is being tracked right now.')}</p>
+          ) : (
+            <div className="divide-y divide-slate-800/50">
+              {data.rows.slice(0, shown).map((r) => (
+                // Facts on the left at a fixed width; the timeline takes the rest of the row.
+                <div key={r.c.key} className="flex flex-col lg:flex-row lg:items-center gap-x-8 gap-y-2 px-4 sm:px-5 py-3">
+                  <div className="min-w-0 lg:w-[420px] xl:w-[480px] lg:flex-shrink-0 space-y-0.5">
+                    {poLine(r.c)}
                     <p className={`text-[13px] font-bold ${TONE_MAIN[r.tone]}`}>{say(r.main)}</p>
                     {r.sub && <p className={`text-[11px] ${TONE_SUB[r.tone]}`}>{say(r.sub)}</p>}
-                    {goods.length > 0 && (
-                      <p className="text-[11px] text-slate-400 truncate">
-                        {goods.map((g) => `${fmtInt(g.qty)}${g.unit ? ` ${g.unit}` : ''} × ${g.name}`).join(' · ')}
-                        {more > 0 && <span className="text-slate-600"> · {tf('+{n} more', { n: more })}</span>}
-                      </p>
-                    )}
+                    {goodsLine(r.goods, 2)}
                   </div>
                   <div className="min-w-0 flex-1 flex items-end gap-4">
-                    <div className="min-w-0 flex-1 max-w-[440px]"><BoardTimeline r={r.c} today={today} /></div>
+                    <div className="min-w-0 flex-1"><BoardTimeline r={r.c} today={today} /></div>
                     <span className="hidden sm:block flex-shrink-0 text-[10px] text-slate-600 whitespace-nowrap">{ago(r.updatedAt)}</span>
                   </div>
                 </div>
-              );
-            })}
-          </div>
+              ))}
+            </div>
+          )}
           {data.rows.length > shown && (
             <div className="px-4 sm:px-5 py-2.5 border-t border-slate-800/70">
               <Link href="/purchasing?tab=lookup&ship=1" className="text-[11px] text-slate-500 hover:text-sky-300 transition-colors">
                 {tf('+{n} more on the way', { n: data.rows.length - shown })} →
               </Link>
+            </div>
+          )}
+
+          {/* Delivered lately — one line each, newest first, so "did it come in?" is answered here too. */}
+          {data.delivered.length > 0 && (
+            <div className="border-t border-slate-800/70">
+              <p className="px-4 sm:px-5 pt-2.5 pb-1 text-[10px] font-semibold uppercase tracking-wider text-slate-500">{doneLabel}</p>
+              <div className="divide-y divide-slate-800/40">
+                {data.delivered.slice(0, shownDone).map((d) => (
+                  <div key={d.c.key} className="grid grid-cols-1 lg:grid-cols-[420px_minmax(0,1fr)] xl:grid-cols-[480px_minmax(0,1fr)] gap-x-8 gap-y-0.5 px-4 sm:px-5 py-2 items-baseline">
+                    <div className="min-w-0 flex items-baseline gap-2">
+                      <div className="min-w-0 flex-1">{poLine(d.c)}</div>
+                      <span className="flex-shrink-0 text-[11px] font-semibold text-emerald-300">{tf('Delivered {date}', { date: fmtDate(d.on) })}</span>
+                    </div>
+                    <div className="min-w-0">{goodsLine(d.goods, 3)}</div>
+                  </div>
+                ))}
+              </div>
+              {data.delivered.length > shownDone && (
+                <p className="px-4 sm:px-5 py-2 text-[11px] text-slate-600">{tf('+{n} more', { n: data.delivered.length - shownDone })}</p>
+              )}
             </div>
           )}
         </>

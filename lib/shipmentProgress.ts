@@ -13,7 +13,12 @@
  *   - how many POs sit at each stage (the strip across the top);
  *   - the goods in each row, merged by name across its POs, biggest first;
  *   - the order: late first, then soonest arrival, then no ETA;
- *   - when the row last changed.
+ *   - when the row last changed;
+ *   - what was delivered in the last 30 days (owner, 2026-12-23: delivered
+ *     goods left the card and "Arrived" read 0, so the card now keeps a
+ *     Delivered count and lists those deliveries under the moving rows). A
+ *     delivery counts whether it ended by delivered_at or by the PO's
+ *     receipt — the same stageOf rule the board uses.
  *
  * Buy-side only for now: 5.5_shipments is closed by can_read_buy_side(). The
  * sell side needs an open view first, and that is the owner's call
@@ -42,8 +47,23 @@ export interface ProgressRow {
   updatedAt: string | null;
 }
 
+/** A shipment delivered recently, newest first. */
+export interface DeliveredRow {
+  c: Consolidation;
+  goods: ProgressGood[];
+  /** The latest delivery date among its POs (delivered_at, else the PO's receipt). */
+  on: string;
+}
+
+/** How far back the card lists deliveries. */
+export const DELIVERED_DAYS = 30;
+
 export interface ShipmentProgress {
   rows: ProgressRow[];
+  /** Delivered in the last DELIVERED_DAYS days, newest first. */
+  delivered: DeliveredRow[];
+  /** POs in `delivered`. */
+  deliveredPos: number;
   /** POs per stage, moving stages only, in lifecycle order. */
   byStage: Array<{ id: StageId; pos: number }>;
   pos: number;
@@ -58,6 +78,14 @@ export interface ProgressInput {
 }
 
 const RANK: Record<Tone, number> = { bad: 0, warn: 1, ok: 2 };
+
+/** The first day still inside the delivered window (ISO date). */
+export function deliveredSince(today: string, days = DELIVERED_DAYS): string {
+  return new Date(Date.parse(`${today}T00:00:00Z`) - days * 86_400_000).toISOString().slice(0, 10);
+}
+
+/** When this PO's goods were delivered: the shipment's own date, else the PO's receipt. */
+const deliveredOn = (it: BoardItem): string | null => (it.s.delivered_at ?? it.receivedOn ?? null)?.slice(0, 10) ?? null;
 
 /** Merge a row's goods by name across its POs; biggest quantity first. */
 export function mergeGoods(lists: ProgressGood[][]): ProgressGood[] {
@@ -88,15 +116,33 @@ export function summariseProgress({ items, goodsOf, today }: ProgressInput): Shi
     count.set(st, (count.get(st) ?? 0) + 1);
   }
   const byStage = [...MOVING].map((id) => ({ id: id as StageId, pos: count.get(id as StageId) ?? 0 }));
-  return { rows, byStage, pos: moving.length, late: rows.filter((r) => r.tone === 'bad').length };
+
+  const since = deliveredSince(today);
+  const done = items.filter((it) => {
+    if (stageOf(it.s, it.receivedOn ?? null) !== 'delivered') return false;
+    const on = deliveredOn(it);
+    return !!on && on >= since && on <= today;
+  });
+  const delivered: DeliveredRow[] = consolidate(done).map((c) => ({
+    c,
+    goods: mergeGoods(c.items.map((it) => goodsOf(it.s.po_id))),
+    on: c.items.map(deliveredOn).filter((d): d is string => !!d).sort().pop()!,
+  }));
+  delivered.sort((a, b) => b.on.localeCompare(a.on)
+    || (a.c.items[0]?.poNumber ?? '').localeCompare(b.c.items[0]?.poNumber ?? '', undefined, { numeric: true }));
+
+  return { rows, delivered, deliveredPos: done.length, byStage, pos: moving.length, late: rows.filter((r) => r.tone === 'bad').length };
 }
 
 /**
- * Buy-side read. Shipments not yet delivered, their POs and suppliers, and the
- * goods through the open line view (quantities only, no cost).
+ * Buy-side read. Shipments not yet delivered or delivered inside the window,
+ * their POs and suppliers, and the goods through the open line view
+ * (quantities only, no cost). A shipment with no delivered_at whose PO is
+ * received is read too; summariseProgress files it by the receipt's date.
  */
 export async function fetchShipmentProgress(supabase: SupabaseClient, today: string): Promise<ShipmentProgress> {
-  const shipRes = await supabase.from(SHIPMENTS_TABLE).select('*').is('delivered_at', null);
+  const shipRes = await supabase.from(SHIPMENTS_TABLE).select('*')
+    .or(`delivered_at.is.null,delivered_at.gte.${deliveredSince(today)}`);
   if (shipRes.error) throw shipRes.error;
   const ships = (shipRes.data ?? []) as Shipment[];
   const poIds = [...new Set(ships.map((s) => s.po_id))];

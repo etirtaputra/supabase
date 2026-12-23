@@ -204,7 +204,7 @@ export default function Home() {
     let live = true;
     fetchShipmentProgress(supabase, todayIso())
       .then((r) => { if (live) setShipProgress(r); })
-      .catch(() => { if (live) setShipProgress({ rows: [], byStage: [], pos: 0, late: 0 }); });
+      .catch(() => { if (live) setShipProgress({ rows: [], delivered: [], deliveredPos: 0, byStage: [], pos: 0, late: 0 }); });
     return () => { live = false; };
   }, [user, perms?.buySide, needShipProg]);   // eslint-disable-line react-hooks/exhaustive-deps
 
